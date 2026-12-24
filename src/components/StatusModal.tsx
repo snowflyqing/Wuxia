@@ -53,7 +53,19 @@ export function StatusModal({
               已解锁更高难度：难度 {hud.lastUnlockedDifficulty}
             </div>
           )}
-          {deathPenalty && (
+          {isEndless ? (
+            <div
+              data-testid="endless-settlement-notice"
+              className="mt-3 space-y-1 border border-[#79b8e6]/50 bg-[#162734]/85 px-3 py-2 text-xs text-[#b8e1ff]"
+            >
+              <div className="font-medium text-[#e8bd63]">
+                无尽试炼结算 · 波次冲榜纪录：第 {hud.wave} 阵（历史最高：第 {hud.bestEndlessWave} 阵）
+              </div>
+              <div className="text-[11px] text-[#c6e4fa]">
+                试炼规则：本局专属装备已清空，主线江湖行囊与所佩神兵未受任何损耗（装备不可带入、不可带出）。
+              </div>
+            </div>
+          ) : deathPenalty && (
             <div
               data-testid="death-penalty-alert"
               className="mt-3 space-y-1 border border-[#df4d3f]/60 bg-[#2b1817] px-3 py-2 text-xs text-[#ffd2cc]"

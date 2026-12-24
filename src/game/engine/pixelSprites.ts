@@ -507,10 +507,10 @@ export const PIXEL_SPRITES: Record<PixelSpriteKey, PixelSpriteTemplate> = {
     ),
   },
 
-  // Boss 3: 铁掌帮主 · 裘千仞 — 铁面银髯 + 赤金敞胸武袍 + 灼热铁砂巨臂
+  // Boss 3: 铁面男 — 铁面银髯 + 赤金敞胸武袍 + 灼热铁砂巨臂
   boss_qiuqianren: {
     key: 'boss_qiuqianren',
-    label: '铁掌帮主·裘千仞',
+    label: '铁面男',
     pixelSize: 3.3,
     width: 18,
     height: 22,

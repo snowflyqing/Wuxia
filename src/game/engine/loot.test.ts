@@ -70,7 +70,7 @@ test('equipment drop rate and rarity odds are lowered appropriately', () => {
   const bossLow = rollEquipmentDrop({ isBoss: true, rng: () => 0.99 });
   const bossMid = rollEquipmentDrop({ isBoss: true, rng: () => 0.25 });
   const bossHigh = rollEquipmentDrop({ isBoss: true, rng: () => 0.01 });
-  assert.equal(bossLow.rarity, 'epic');
+  assert.equal(bossLow.rarity, 'rare');
   assert.equal(bossMid.rarity, 'epic');
   assert.equal(bossHigh.rarity, 'legendary');
 

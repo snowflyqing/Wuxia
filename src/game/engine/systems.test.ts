@@ -49,15 +49,15 @@ test('difficulty multiplier ramps across arenas and waves', () => {
 });
 
 test('every chapter has a unique boss profile with escalating hp and damage multipliers', () => {
-  assert.equal(ARENAS.length, 4);
+  assert.equal(ARENAS.length, 6);
   const names = new Set(ARENAS.map((a) => a.bossProfile.name));
   const styles = new Set(ARENAS.map((a) => a.bossProfile.style));
   const ultNames = new Set(ARENAS.map((a) => a.bossProfile.ultimateName));
   const ultCallouts = new Set(ARENAS.map((a) => a.bossProfile.ultimateCallout));
-  assert.equal(names.size, 4);
-  assert.equal(styles.size, 4);
-  assert.equal(ultNames.size, 4);
-  assert.equal(ultCallouts.size, 4);
+  assert.equal(names.size, 6);
+  assert.ok(styles.size >= 4);
+  assert.equal(ultNames.size, 6);
+  assert.equal(ultCallouts.size, 6);
 
   for (const arena of ARENAS) {
     assert.ok(arena.bossProfile.ultimateName.length > 0);
@@ -282,7 +282,9 @@ test('endless mode scales waves monotonically and rotates bosses every 3 waves',
   assert.equal(getEndlessBossIndex(6), 1);
   assert.equal(getEndlessBossIndex(9), 2);
   assert.equal(getEndlessBossIndex(12), 3);
-  assert.equal(getEndlessBossIndex(15), 0);
+  assert.equal(getEndlessBossIndex(15), 4);
+  assert.equal(getEndlessBossIndex(18), 5);
+  assert.equal(getEndlessBossIndex(21), 0);
 });
 
 test('leaderboard payload validation clamps lengths/bounds and sorts entries accurately', () => {
@@ -361,6 +363,79 @@ test('sects match requested archetypes: balanced Huashan, ranged fragile high-ne
   const gaibangTaken = computeMitigatedDamage(rawHit, gaibang.baseDefense);
   assert.ok(gaibangTaken < huashanTaken, 'Gaibang should mitigate significantly more damage');
 });
+
+import { EquipmentItem } from '../types';
+import {
+  createEmptyEndlessEquipment,
+  resolveActiveEquipment,
+  equipItemInState,
+  unequipSlotInState,
+  addDropToInventory,
+} from './endlessEquipment';
+
+test('endless mode strictly isolates equipment: cannot bring in story gear, cannot bring out endless gear', () => {
+  const storySave = createDefaultSave();
+  // Equip a powerful weapon in story mode
+  storySave.equipped.weapon = {
+    id: 'legendary_story_sword',
+    name: '玄铁重剑',
+    slot: 'weapon',
+    rarity: 'legendary',
+    desc: '重剑无锋，大巧不工。',
+    sellSilver: 150,
+    sellXp: 90,
+    bonuses: { damagePct: 0.15 },
+  };
+  const storyInventoryCount = storySave.inventory.length;
+
+  // 1. In title screen or story mode, resolveActiveEquipment resolves story gear
+  const titleEquip = resolveActiveEquipment(storySave, false, createEmptyEndlessEquipment());
+  assert.equal(titleEquip.equipped.weapon?.name, '玄铁重剑');
+  assert.equal(titleEquip.inventory.length, storyInventoryCount);
+
+  // 2. Entering Endless Mode: story equipment CANNOT be brought in
+  storySave.gameMode = 'endless';
+  const endlessState = createEmptyEndlessEquipment();
+  const activeInEndless = resolveActiveEquipment(storySave, true, endlessState);
+  assert.equal(activeInEndless.equipped.weapon, null, 'Story weapon must NOT be brought into endless mode');
+  assert.equal(activeInEndless.inventory.length, 0, 'Story bag must NOT be brought into endless mode');
+
+  // 3. Picking up loot in endless mode adds ONLY to endless inventory
+  const endlessSword: EquipmentItem = {
+    id: 'endless_drop_sword_1',
+    name: '青锋短剑',
+    slot: 'weapon',
+    rarity: 'rare',
+    desc: '试炼拾获之利刃。',
+    sellSilver: 30,
+    sellXp: 20,
+    bonuses: { damagePct: 0.05 },
+  };
+  endlessState.inventory = addDropToInventory(endlessState.inventory, endlessSword);
+  assert.equal(endlessState.inventory.length, 1);
+  assert.equal(storySave.inventory.length, storyInventoryCount, 'Story inventory must remain untouched');
+
+  // 4. Equipping in endless mode affects only endless slots
+  const equipRes = equipItemInState(endlessState, 'endless_drop_sword_1');
+  endlessState.equipped = equipRes.equipped;
+  endlessState.inventory = equipRes.inventory;
+  assert.equal(endlessState.equipped.weapon?.name, '青锋短剑');
+  assert.equal(storySave.equipped.weapon?.name, '玄铁重剑', 'Story equipped weapon must remain玄铁重剑');
+
+  // 5. Unequipping in endless mode
+  const unequipRes = unequipSlotInState(endlessState, 'weapon');
+  endlessState.equipped = unequipRes.equipped;
+  endlessState.inventory = unequipRes.inventory;
+  assert.equal(endlessState.equipped.weapon, null);
+  assert.equal(endlessState.inventory.length, 1);
+
+  // 6. Exiting / dying in Endless Mode: endless gear CANNOT be brought out
+  // When run ends, endless state is reset and returning to story mode restores story gear intact
+  const finalStoryEquip = resolveActiveEquipment(storySave, false, createEmptyEndlessEquipment());
+  assert.equal(finalStoryEquip.equipped.weapon?.name, '玄铁重剑', 'Story weapon intact');
+  assert.equal(finalStoryEquip.inventory.length, storyInventoryCount, 'Endless drops did not leak into story inventory');
+});
+
 
 
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Hammer, Lock, Trash2, Unlock, X } from 'lucide-react';
+import { ArrowLeft, Hammer, Lock, ShieldAlert, Trash2, Unlock, X } from 'lucide-react';
 import {
   FORGE_COST_SILVER,
   RARITY_META,
@@ -122,6 +122,25 @@ export function EquipmentModal({
             </button>
           </div>
         </div>
+
+        {/* Endless Mode Equipment Isolation Notice */}
+        {hud.gameMode === 'endless' && hud.gameState !== 'title' ? (
+          <div
+            data-testid="endless-bag-banner"
+            className="flex shrink-0 items-center gap-2 border-b border-[#79b8e6]/40 bg-[#162734] px-4 py-2 text-xs text-[#b8e1ff]"
+          >
+            <ShieldAlert className="h-4 w-4 shrink-0 text-[#79b8e6]" />
+            <span>【无尽试炼·本局专属装备】试炼中获取的装备仅限本局使用，离场后不带出；主线装备亦不可带入，全凭本局摸索破阵！</span>
+          </div>
+        ) : hud.gameState === 'title' && hud.gameMode === 'endless' ? (
+          <div
+            data-testid="title-endless-bag-banner"
+            className="flex shrink-0 items-center gap-2 border-b border-[#e8bd63]/40 bg-[#292215] px-4 py-2 text-xs text-[#f4dfab]"
+          >
+            <ShieldAlert className="h-4 w-4 shrink-0 text-[#e8bd63]" />
+            <span>【主线永久行囊】当前选定为「无限模式」：进入无尽试炼时将无法带入此处的装备（开局自零起步），局内所获装备亦不会带出。</span>
+          </div>
+        ) : null}
 
         {/* Scrollable Body */}
         <div className="wuxia-scroll grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-3.5 sm:p-5 md:grid-cols-5">

@@ -12,6 +12,7 @@ import { EMPTY_MODIFIERS, canUnlockMeridian, mergeStatModifiers } from '../data/
 import { BUILT_IN_MODS } from '../data/mods';
 import { QIYU_EVENTS, STORY_QUESTS } from '../data/quests';
 import { SECTS, getRealmLabel } from '../data/sects';
+import { getPlayerLevel, ARENA_LEVEL_REQUIREMENTS } from './levelSystem';
 import {
   ActorEntity,
   Afterimage,
@@ -23,6 +24,7 @@ import {
   EnemyArchetype,
   EquipSlot,
   EquipmentItem,
+  EquippedSlots,
   FloatingText,
   GameMode,
   GameState,
@@ -298,6 +300,30 @@ export class JianghuGameLoop {
   private width = 1440;
   private height = 900;
 
+  // Endless mode equipment isolation: story gear cannot be brought in; endless gear cannot be brought out
+  private endlessEquipped: EquippedSlots = createEmptyEquipped();
+  private endlessInventory: EquipmentItem[] = [];
+
+  private isEndlessActive(): boolean {
+    return this.save.gameMode === 'endless' && this.gameState !== 'title';
+  }
+
+  private getActiveEquipped(): EquippedSlots {
+    return this.isEndlessActive() ? this.endlessEquipped : this.save.equipped;
+  }
+
+  private getActiveInventory(): EquipmentItem[] {
+    return this.isEndlessActive() ? this.endlessInventory : this.save.inventory;
+  }
+
+  private getEffectiveSaveForCombat(): SaveProgress {
+    return {
+      ...this.save,
+      equipped: this.getActiveEquipped(),
+      inventory: this.getActiveInventory(),
+    };
+  }
+
   constructor(canvas: HTMLCanvasElement, cb: GameLoopCallbacks) {
     this.canvas = canvas;
     const context = canvas.getContext('2d');
@@ -456,7 +482,7 @@ export class JianghuGameLoop {
       deathTimer: 0,
       colorPrimary: sect.robeColor,
       colorAccent: sect.sashColor,
-      bladeColor: sect.bladeColor,
+      bladeColor: this.getActiveEquipped().weapon?.bladeColor ?? sect.bladeColor,
       silk: makeSilkChain(startX, startY, 7),
     };
   }
@@ -478,9 +504,14 @@ export class JianghuGameLoop {
     if (mode === 'story' || mode === 'endless') {
       this.save.gameMode = mode;
     }
+    if (this.save.gameMode === 'endless') {
+      // Endless mode equipment isolation: cannot bring story equipment in
+      this.endlessEquipped = createEmptyEquipped();
+      this.endlessInventory = [];
+    }
     persistSave(this.save);
     this.arena = ARENAS[clamp(this.save.arenaIndex, 0, ARENAS.length - 1)];
-    this.stats = compileEffectiveStats(this.save, this.getAllMods());
+    this.stats = compileEffectiveStats(this.getEffectiveSaveForCombat(), this.getAllMods());
     this.player = this.createPlayerEntity();
     this.ghostHp = this.player.maxHp;
     this.cameraX = this.player.x;
@@ -599,6 +630,9 @@ export class JianghuGameLoop {
     this.heldKeys.clear();
     this.touchMoveX = 0;
     this.touchMoveY = 0;
+    // Clear temporary endless equipment when returning to title
+    this.endlessEquipped = createEmptyEquipped();
+    this.endlessInventory = [];
     this.syncBodyDataset();
     this.emitHud(true);
   }
@@ -610,8 +644,16 @@ export class JianghuGameLoop {
 
   selectArena(arenaIndex: number): void {
     const idx = clamp(Math.floor(arenaIndex), 0, ARENAS.length - 1);
+    const targetArena = ARENAS[idx];
+    const req = ARENA_LEVEL_REQUIREMENTS[targetArena.id] ?? { level: 1, xp: 0 };
+    const playerLvl = getPlayerLevel(this.save.xp);
+    if (playerLvl < req.level) {
+      this.showNotice(`「${targetArena.name}」需要角色达到 等级 ${req.level}（当前修为 ${Math.round(this.save.xp)}，等级 ${playerLvl}）方可进入！`);
+      this.emitHud(true);
+      return;
+    }
     this.save.arenaIndex = idx;
-    this.arena = ARENAS[idx];
+    this.arena = targetArena;
     persistSave(this.save);
     this.emitHud(true);
   }
@@ -632,12 +674,12 @@ export class JianghuGameLoop {
     if (!SECTS[sectId]) return;
     this.save.sectId = sectId;
     persistSave(this.save);
-    this.stats = compileEffectiveStats(this.save, this.getAllMods());
+    this.stats = compileEffectiveStats(this.getEffectiveSaveForCombat(), this.getAllMods());
     const sect = SECTS[sectId];
     this.player.sectId = sectId;
     this.player.colorPrimary = sect.robeColor;
     this.player.colorAccent = sect.sashColor;
-    this.player.bladeColor = sect.bladeColor;
+    this.player.bladeColor = this.getActiveEquipped().weapon?.bladeColor ?? sect.bladeColor;
     this.player.maxHp = this.stats.maxHp;
     this.player.hp = Math.min(this.player.hp, this.stats.maxHp);
     this.player.maxNeili = this.stats.maxNeili;
@@ -945,15 +987,24 @@ export class JianghuGameLoop {
   }
 
   equipItem(itemId: string): void {
-    const idx = this.save.inventory.findIndex((i) => i.id === itemId);
+    const inv = this.getActiveInventory();
+    const idx = inv.findIndex((i) => i.id === itemId);
     if (idx === -1) return;
-    const item = this.save.inventory[idx];
-    const prev = this.save.equipped[item.slot];
-    const nextInv = this.save.inventory.filter((_, i) => i !== idx);
+    const item = inv[idx];
+    const equipped = this.getActiveEquipped();
+    const prev = equipped[item.slot];
+    const nextInv = inv.filter((_, i) => i !== idx);
     if (prev) nextInv.unshift(prev);
-    this.save.equipped = { ...this.save.equipped, [item.slot]: item };
-    this.save.inventory = nextInv;
-    persistSave(this.save);
+    const nextEquipped = { ...equipped, [item.slot]: item };
+
+    if (this.isEndlessActive()) {
+      this.endlessEquipped = nextEquipped;
+      this.endlessInventory = nextInv;
+    } else {
+      this.save.equipped = nextEquipped;
+      this.save.inventory = nextInv;
+      persistSave(this.save);
+    }
     this.reapplyStats();
     this.audio.playChime(true);
     this.showNotice(`已装备「${item.name}」`);
@@ -961,41 +1012,65 @@ export class JianghuGameLoop {
   }
 
   unequipSlot(slot: EquipSlot): void {
-    const cur = this.save.equipped[slot];
+    const equipped = this.getActiveEquipped();
+    const cur = equipped[slot];
     if (!cur) return;
-    this.save.equipped = { ...this.save.equipped, [slot]: null };
-    this.save.inventory = [cur, ...this.save.inventory];
-    persistSave(this.save);
+    const nextEquipped = { ...equipped, [slot]: null };
+    const nextInv = [cur, ...this.getActiveInventory()];
+
+    if (this.isEndlessActive()) {
+      this.endlessEquipped = nextEquipped;
+      this.endlessInventory = nextInv;
+    } else {
+      this.save.equipped = nextEquipped;
+      this.save.inventory = nextInv;
+      persistSave(this.save);
+    }
     this.reapplyStats();
     this.emitHud(true);
   }
 
   toggleLockItem(itemId: string): boolean {
-    const idx = this.save.inventory.findIndex((i) => i.id === itemId);
+    const inv = this.getActiveInventory();
+    const idx = inv.findIndex((i) => i.id === itemId);
     if (idx === -1) return false;
-    const item = this.save.inventory[idx];
+    const item = inv[idx];
     const nextLocked = !item.locked;
-    this.save.inventory = this.save.inventory.map((it) =>
+    const nextInv = inv.map((it) =>
       it.id === itemId ? { ...it, locked: nextLocked } : it
     );
-    persistSave(this.save);
+
+    if (this.isEndlessActive()) {
+      this.endlessInventory = nextInv;
+    } else {
+      this.save.inventory = nextInv;
+      persistSave(this.save);
+    }
     this.showNotice(nextLocked ? `已锁定「${item.name}」` : `已解锁「${item.name}」`);
     this.emitHud(true);
     return nextLocked;
   }
 
   salvageItem(itemId: string): void {
-    const item = this.save.inventory.find((i) => i.id === itemId);
+    const inv = this.getActiveInventory();
+    const item = inv.find((i) => i.id === itemId);
     if (!item) return;
     if (item.locked) {
       this.showNotice(`「${item.name}」已锁定，请先解锁再分解`);
       this.emitHud(true);
       return;
     }
-    this.save.inventory = this.save.inventory.filter((i) => i.id !== itemId);
-    this.save.silver += item.sellSilver;
-    this.save.xp += item.sellXp;
-    persistSave(this.save);
+    const nextInv = inv.filter((i) => i.id !== itemId);
+    if (this.isEndlessActive()) {
+      this.endlessInventory = nextInv;
+      this.save.silver += item.sellSilver;
+      this.save.xp += item.sellXp;
+    } else {
+      this.save.inventory = nextInv;
+      this.save.silver += item.sellSilver;
+      this.save.xp += item.sellXp;
+      persistSave(this.save);
+    }
     this.audio.playHit(false);
     this.showNotice(`分解「${item.name}」：碎银 +${item.sellSilver} · 修为 +${item.sellXp}`);
     this.emitHud(true);
@@ -1011,14 +1086,23 @@ export class JianghuGameLoop {
       if (maxRarity === 'common') return item.rarity === 'common';
       return item.rarity === 'common' || item.rarity === 'rare';
     };
-    const targets = this.save.inventory.filter(canSalvage);
+    const inv = this.getActiveInventory();
+    const targets = inv.filter(canSalvage);
     if (targets.length === 0) return 0;
     const totalSilver = targets.reduce((s, i) => s + i.sellSilver, 0);
     const totalXp = targets.reduce((s, i) => s + i.sellXp, 0);
-    this.save.inventory = this.save.inventory.filter((i) => !canSalvage(i));
-    this.save.silver += totalSilver;
-    this.save.xp += totalXp;
-    persistSave(this.save);
+    const nextInv = inv.filter((i) => !canSalvage(i));
+
+    if (this.isEndlessActive()) {
+      this.endlessInventory = nextInv;
+      this.save.silver += totalSilver;
+      this.save.xp += totalXp;
+    } else {
+      this.save.inventory = nextInv;
+      this.save.silver += totalSilver;
+      this.save.xp += totalXp;
+      persistSave(this.save);
+    }
     this.audio.playChime(true);
     const label = maxRarity === 'common' ? '凡品' : '良品及以下';
     this.showNotice(`分解 ${targets.length} 件${label}：碎银 +${totalSilver} · 修为 +${totalXp}`);
@@ -1032,8 +1116,12 @@ export class JianghuGameLoop {
     }
     this.save.silver -= FORGE_COST_SILVER;
     const item = rollEquipmentDrop({ isForge: true, arenaChapter: this.arena.chapter });
-    this.save.inventory = [item, ...this.save.inventory];
-    persistSave(this.save);
+    if (this.isEndlessActive()) {
+      this.endlessInventory = [item, ...this.endlessInventory];
+    } else {
+      this.save.inventory = [item, ...this.save.inventory];
+      persistSave(this.save);
+    }
     this.audio.playParry();
     this.showNotice(`锻成${RARITY_META[item.rarity].label}「${item.name}」！`);
     this.emitHud(true);
@@ -1042,9 +1130,9 @@ export class JianghuGameLoop {
 
   private reapplyStats(): void {
     const oldMaxHp = this.stats.maxHp;
-    this.stats = compileEffectiveStats(this.save, this.getAllMods());
+    this.stats = compileEffectiveStats(this.getEffectiveSaveForCombat(), this.getAllMods());
     const sect = SECTS[this.save.sectId];
-    this.player.bladeColor = this.save.equipped.weapon?.bladeColor ?? sect.bladeColor;
+    this.player.bladeColor = this.getActiveEquipped().weapon?.bladeColor ?? sect.bladeColor;
     this.player.maxHp = this.stats.maxHp;
     if (this.stats.maxHp > oldMaxHp) {
       this.player.hp += this.stats.maxHp - oldMaxHp;
@@ -2049,14 +2137,25 @@ export class JianghuGameLoop {
       this.particles.burstSparks(p.x, p.y, -Math.PI * 0.5, 10, '#53b597', 180);
       this.audio.playChime(true);
     } else if (d.kind === 'equipment' && d.item) {
-      this.save.inventory = [d.item, ...this.save.inventory];
+      if (this.isEndlessActive()) {
+        this.endlessInventory = [d.item, ...this.endlessInventory];
+      } else {
+        this.save.inventory = [d.item, ...this.save.inventory];
+        persistSave(this.save);
+      }
       const meta = RARITY_META[d.item.rarity];
       this.spawnFloatingText(p.x, p.y - 48, `获得 ${d.item.name}`, meta.color, d.item.rarity === 'legendary' ? 1.25 : 1.08, d.item.rarity === 'legendary');
-      this.showNotice(`拾获${meta.label}「${d.item.name}」（按 B 打开行囊）`);
+      this.showNotice(
+        this.isEndlessActive()
+          ? `拾获试炼专属${meta.label}「${d.item.name}」（按 B 打开行囊）`
+          : `拾获${meta.label}「${d.item.name}」（按 B 打开行囊）`
+      );
       this.particles.burstSparks(p.x, p.y, -Math.PI * 0.5, d.item.rarity === 'legendary' ? 20 : 12, meta.color, 260);
       this.audio.playChime(true);
     }
-    persistSave(this.save);
+    if (!this.isEndlessActive()) {
+      persistSave(this.save);
+    }
     this.emitHud(true);
   }
 
@@ -2125,46 +2224,57 @@ export class JianghuGameLoop {
       this.save.bestCombo = Math.max(this.save.bestCombo, this.combo);
       if (this.save.gameMode === 'endless') {
         this.save.bestEndlessWave = Math.max(this.save.bestEndlessWave, this.wave);
-      }
-
-      const penalty = applyDeathPenalty(this.save);
-      this.save.silver = penalty.nextSilver;
-      this.save.inventory = penalty.nextInventory;
-      this.save.equipped = penalty.nextEquipped;
-      this.lastDeathPenalty = penalty.report;
-      if (penalty.report.droppedFrom === 'equipped') {
-        this.reapplyStats();
-      }
-      persistSave(this.save);
-
-      const { silverLost, droppedItem } = penalty.report;
-      if (silverLost > 0) {
-        this.spawnFloatingText(p.x, p.y - 54, `掉落 ${silverLost} 碎银`, '#e8bd63', 1.15);
-      }
-      if (droppedItem) {
-        const meta = RARITY_META[droppedItem.rarity];
-        this.spawnFloatingText(
-          p.x,
-          p.y - 78,
-          `遗落装备·${droppedItem.name}`,
-          meta.color,
-          1.25,
-          true
-        );
-      }
-
-      if (silverLost > 0 && droppedItem) {
-        const meta = RARITY_META[droppedItem.rarity];
-        this.showNotice(
-          `力竭倒地！掉落 ${silverLost} 碎银（10%）并遗落${meta.label}「${droppedItem.name}」`
-        );
-      } else if (silverLost > 0) {
-        this.showNotice(`力竭倒地！掉落身上 10% 碎银（-${silverLost} 银）`);
-      } else if (droppedItem) {
-        const meta = RARITY_META[droppedItem.rarity];
-        this.showNotice(`力竭倒地！遗落${meta.label}「${droppedItem.name}」`);
+        // In Endless Mode, equipment cannot be brought in nor brought out.
+        // Permanent story equipment is completely protected and untouched.
+        this.lastDeathPenalty = {
+          silverLost: 0,
+          droppedItem: null,
+          droppedFrom: null,
+        };
+        this.endlessEquipped = createEmptyEquipped();
+        this.endlessInventory = [];
+        persistSave(this.save);
+        this.showNotice(`无尽试炼力竭！止步第 ${this.wave} 阵，主线装备完好无损`);
       } else {
-        this.showNotice('力竭倒地 · 重整旗鼓');
+        const penalty = applyDeathPenalty(this.save);
+        this.save.silver = penalty.nextSilver;
+        this.save.inventory = penalty.nextInventory;
+        this.save.equipped = penalty.nextEquipped;
+        this.lastDeathPenalty = penalty.report;
+        if (penalty.report.droppedFrom === 'equipped') {
+          this.reapplyStats();
+        }
+        persistSave(this.save);
+
+        const { silverLost, droppedItem } = penalty.report;
+        if (silverLost > 0) {
+          this.spawnFloatingText(p.x, p.y - 54, `掉落 ${silverLost} 碎银`, '#e8bd63', 1.15);
+        }
+        if (droppedItem) {
+          const meta = RARITY_META[droppedItem.rarity];
+          this.spawnFloatingText(
+            p.x,
+            p.y - 78,
+            `遗落装备·${droppedItem.name}`,
+            meta.color,
+            1.25,
+            true
+          );
+        }
+
+        if (silverLost > 0 && droppedItem) {
+          const meta = RARITY_META[droppedItem.rarity];
+          this.showNotice(
+            `力竭倒地！掉落 ${silverLost} 碎银（10%）并遗落${meta.label}「${droppedItem.name}」`
+          );
+        } else if (silverLost > 0) {
+          this.showNotice(`力竭倒地！掉落身上 10% 碎银（-${silverLost} 银）`);
+        } else if (droppedItem) {
+          const meta = RARITY_META[droppedItem.rarity];
+          this.showNotice(`力竭倒地！遗落${meta.label}「${droppedItem.name}」`);
+        } else {
+          this.showNotice('力竭倒地 · 重整旗鼓');
+        }
       }
       this.emitHud(true);
     }
@@ -3028,8 +3138,12 @@ export class JianghuGameLoop {
       multiplayerPlayers: this.remoteMeta,
       chatMessages: this.chatMessages,
       aiSparringActive: this.aiSparringActive,
-      saveProgress: { ...this.save },
-      bagCount: this.save.inventory.length,
+      saveProgress: {
+        ...this.save,
+        equipped: this.getActiveEquipped(),
+        inventory: this.getActiveInventory(),
+      },
+      bagCount: this.getActiveInventory().length,
     });
   }
 

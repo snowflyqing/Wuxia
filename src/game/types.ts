@@ -4,7 +4,13 @@ export type GameMode = 'story' | 'endless';
 
 export type SectId = 'huashan' | 'wudang' | 'gaibang' | 'emei';
 
-export type ArenaId = 'huashan_peak' | 'peach_blossom' | 'juxian_hall' | 'bright_summit';
+export type ArenaId =
+  | 'huashan_peak'
+  | 'peach_blossom'
+  | 'juxian_hall'
+  | 'bright_summit'
+  | 'black_wood_cliff'
+  | 'shaolin_pavilion';
 
 export type EnemyArchetype = 'bandit' | 'charger' | 'assassin' | 'elder_boss';
 

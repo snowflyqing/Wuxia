@@ -301,10 +301,10 @@ export function getEndlessWaveMultiplier(
   };
 }
 
-export function getEndlessBossIndex(wave: number): number {
+export function getEndlessBossIndex(wave: number, arenaCount = 6): number {
   const w = Math.max(1, Math.floor(wave));
   const bossCycle = Math.max(0, Math.floor((w - 1) / 3));
-  return bossCycle % 4;
+  return bossCycle % arenaCount;
 }
 
 export function buildEndlessWaveGroups(

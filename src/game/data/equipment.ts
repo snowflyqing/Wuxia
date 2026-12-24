@@ -244,18 +244,32 @@ export function createEmptyEquipped(): EquippedSlots {
 
 let lootSeq = 1;
 
-export function createEquipmentFromTemplate(tpl: ItemTemplate): EquipmentItem {
+import { scaleEquipmentStats } from '../engine/levelSystem';
+
+export function createEquipmentFromTemplate(tpl: ItemTemplate, arenaChapter = 1): EquipmentItem {
   const meta = RARITY_META[tpl.rarity];
+  const chapterScale = 1.0 + Math.max(0, arenaChapter - 1) * 0.22;
+  const rawBonuses = scaleEquipmentStats(tpl.bonuses, tpl.rarity);
+  const scaledBonuses: Partial<StatModifiers> = {};
+  for (const k of Object.keys(rawBonuses) as (keyof StatModifiers)[]) {
+    const v = rawBonuses[k];
+    if (typeof v === 'number') {
+      scaledBonuses[k] = k.endsWith('Flat') && k !== 'parryWindowFlat' && k !== 'neiliRegenFlat'
+        ? Math.round(v * chapterScale)
+        : Number((v * (1.0 + (chapterScale - 1) * 0.5)).toFixed(3));
+    }
+  }
+
   return {
     id: `eq_${Date.now()}_${lootSeq++}_${Math.floor(Math.random() * 999)}`,
     name: tpl.name,
     slot: tpl.slot,
     rarity: tpl.rarity,
-    desc: tpl.desc,
+    desc: `${tpl.desc} (Chapter ${arenaChapter} 产出)`,
     bladeColor: tpl.bladeColor,
-    sellSilver: meta.sellBase,
-    sellXp: Math.round(meta.sellBase * 0.65),
-    bonuses: { ...tpl.bonuses },
+    sellSilver: Math.round(meta.sellBase * (1.0 + (arenaChapter - 1) * 0.35)),
+    sellXp: Math.round(meta.sellBase * 0.65 * (1.0 + (arenaChapter - 1) * 0.35)),
+    bonuses: scaledBonuses,
   };
 }
 
@@ -267,26 +281,28 @@ export function rollEquipmentDrop(opts?: {
 }): EquipmentItem {
   const rand = opts?.rng ?? Math.random;
   const r = rand();
-  const chapterBonus = Math.max(0, ((opts?.arenaChapter ?? 1) - 1) * 0.03);
+  const chapter = opts?.arenaChapter ?? 1;
+  const chapterBonus = Math.max(0, (chapter - 1) * 0.045);
 
   let rarity: ItemRarity = 'common';
   if (opts?.isBoss) {
-    rarity = r < 0.22 + chapterBonus ? 'legendary' : 'epic';
+    rarity = r < 0.25 + chapterBonus ? 'legendary' : r < 0.65 ? 'epic' : 'rare';
   } else if (opts?.isForge) {
-    if (r < 0.06 + chapterBonus * 0.5) rarity = 'legendary';
-    else if (r < 0.24 + chapterBonus) rarity = 'epic';
-    else if (r < 0.68) rarity = 'rare';
+    if (r < 0.08 + chapterBonus * 0.6) rarity = 'legendary';
+    else if (r < 0.28 + chapterBonus) rarity = 'epic';
+    else if (r < 0.65) rarity = 'rare';
     else rarity = 'common';
   } else {
-    if (r < 0.02 + chapterBonus * 0.4) rarity = 'legendary';
-    else if (r < 0.1 + chapterBonus) rarity = 'epic';
-    else if (r < 0.36 + chapterBonus) rarity = 'rare';
+    // Low-level maps can drop high-rarity items with lower probability, but high-level maps drop them more often
+    if (r < 0.03 + chapterBonus * 0.5) rarity = 'legendary';
+    else if (r < 0.12 + chapterBonus) rarity = 'epic';
+    else if (r < 0.40 + chapterBonus) rarity = 'rare';
     else rarity = 'common';
   }
 
   const pool = ITEM_TEMPLATES.filter((t) => t.rarity === rarity);
   const chosen = pool[Math.floor(rand() * pool.length)] ?? ITEM_TEMPLATES[0];
-  return createEquipmentFromTemplate(chosen);
+  return createEquipmentFromTemplate(chosen, chapter);
 }
 
 export function aggregateEquipmentBonuses(equipped: EquippedSlots): StatModifiers {

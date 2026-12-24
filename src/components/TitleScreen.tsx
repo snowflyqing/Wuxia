@@ -1,6 +1,7 @@
 import { Lock } from 'lucide-react';
 import { ARENAS } from '../game/data/arenas';
 import { SECT_LIST } from '../game/data/sects';
+import { getPlayerLevel, ARENA_LEVEL_REQUIREMENTS, LEVEL_EXP_TABLE, getNextLevelXp } from '../game/engine/levelSystem';
 import {
   DIFFICULTY_TIER_LIST,
   DIFFICULTY_TIERS,
@@ -61,6 +62,9 @@ export function TitleScreen({
   const activeSect = SECT_LIST.find((s) => s.id === selectedSect) ?? SECT_LIST[0];
   const activeArena = ARENAS[selectedArenaIndex] ?? ARENAS[0];
   const activeTier = getDifficultyTierConfig(selectedDifficulty);
+  const playerLvl = getPlayerLevel(currentXp);
+  const activeArenaReq = ARENA_LEVEL_REQUIREMENTS[activeArena.id] ?? { level: 1, xp: 0 };
+  const lockedByLevel = playerLvl < activeArenaReq.level;
   const underLeveled = currentXp < activeArena.recommendedXp;
   const activeArenaQiyuUsed = usedQiyuArenas.includes(activeArena.id);
 
@@ -195,6 +199,39 @@ export function TitleScreen({
             </svg>
           </div>
 
+          {/* Character Level & Experience Progress Banner */}
+          <div className="mb-3.5 flex items-center justify-between gap-3 border border-[#cfa041]/50 bg-[#222d2b] px-3 py-2 text-xs text-[#f2ebdc] shadow-md">
+            <div className="flex items-center gap-2">
+              <span className="font-serif-wuxia rounded bg-[#cfa041] px-2 py-0.5 text-xs font-bold text-[#17201e]">
+                等级 Lv.{playerLvl}
+              </span>
+              <span className="text-[#b7c2be]">
+                修为 <strong className="text-[#e8bd63]">{Math.round(currentXp)}</strong>
+                {playerLvl < 5 ? ` / 下级 ${getNextLevelXp(currentXp)}` : ' (已臻化境)'}
+              </span>
+            </div>
+            <div className="w-24 overflow-hidden rounded-full bg-[#161f1d] sm:w-32">
+              <div
+                className="h-2 bg-gradient-to-r from-[#cfa041] to-[#53b597] transition-all duration-300"
+                style={{
+                  width: `${
+                    playerLvl >= 5
+                      ? 100
+                      : Math.min(
+                          100,
+                          Math.max(
+                            6,
+                            ((currentXp - LEVEL_EXP_TABLE[playerLvl - 1]) /
+                              (LEVEL_EXP_TABLE[playerLvl] - LEVEL_EXP_TABLE[playerLvl - 1])) *
+                              100
+                          )
+                        )
+                  }%`,
+                }}
+              />
+            </div>
+          </div>
+
           <p className="font-serif-wuxia mb-4 text-sm tracking-wider text-[#334440] sm:text-base">
             真实物理击退 · 四段连击招架 · 经脉奇遇 · 实时联机切磋
           </p>
@@ -266,25 +303,37 @@ export function TitleScreen({
                 {activeArena.bossProfile.name}（{activeArena.difficultyLabel}）
               </span>
             </div>
-            <div className="grid grid-cols-4 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
               {ARENAS.map((arena, idx) => {
                 const isSelected = idx === selectedArenaIndex;
                 const clearedTiers = clearedArenaDifficulties[arena.id] ?? [];
                 const maxTier = clearedTiers.length > 0 ? Math.max(...clearedTiers) : 0;
                 const isCleared = maxTier > 0 || clearedArenas.includes(arena.id);
+                const arenaReq = ARENA_LEVEL_REQUIREMENTS[arena.id] ?? { level: 1, xp: 0 };
+                const isLockedByLevel = playerLvl < arenaReq.level;
                 return (
                   <button
                     key={arena.id}
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => onSelectArena(idx)}
+                    title={isLockedByLevel ? `需要角色达到 等级 ${arenaReq.level}` : arena.recommendedNote}
                     className={`relative cursor-pointer border px-2 py-1.5 text-center transition-colors ${
-                      isSelected
-                        ? 'border-[#8e281f] bg-[#2a1d1b] text-[#f2d892]'
-                        : 'border-[#17201e]/25 bg-[#f2ebdc]/78 text-[#17201e] hover:border-[#17201e]/60'
+                      isLockedByLevel
+                        ? 'border-[#17201e]/15 bg-[#d9d0bd]/60 text-[#6e7774]'
+                        : isSelected
+                          ? 'border-[#8e281f] bg-[#2a1d1b] text-[#f2d892]'
+                          : 'border-[#17201e]/25 bg-[#f2ebdc]/78 text-[#17201e] hover:border-[#17201e]/60'
                     }`}
                   >
-                    {isCleared && (
+                    {isLockedByLevel && (
+                      <span
+                        className="absolute -top-1.5 -left-1 border border-[#6e7774] bg-[#4a5552] px-1 text-[9px] leading-tight font-bold text-[#f2ebdc]"
+                      >
+                        Lv.{arenaReq.level}
+                      </span>
+                    )}
+                    {isCleared && !isLockedByLevel && (
                       <span
                         title={maxTier > 0 ? `已破难度 ${maxTier}` : '已通关'}
                         className="absolute -top-1.5 -right-1 border border-[#8e281f] bg-[#b9382c] px-1 text-[9px] leading-tight font-bold text-[#f2ebdc]"
@@ -297,10 +346,10 @@ export function TitleScreen({
                     </div>
                     <div
                       className={`text-[10px] whitespace-nowrap ${
-                        isSelected ? 'text-[#ff9b8f]' : 'text-[#5a6c68]'
+                        isLockedByLevel ? 'text-[#7c8481]' : isSelected ? 'text-[#ff9b8f]' : 'text-[#5a6c68]'
                       }`}
                     >
-                      {arena.difficultyLabel}
+                      {isLockedByLevel ? `需Lv.${arenaReq.level}` : arena.difficultyLabel}
                     </div>
                   </button>
                 );
@@ -326,7 +375,7 @@ export function TitleScreen({
               <span>试炼模式</span>
               <span aria-hidden="true">·</span>
               <span className="font-serif-wuxia text-[#17201e]">
-                {gameMode === 'endless' ? '无尽阵法（每三阵战宗师）' : '江湖闯关（三阵破境）'}
+                {gameMode === 'endless' ? '无尽阵法（每三阵战宗师 · 装备独立）' : '江湖闯关（三阵破境）'}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -367,7 +416,7 @@ export function TitleScreen({
                     gameMode === 'endless' ? 'text-[#f2ebdc]/80' : 'text-[#5a6c68]'
                   }`}
                 >
-                  无限阵波 · 冲击风云榜单
+                  无限阵波 · 装备独立（不可带入/带出）
                 </div>
               </button>
             </div>

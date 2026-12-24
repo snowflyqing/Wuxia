@@ -389,6 +389,86 @@ function drawArenaFloorStatic(
     return;
   }
 
+  if (arena.id === 'black_wood_cliff') {
+    // 黑木崖绝顶: Windswept jagged cliff basalt, blood-silk carpet aisle & sun-moon stone carvings
+    ctx.fillStyle = '#221522';
+    ctx.fillRect(0, 0, width, height);
+
+    const tile = 78;
+    for (let gy = 0; gy < Math.ceil(height / tile); gy++) {
+      for (let gx = 0; gx < Math.ceil(width / tile); gx++) {
+        const checker = (gx + gy) % 2 === 0;
+        ctx.fillStyle = checker ? '#341f35' : '#2b192d';
+        ctx.fillRect(gx * tile, gy * tile, tile, tile);
+        ctx.strokeStyle = 'rgba(18, 10, 20, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(gx * tile + 0.5, gy * tile + 0.5, tile - 1, tile - 1);
+      }
+    }
+
+    // Central deep-crimson embroidered runner
+    const runnerW = 210;
+    ctx.fillStyle = '#591624';
+    ctx.fillRect(cx - runnerW / 2, 44, runnerW, height - 88);
+    ctx.strokeStyle = '#e63956';
+    ctx.lineWidth = 3.5;
+    ctx.strokeRect(cx - runnerW / 2 + 12, 44, runnerW - 24, height - 88);
+
+    // Jagged cliffside fortress border
+    ctx.strokeStyle = '#140c16';
+    ctx.lineWidth = 20;
+    ctx.strokeRect(margin - 10, margin - 10, width - margin * 2 + 20, height - margin * 2 + 20);
+    ctx.strokeStyle = '#d93850';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(margin, margin, width - margin * 2, height - margin * 2);
+    return;
+  }
+
+  if (arena.id === 'shaolin_pavilion') {
+    // 少林藏经阁: Aged incense-burnished timber floor & sacred golden mandala flagstones
+    ctx.fillStyle = '#262017';
+    ctx.fillRect(0, 0, width, height);
+
+    // Long timber planking
+    const plankH = 48;
+    for (let gy = 0; gy < Math.ceil(height / plankH); gy++) {
+      const shift = (gy % 2) * 110;
+      ctx.fillStyle = gy % 2 === 0 ? '#382f22' : '#30281c';
+      ctx.fillRect(0, gy * plankH, width, plankH);
+      ctx.strokeStyle = 'rgba(14, 11, 7, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(0, gy * plankH, width, plankH);
+
+      // Plank vertical joints
+      for (let px = shift; px < width; px += 220) {
+        ctx.beginPath();
+        ctx.moveTo(px, gy * plankH);
+        ctx.lineTo(px, (gy + 1) * plankH);
+        ctx.stroke();
+      }
+    }
+
+    // Central square meditation mandala platform
+    const padSize = 340;
+    ctx.fillStyle = '#423624';
+    ctx.fillRect(cx - padSize / 2, cy - padSize / 2, padSize, padSize);
+    ctx.strokeStyle = '#e8bd63';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(cx - padSize / 2, cy - padSize / 2, padSize, padSize);
+    ctx.strokeStyle = 'rgba(232, 189, 99, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx - padSize / 2 + 14, cy - padSize / 2 + 14, padSize - 28, padSize - 28);
+
+    // Antiquated brass and monastic timber border
+    ctx.strokeStyle = '#141009';
+    ctx.lineWidth = 22;
+    ctx.strokeRect(margin - 11, margin - 11, width - margin * 2 + 22, height - margin * 2 + 22);
+    ctx.strokeStyle = '#e8bd63';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(margin, margin, width - margin * 2, height - margin * 2);
+    return;
+  }
+
   // Default / Ch 1: 华山论剑台 — High cliffside octagonal stone court
   ctx.fillStyle = arena.tileA;
   ctx.fillRect(0, 0, width, height);
@@ -534,6 +614,60 @@ function drawArenaCenterpiece(
       ctx.closePath();
       ctx.stroke();
     }
+  } else if (arena.id === 'black_wood_cliff') {
+    // Sun-and-moon crest with radiating crimson needle rays
+    ctx.rotate(-time * 0.025);
+    ctx.globalAlpha = 0.28;
+    ctx.strokeStyle = '#e63956';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 96, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crescent moon cutout
+    ctx.fillStyle = '#ff859d';
+    ctx.beginPath();
+    ctx.arc(0, 0, 52, -Math.PI * 0.5, Math.PI * 0.5, false);
+    ctx.bezierCurveTo(24, 28, 24, -28, 0, -52);
+    ctx.fill();
+
+    // Radiating silver embroidery rays
+    ctx.strokeStyle = '#f2ebdc';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.beginPath();
+      ctx.moveTo(0, -68);
+      ctx.lineTo(0, -96);
+      ctx.stroke();
+    }
+  } else if (arena.id === 'shaolin_pavilion') {
+    // Sacred golden Dharmachakra (八辐法印金轮)
+    const pulse = 0.92 + Math.sin(time * 2.2) * 0.08;
+    ctx.rotate(time * 0.02);
+    ctx.globalAlpha = 0.32;
+    ctx.strokeStyle = '#f5c542';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 108 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, 78 * pulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 8 spokes
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.beginPath();
+      ctx.moveTo(0, -20);
+      ctx.lineTo(0, -108 * pulse);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#e8bd63';
+    ctx.beginPath();
+    ctx.arc(0, 0, 24, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     // Huashan rotating Taiji
     ctx.rotate(time * 0.015);
@@ -843,8 +977,16 @@ function drawObstacle(
   if (obs.kind === 'pillar') {
     const isCrimsonHall = arena.id === 'juxian_hall';
     const isSummit = arena.id === 'bright_summit';
+    const isBlackWood = arena.id === 'black_wood_cliff';
+    const isShaolin = arena.id === 'shaolin_pavilion';
     // Stepped octagonal base plinth
-    ctx.fillStyle = isSummit ? '#2c343b' : '#3d4644';
+    ctx.fillStyle = isSummit
+      ? '#2c343b'
+      : isBlackWood
+        ? '#301c2c'
+        : isShaolin
+          ? '#33291d'
+          : '#3d4644';
     ctx.strokeStyle = '#121817';
     ctx.lineWidth = 2.6;
     ctx.beginPath();
@@ -853,20 +995,41 @@ function drawObstacle(
     ctx.stroke();
 
     // Column shaft
-    ctx.fillStyle = isCrimsonHall ? '#6a2722' : isSummit ? '#363f47' : '#53605d';
+    ctx.fillStyle = isCrimsonHall
+      ? '#6a2722'
+      : isSummit
+        ? '#363f47'
+        : isBlackWood
+          ? '#4a1525'
+          : isShaolin
+            ? '#4d3b24'
+            : '#53605d';
     ctx.beginPath();
     ctx.arc(0, -6, obs.radius * 0.86, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
     // Carved capital top face with gilded accent ring
-    ctx.fillStyle = isCrimsonHall ? '#8a352d' : isSummit ? '#4c5761' : '#717f79';
+    ctx.fillStyle = isCrimsonHall
+      ? '#8a352d'
+      : isSummit
+        ? '#4c5761'
+        : isBlackWood
+          ? '#682035'
+          : isShaolin
+            ? '#695132'
+            : '#717f79';
     ctx.beginPath();
     ctx.arc(0, -18, obs.radius * 0.82, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.strokeStyle = isCrimsonHall || isSummit ? '#e8bd63' : 'rgba(207, 160, 65, 0.48)';
+    ctx.strokeStyle =
+      isCrimsonHall || isSummit || isShaolin
+        ? '#e8bd63'
+        : isBlackWood
+          ? '#e63956'
+          : 'rgba(207, 160, 65, 0.48)';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(0, -18, obs.radius * 0.56, 0, Math.PI * 2);
