@@ -6,7 +6,7 @@ import {
   DIFFICULTY_TIERS,
   getDifficultyTierConfig,
 } from '../game/engine/combat';
-import { DifficultyTier, SectId } from '../game/types';
+import { DifficultyTier, GameMode, SectId } from '../game/types';
 import { SectPixelPortrait } from './SectPixelPortrait';
 
 interface TitleScreenProps {
@@ -14,16 +14,20 @@ interface TitleScreenProps {
   selectedArenaIndex: number;
   selectedDifficulty: DifficultyTier;
   unlockedDifficulty: DifficultyTier;
+  gameMode: GameMode;
   clearedArenas: string[];
   clearedArenaDifficulties: Record<string, DifficultyTier[]>;
   usedQiyuArenas: string[];
   currentXp: number;
   bestScore: number;
   bestCombo: number;
+  bestEndlessWave: number;
   onSelectSect: (sectId: SectId) => void;
   onSelectArena: (arenaIndex: number) => void;
   onSelectDifficulty: (tier: DifficultyTier) => void;
+  onSelectGameMode: (mode: GameMode) => void;
   onStart: () => void;
+  onOpenLeaderboard: () => void;
   onOpenMultiplayer: () => void;
   onOpenMods: () => void;
   onOpenDrive: () => void;
@@ -36,16 +40,20 @@ export function TitleScreen({
   selectedArenaIndex,
   selectedDifficulty,
   unlockedDifficulty,
+  gameMode,
   clearedArenas,
   clearedArenaDifficulties,
   usedQiyuArenas,
   currentXp,
   bestScore,
   bestCombo,
+  bestEndlessWave,
   onSelectSect,
   onSelectArena,
   onSelectDifficulty,
+  onSelectGameMode,
   onStart,
+  onOpenLeaderboard,
   onOpenMultiplayer,
   onOpenMods,
   onOpenDrive,
@@ -240,6 +248,13 @@ export function TitleScreen({
               })}
             </div>
             <p className="mt-2 text-xs text-[#3b4c48]">{activeSect.skillDesc}</p>
+            <p className="tabular-nums mt-1 text-[11px] font-medium text-[#4a5c58]">
+              {activeSect.attackStyle === 'ranged' ? '远程剑气' : '近战交锋'}
+              {' · '}气血 {activeSect.baseHp}
+              {' · '}内力 {activeSect.baseNeili}
+              {' · '}攻击 {activeSect.baseDamage}
+              {' · '}防御 {Math.round(activeSect.baseDefense * 100)}%
+            </p>
           </div>
 
           {/* Chapter & Boss Selector */}
@@ -305,6 +320,59 @@ export function TitleScreen({
             </p>
           </div>
 
+          {/* Story vs Endless Mode Selector */}
+          <div className="mb-3.5">
+            <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#4a5c58]">
+              <span>试炼模式</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-serif-wuxia text-[#17201e]">
+                {gameMode === 'endless' ? '无尽阵法（每三阵战宗师）' : '江湖闯关（三阵破境）'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                data-game-mode="story"
+                aria-pressed={gameMode === 'story'}
+                onClick={() => onSelectGameMode('story')}
+                className={`cursor-pointer border px-2.5 py-1.5 text-left transition-colors ${
+                  gameMode === 'story'
+                    ? 'border-[#8e281f] bg-[#17201e] text-[#e8bd63]'
+                    : 'border-[#17201e]/25 bg-[#f2ebdc]/80 text-[#17201e] hover:border-[#17201e]/60'
+                }`}
+              >
+                <div className="font-serif-wuxia text-xs font-bold">闯关模式</div>
+                <div
+                  className={`text-[10px] ${
+                    gameMode === 'story' ? 'text-[#f2ebdc]/80' : 'text-[#5a6c68]'
+                  }`}
+                >
+                  三阵破关 · 解锁高阶难度
+                </div>
+              </button>
+              <button
+                type="button"
+                data-game-mode="endless"
+                aria-pressed={gameMode === 'endless'}
+                onClick={() => onSelectGameMode('endless')}
+                className={`cursor-pointer border px-2.5 py-1.5 text-left transition-colors ${
+                  gameMode === 'endless'
+                    ? 'border-[#8e281f] bg-[#17201e] text-[#e8bd63]'
+                    : 'border-[#17201e]/25 bg-[#f2ebdc]/80 text-[#17201e] hover:border-[#17201e]/60'
+                }`}
+              >
+                <div className="font-serif-wuxia text-xs font-bold">无限模式</div>
+                <div
+                  className={`text-[10px] ${
+                    gameMode === 'endless' ? 'text-[#f2ebdc]/80' : 'text-[#5a6c68]'
+                  }`}
+                >
+                  无限阵波 · 冲击风云榜单
+                </div>
+              </button>
+            </div>
+          </div>
+
           {/* Difficulty Tier 1 / 2 / 3 Progression Selector */}
           <div className="mb-4">
             <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#4a5c58]">
@@ -358,34 +426,42 @@ export function TitleScreen({
           </div>
 
           {/* Primary Start CTA + Quiet Secondary Triggers */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
             <button
               type="button"
               data-start="true"
               onClick={onStart}
-              className="font-serif-wuxia w-full cursor-pointer border-2 border-[#8e281f] bg-[#b9382c] px-6 py-2.5 text-center text-base font-bold tracking-widest text-[#f2ebdc] shadow-md transition-colors duration-150 hover:bg-[#9f2e24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17201e] sm:w-auto sm:px-8 sm:py-3 sm:text-lg whitespace-nowrap"
+              className="font-serif-wuxia w-full cursor-pointer border-2 border-[#8e281f] bg-[#b9382c] px-6 py-2.5 text-center text-base font-bold tracking-widest text-[#f2ebdc] shadow-md transition-colors duration-150 hover:bg-[#9f2e24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17201e] sm:w-auto sm:px-7 sm:py-3 sm:text-lg whitespace-nowrap"
             >
-              踏入江湖
+              {gameMode === 'endless' ? '开启无尽试炼' : '踏入江湖'}
             </button>
-            <div className="grid grid-cols-3 gap-2 sm:flex sm:gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2">
+              <button
+                type="button"
+                data-open-leaderboard="true"
+                onClick={onOpenLeaderboard}
+                className="cursor-pointer border border-[#8e281f]/55 bg-[#2a1d1b] px-2 py-2.5 text-center text-xs font-bold text-[#e8bd63] transition-colors duration-150 hover:bg-[#3a2724] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap"
+              >
+                排行榜
+              </button>
               <button
                 type="button"
                 onClick={onOpenMultiplayer}
-                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-4 sm:py-3 sm:text-sm whitespace-nowrap"
+                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap"
               >
                 联机切磋
               </button>
               <button
                 type="button"
                 onClick={onOpenMods}
-                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-4 sm:py-3 sm:text-sm whitespace-nowrap"
+                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap"
               >
                 MOD工坊
               </button>
               <button
                 type="button"
                 onClick={onOpenDrive}
-                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-4 sm:py-3 sm:text-sm whitespace-nowrap"
+                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap"
               >
                 网盘备份
               </button>
@@ -393,11 +469,17 @@ export function TitleScreen({
           </div>
 
           {/* Quiet record line when player has prior runs */}
-          {(bestScore > 0 || bestCombo > 0) && (
-            <div className="tabular-nums mt-4 flex items-center gap-2 text-xs text-[#3e4e4a]">
+          {(bestScore > 0 || bestCombo > 0 || bestEndlessWave > 0) && (
+            <div className="tabular-nums mt-3.5 flex flex-wrap items-center gap-2 text-xs text-[#3e4e4a]">
               <span>最高战绩 {Math.round(bestScore)}</span>
               <span aria-hidden="true">·</span>
               <span>最高连击 {bestCombo}</span>
+              {bestEndlessWave > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>无尽最高 第 {bestEndlessWave} 阵</span>
+                </>
+              )}
             </div>
           )}
         </div>

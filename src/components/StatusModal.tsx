@@ -6,6 +6,7 @@ interface StatusModalProps {
   onResume: () => void;
   onRestart: () => void;
   onNextArena: () => void;
+  onOpenLeaderboard: () => void;
   onReturnTitle: () => void;
 }
 
@@ -14,18 +15,24 @@ export function StatusModal({
   onResume,
   onRestart,
   onNextArena,
+  onOpenLeaderboard,
   onReturnTitle,
 }: StatusModalProps) {
   const isPause = hud.gameState === 'paused';
   const isVictory = hud.gameState === 'victory';
+  const isEndless = hud.gameMode === 'endless';
   const deathPenalty = !isPause && !isVictory ? hud.lastDeathPenalty : null;
 
   const heading = isPause ? '暂歇收剑' : isVictory ? '武林称雄' : '力竭退避';
   const sub = isPause
-    ? `${hud.arenaName} · ${hud.difficultyTierLabel} · 调整呼吸再战江湖`
+    ? isEndless
+      ? `无尽试炼 · ${hud.arenaName}（${hud.difficultyTierLabel}）第 ${hud.wave} 阵 · 调整呼吸再战`
+      : `${hud.arenaName} · ${hud.difficultyTierLabel} · 调整呼吸再战江湖`
     : isVictory
       ? `已扫平「${hud.arenaName}」（${hud.difficultyTierLabel}），声名鹊起`
-      : `止步于「${hud.arenaName}」（${hud.difficultyTierLabel}）第 ${hud.wave} 阵，修整再战`;
+      : isEndless
+        ? `无尽试炼 · 坚守至「${hud.arenaName}」（${hud.difficultyTierLabel}）第 ${hud.wave} 阵`
+        : `止步于「${hud.arenaName}」（${hud.difficultyTierLabel}）第 ${hud.wave} 阵，修整再战`;
 
   return (
     <div
@@ -88,7 +95,11 @@ export function StatusModal({
             <div className="font-serif-wuxia mt-1 text-2xl font-bold text-[#f2ebdc]">
               {hud.killCount}/{hud.parryCount}
             </div>
-            <div className="text-[11px] text-[#53b597]">最高连击 {hud.bestCombo}</div>
+            <div className="text-[11px] text-[#53b597]">
+              {isEndless || hud.bestEndlessWave > 0
+                ? `无尽最高 ${hud.bestEndlessWave} 阵`
+                : `最高连击 ${hud.bestCombo}`}
+            </div>
           </div>
           <div>
             <div className="text-xs text-[#9ba8a3]">用时</div>
@@ -131,6 +142,15 @@ export function StatusModal({
           >
             重新挑战
           </button>
+          {!isPause && (
+            <button
+              type="button"
+              onClick={onOpenLeaderboard}
+              className="font-serif-wuxia cursor-pointer border border-[#cfa041]/55 bg-[#222018] py-2 text-sm font-bold tracking-wider text-[#e8bd63] hover:bg-[#2e2a1f]"
+            >
+              查看江湖风云榜
+            </button>
+          )}
           <button
             type="button"
             onClick={onReturnTitle}

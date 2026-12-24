@@ -24,6 +24,7 @@ import {
   EquipSlot,
   EquipmentItem,
   FloatingText,
+  GameMode,
   GameState,
   HudSnapshot,
   LootDrop,
@@ -49,9 +50,13 @@ import {
 import {
   COMBO_STAGES,
   ENEMY_ARCHETYPES,
+  buildEndlessWaveGroups,
   computeDamage,
+  computeMitigatedDamage,
   getDifficultyMultiplier,
   getDifficultyTierConfig,
+  getEndlessBossIndex,
+  getEndlessWaveMultiplier,
   getNextComboStep,
 } from './combat';
 import { EngineEventBus, compileEffectiveStats } from './modEngine';
@@ -88,6 +93,9 @@ export function createDefaultSave(): SaveProgress {
     })),
     bestCombo: 0,
     bestScore: 0,
+    bestEndlessWave: 0,
+    playerName: '江湖少侠',
+    gameMode: 'story',
     arenaIndex: 0,
     difficulty: 1,
     unlockedDifficulty: 1,
@@ -161,6 +169,15 @@ function loadSave(): SaveProgress {
       usedQiyuArenas: Array.isArray(parsed.usedQiyuArenas)
         ? parsed.usedQiyuArenas.filter((id): id is string => typeof id === 'string')
         : [],
+      bestEndlessWave:
+        typeof parsed.bestEndlessWave === 'number' && parsed.bestEndlessWave >= 0
+          ? Math.floor(parsed.bestEndlessWave)
+          : 0,
+      playerName:
+        typeof parsed.playerName === 'string' && parsed.playerName.trim().length > 0
+          ? parsed.playerName.trim().slice(0, 20)
+          : '江湖少侠',
+      gameMode: parsed.gameMode === 'endless' ? 'endless' : 'story',
       qiyuBonuses: { ...EMPTY_MODIFIERS, ...(parsed.qiyuBonuses ?? {}) },
       activeModIds: Array.isArray(parsed.activeModIds) ? parsed.activeModIds : [],
       customMods: Array.isArray(parsed.customMods) ? parsed.customMods : [],
@@ -198,7 +215,9 @@ function makeSilkChain(x: number, y: number, len = 6): SilkPoint[] {
 export interface GameLoopCallbacks {
   onHudUpdate: (snap: HudSnapshot) => void;
   onQiyuOpen: (ev: QiyuEventDef) => void;
-  onModalShortcut?: (modal: 'meridian' | 'quest' | 'multiplayer' | 'mod' | 'bag' | 'drive' | null) => void;
+  onModalShortcut?: (
+    modal: 'meridian' | 'quest' | 'multiplayer' | 'mod' | 'bag' | 'drive' | 'leaderboard' | null
+  ) => void;
 }
 
 export class JianghuGameLoop {
@@ -451,12 +470,15 @@ export class JianghuGameLoop {
     }
   }
 
-  startGame(arenaIndex?: number): void {
+  startGame(arenaIndex?: number, mode?: GameMode): void {
     this.audio.unlock();
     if (typeof arenaIndex === 'number') {
       this.save.arenaIndex = clamp(arenaIndex, 0, ARENAS.length - 1);
-      persistSave(this.save);
     }
+    if (mode === 'story' || mode === 'endless') {
+      this.save.gameMode = mode;
+    }
+    persistSave(this.save);
     this.arena = ARENAS[clamp(this.save.arenaIndex, 0, ARENAS.length - 1)];
     this.stats = compileEffectiveStats(this.save, this.getAllMods());
     this.player = this.createPlayerEntity();
@@ -506,11 +528,26 @@ export class JianghuGameLoop {
     this.syncBodyDataset();
     this.spawnWave(this.wave);
     this.showNotice(
-      this.qiyuTriggered
-        ? '松风起处，群敌已至 · 本图石碑奇遇已探寻（每图限 1 次）'
-        : '松风起处，群敌已至 · 金色罗盘指引石碑奇遇'
+      this.save.gameMode === 'endless'
+        ? '无尽江湖试炼开启！每三阵迎战宗师，坚守越多波次排名越高！'
+        : this.qiyuTriggered
+          ? '松风起处，群敌已至 · 本图石碑奇遇已探寻（每图限 1 次）'
+          : '松风起处，群敌已至 · 金色罗盘指引石碑奇遇'
     );
     this.audio.playChime(true);
+    this.emitHud(true);
+  }
+
+  setGameMode(mode: GameMode): void {
+    this.save.gameMode = mode;
+    persistSave(this.save);
+    this.emitHud(true);
+  }
+
+  setPlayerName(name: string): void {
+    const cleaned = name.trim().slice(0, 20) || '江湖少侠';
+    this.save.playerName = cleaned;
+    persistSave(this.save);
     this.emitHud(true);
   }
 
@@ -885,8 +922,9 @@ export class JianghuGameLoop {
 
     // Soft lock-on toward nearest enemy within range for smooth mobile touch combat
     if (action === 'attack' || action === 'skill') {
+      const lockRadius = SECTS[this.save.sectId].attackStyle === 'ranged' ? 560 : 290;
       let nearest: ActorEntity | null = null;
-      let bestDistSq = 290 * 290;
+      let bestDistSq = lockRadius * lockRadius;
       for (const e of this.enemies) {
         if (e.dead) continue;
         const dSq = distSq(this.player.x, this.player.y, e.x, e.y);
@@ -1034,8 +1072,18 @@ export class JianghuGameLoop {
     return distSq(this.player.x, this.player.y, this.arena.qiyuSpot.x, this.arena.qiyuSpot.y) < 92 * 92;
   }
 
+  private getActiveWaveDiff(): { hp: number; damage: number; speed: number } {
+    if (this.save.gameMode === 'endless') {
+      return getEndlessWaveMultiplier(this.wave, this.save.difficulty);
+    }
+    return getDifficultyMultiplier(this.arena.chapter, this.wave, this.save.difficulty);
+  }
+
   private spawnWave(waveNum: number): void {
-    const waveDef = this.arena.spawnWaves[waveNum - 1];
+    const waveDef =
+      this.save.gameMode === 'endless'
+        ? buildEndlessWaveGroups(waveNum)
+        : this.arena.spawnWaves[waveNum - 1];
     if (!waveDef) return;
     const countMult = this.stats.enemyCountMult;
     for (const group of waveDef) {
@@ -1055,8 +1103,13 @@ export class JianghuGameLoop {
 
   private spawnEnemy(archetype: EnemyArchetype, x: number, y: number, customName?: string): void {
     const def = ENEMY_ARCHETYPES[archetype];
-    const diff = getDifficultyMultiplier(this.arena.chapter, this.wave, this.save.difficulty);
-    const bp = archetype === 'elder_boss' && !customName ? this.arena.bossProfile : null;
+    const diff = this.getActiveWaveDiff();
+    const bp =
+      archetype === 'elder_boss' && !customName
+        ? this.save.gameMode === 'endless'
+          ? ARENAS[getEndlessBossIndex(this.wave)].bossProfile
+          : this.arena.bossProfile
+        : null;
     const maxHp = Math.round(def.hp * (bp?.hpMult ?? 1) * diff.hp * this.stats.enemyHpMult);
     const maxPosture = Math.round(def.posture * (bp?.postureMult ?? 1));
     const accentColor = bp?.colorAccent ?? def.colorAccent;
@@ -1326,7 +1379,24 @@ export class JianghuGameLoop {
       this.waveClearDelay += dt;
       if (this.waveClearDelay >= 1.2) {
         this.waveClearDelay = 0;
-        if (this.wave < this.arena.spawnWaves.length) {
+        if (this.save.gameMode === 'endless') {
+          this.collectAllRemainingLoot(false);
+          this.save.bestEndlessWave = Math.max(this.save.bestEndlessWave, this.wave);
+          this.save.bestScore = Math.max(this.save.bestScore, this.score);
+          this.save.bestCombo = Math.max(this.save.bestCombo, this.combo);
+          persistSave(this.save);
+
+          this.wave += 1;
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 28);
+          this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 40);
+          this.spawnWave(this.wave);
+          this.showNotice(
+            this.wave % 3 === 0
+              ? `无尽第 ${this.wave} 阵 · 宗师镇关！`
+              : `无尽第 ${this.wave} 阵 · 群敌更盛！`
+          );
+          this.audio.playChime(true);
+        } else if (this.wave < this.arena.spawnWaves.length) {
           this.collectAllRemainingLoot(false);
           this.wave += 1;
           this.player.hp = Math.min(this.player.maxHp, this.player.hp + 20);
@@ -1514,11 +1584,12 @@ export class JianghuGameLoop {
     // Advance player combat state machine
     if (p.phase !== 'idle') {
       p.phaseTimer -= dt;
+      const isRangedSect = sect.attackStyle === 'ranged';
       if (p.phase === 'windup' && p.phaseTimer <= 0) {
         const st = COMBO_STAGES[(p.comboStep - 1) % COMBO_STAGES.length];
         p.phase = 'active';
         p.phaseTimer = st.active / this.stats.attackSpeed;
-        applyImpulse(p, p.facing, st.lungeSpeed * p.mass);
+        applyImpulse(p, p.facing, st.lungeSpeed * (isRangedSect ? 0.16 : 1) * p.mass);
         p.squashX = 1.2;
         p.squashY = 0.84;
         this.audio.playSwing(p.comboStep);
@@ -1526,17 +1597,27 @@ export class JianghuGameLoop {
           x: p.x,
           y: p.y,
           angle: p.facing,
-          arcSpread: st.arcSpread,
-          radius: st.range,
+          arcSpread: isRangedSect ? st.arcSpread * 0.72 : st.arcSpread,
+          radius: isRangedSect ? st.range * 0.65 : st.range,
           life: 0.22,
           maxLife: 0.22,
           color: p.bladeColor,
           isHeavy: p.comboStep === 4,
           direction: st.direction,
         });
+        if (isRangedSect) {
+          this.spawnSectRangedProjectiles(p.comboStep, st);
+        }
       } else if (p.phase === 'active') {
         const st = COMBO_STAGES[(p.comboStep - 1) % COMBO_STAGES.length];
-        this.checkPlayerBladeHits(st.range, st.arcSpread * 0.5, st.damageMult, st.knockback, st.hitstop, st.shake);
+        this.checkPlayerBladeHits(
+          isRangedSect ? st.range * 0.62 : st.range,
+          st.arcSpread * 0.5,
+          isRangedSect ? st.damageMult * 0.45 : st.damageMult,
+          isRangedSect ? st.knockback * 0.7 : st.knockback,
+          st.hitstop,
+          st.shake
+        );
         if (p.phaseTimer <= 0) {
           p.phase = 'recovery';
           p.phaseTimer = st.recovery / this.stats.attackSpeed;
@@ -1566,6 +1647,46 @@ export class JianghuGameLoop {
     // Sync walk cycle to actual distance moved
     const speed = Math.hypot(p.vx, p.vy);
     if (speed > 18) p.walkPhase += speed * dt * 0.055;
+  }
+
+  private spawnSectRangedProjectiles(
+    comboStep: number,
+    st: { damageMult: number; knockback: number }
+  ): void {
+    const p = this.player;
+    const sect = SECTS[this.save.sectId];
+    const offsets =
+      comboStep === 3
+        ? [-0.1, 0.1]
+        : comboStep === 4
+          ? [-0.22, 0, 0.22]
+          : [0];
+    const perProjMult =
+      comboStep === 3 ? 0.68 : comboStep === 4 ? 0.62 : 1.0;
+    const speed = comboStep === 4 ? 690 : comboStep === 3 ? 650 : 610;
+    const radius = comboStep === 4 ? 21 : comboStep === 2 ? 17 : 15;
+    const life = comboStep === 4 ? 0.88 : 0.74;
+    const projDmg = Math.max(1, Math.round(this.stats.damage * st.damageMult * perProjMult));
+
+    for (const off of offsets) {
+      const ang = p.facing + off;
+      this.projectiles.push({
+        id: `sect_qi_${this.idCounter++}`,
+        ownerId: p.id,
+        isPlayer: true,
+        x: p.x + Math.cos(ang) * 26,
+        y: p.y + Math.sin(ang) * 26,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        radius,
+        damage: projDmg,
+        life,
+        color: p.bladeColor || sect.bladeColor,
+        kind: 'qi_wave',
+        knockback: Math.round(st.knockback * 0.72),
+        hitIds: new Set<string>(),
+      });
+    }
   }
 
   private executeSectSkill(): void {
@@ -1977,8 +2098,9 @@ export class JianghuGameLoop {
     persistSave(this.save);
   }
 
-  private applyPlayerDamage(dmg: number, knockAngle: number, knockForce: number): void {
+  private applyPlayerDamage(rawDmg: number, knockAngle: number, knockForce: number): void {
     const p = this.player;
+    const dmg = computeMitigatedDamage(rawDmg, this.stats.defensePct);
     p.hp = Math.max(0, p.hp - dmg);
     this.damageTaken += dmg;
     p.invulnTimer = 0.48;
@@ -1998,6 +2120,12 @@ export class JianghuGameLoop {
       this.pendingEndState = 'defeat';
       this.defeatDelay = 0.58;
       this.audio.playChime(false);
+
+      this.save.bestScore = Math.max(this.save.bestScore, this.score);
+      this.save.bestCombo = Math.max(this.save.bestCombo, this.combo);
+      if (this.save.gameMode === 'endless') {
+        this.save.bestEndlessWave = Math.max(this.save.bestEndlessWave, this.wave);
+      }
 
       const penalty = applyDeathPenalty(this.save);
       this.save.silver = penalty.nextSilver;
@@ -2044,7 +2172,7 @@ export class JianghuGameLoop {
 
   private updateEnemies(dt: number): void {
     const p = this.player;
-    const diff = getDifficultyMultiplier(this.arena.chapter, this.wave, this.save.difficulty);
+    const diff = this.getActiveWaveDiff();
 
     // Crowd attack token pool limits simultaneous attacking enemies to keep fights fair
     let activeAttackers = 0;
@@ -2658,18 +2786,61 @@ export class JianghuGameLoop {
       }
 
       if (proj.isPlayer) {
-        // Player qi wave hits enemies
+        proj.hitIds ??= new Set<string>();
+        // Player qi wave hits enemies (each enemy once per wave)
         for (const e of this.enemies) {
-          if (e.dead) continue;
+          if (e.dead || proj.hitIds.has(e.id)) continue;
           if (distSq(proj.x, proj.y, e.x, e.y) < (proj.radius + e.radius) ** 2) {
-            e.hp -= proj.damage;
+            proj.hitIds.add(e.id);
+            const isCrit = Math.random() < this.stats.critChance;
+            this.combo += 1;
+            this.comboTimer = 2.6;
+            this.save.bestCombo = Math.max(this.save.bestCombo, this.combo);
+            this.incrementQuestProgress('combos', this.combo);
+
+            const hitDmg = computeDamage(
+              proj.damage,
+              1.0,
+              Math.min(10, this.combo),
+              isCrit,
+              e.phase === 'stunned'
+            );
+            e.hp -= hitDmg;
+            e.posture -= isCrit ? 18 : 10;
             e.hitFlashTimer = 0.09;
             const ang = Math.atan2(proj.vy, proj.vx);
-            applyImpulse(e, ang, 460 * this.stats.knockbackMult);
-            this.particles.burstSparks(e.x, e.y, ang, 12, proj.color);
-            this.spawnFloatingText(e.x, e.y - 28, `${proj.damage}`, proj.color, 1.15, true);
-            this.audio.playHit(true);
-            if (e.hp <= 0) this.handleEnemyKill(e);
+            applyImpulse(e, ang, (proj.knockback ?? 360) * this.stats.knockbackMult);
+            if (this.stats.lifestealPct > 0) {
+              const heal = Math.round(hitDmg * this.stats.lifestealPct);
+              if (heal > 0) p.hp = Math.min(p.maxHp, p.hp + heal);
+            }
+            p.neili = Math.min(p.maxNeili, p.neili + (isCrit ? 5 : 2.5));
+
+            if (e.posture <= 0 && e.phase !== 'stunned') {
+              e.posture = e.maxPosture;
+              e.phase = 'stunned';
+              e.phaseTimer = 1.4;
+              this.spawnFloatingText(e.x, e.y - 46, '破绽！', '#ffd470', 1.2, true);
+            }
+
+            this.particles.burstSparks(e.x, e.y, ang, isCrit ? 14 : 9, proj.color);
+            this.spawnFloatingText(
+              e.x,
+              e.y - 28,
+              isCrit ? `暴 ${hitDmg}` : `${hitDmg}`,
+              isCrit ? '#ffd470' : proj.color,
+              isCrit ? 1.18 : 1.05,
+              isCrit
+            );
+            this.audio.playHit(isCrit);
+            this.bus.emit('combat:hit', {
+              attackerId: p.id,
+              targetId: e.id,
+              damage: hitDmg,
+              isCrit,
+              combo: this.combo,
+            });
+            if (e.hp <= 0 && !e.dead) this.handleEnemyKill(e);
             if (proj.kind === 'dart') {
               this.projectiles.splice(i, 1);
               break;
@@ -2797,12 +2968,13 @@ export class JianghuGameLoop {
 
     this.cb.onHudUpdate({
       gameState: this.gameState,
+      gameMode: this.save.gameMode,
       sectId: this.save.sectId,
       arenaId: this.arena.id,
       arenaName: this.arena.name,
       arenaSubtitle: this.arena.subtitle,
       wave: this.wave,
-      totalWaves: this.arena.spawnWaves.length,
+      totalWaves: this.save.gameMode === 'endless' ? 9999 : this.arena.spawnWaves.length,
       enemiesRemaining: this.enemies.filter((e) => !e.dead).length,
       hp: Math.round(this.player.hp),
       maxHp: Math.round(this.player.maxHp),
@@ -2817,6 +2989,7 @@ export class JianghuGameLoop {
       bestCombo: this.save.bestCombo,
       score: Math.round(this.score),
       bestScore: Math.round(this.save.bestScore),
+      bestEndlessWave: this.save.bestEndlessWave,
       damageTaken: Math.round(this.damageTaken),
       elapsedTime: this.elapsedTime,
       parryCount: this.parryCount,
@@ -2835,7 +3008,11 @@ export class JianghuGameLoop {
       lastUnlockedDifficulty: this.lastUnlockedDifficulty,
       lastDeathPenalty: this.lastDeathPenalty,
       bossName: boss?.name,
-      bossTitle: boss ? this.arena.bossProfile.title : undefined,
+      bossTitle: boss
+        ? this.save.gameMode === 'endless'
+          ? ARENAS[getEndlessBossIndex(this.wave)].bossProfile.title
+          : this.arena.bossProfile.title
+        : undefined,
       bossEnraged: boss?.bossEnraged,
       bossHp: boss ? Math.round(Math.max(0, boss.hp)) : undefined,
       bossMaxHp: boss ? Math.round(boss.maxHp) : undefined,
@@ -2918,6 +3095,10 @@ export class JianghuGameLoop {
     }
     if (e.code === 'KeyU') {
       this.cb.onModalShortcut?.('drive');
+      return;
+    }
+    if (e.code === 'KeyR') {
+      this.cb.onModalShortcut?.('leaderboard');
       return;
     }
 

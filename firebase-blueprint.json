@@ -1,0 +1,72 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public shared leaderboard record for a player in Blade Shadow (strictly non-PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the player who owns this leaderboard entry."
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "In-game martial nickname displayed on the leaderboard."
+        },
+        "sectId": {
+          "type": "string",
+          "enum": ["huashan", "wudang", "gaibang", "emei"],
+          "description": "Selected martial arts sect identifier."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest total combat score achieved."
+        },
+        "bestEndlessWave": {
+          "type": "integer",
+          "description": "Highest wave reached in Endless Mode."
+        },
+        "bestCombo": {
+          "type": "integer",
+          "description": "Highest combo streak achieved."
+        },
+        "difficultyTier": {
+          "type": "integer",
+          "description": "Difficulty tier (1-3) for the recorded peak run."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the entry was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "uid",
+        "playerName",
+        "sectId",
+        "bestScore",
+        "bestEndlessWave",
+        "bestCombo",
+        "difficultyTier",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Shared global leaderboard entries keyed by player UID (contains zero PII)."
+    }
+  }
+}

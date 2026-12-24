@@ -201,6 +201,11 @@ export function computeDamage(
   return Math.max(1, Math.round(baseDamage * stageMult * comboBonus * critMult * stunMult));
 }
 
+export function computeMitigatedDamage(rawDamage: number, defensePct: number): number {
+  const clampedDefense = Math.min(0.75, Math.max(0, defensePct));
+  return Math.max(1, Math.round(Math.max(1, rawDamage) * (1 - clampedDefense)));
+}
+
 export interface DifficultyTierConfig {
   tier: DifficultyTier;
   label: string;
@@ -275,3 +280,47 @@ export function getDifficultyMultiplier(
     speed: Number(((1 + Math.min(0.45, c * 0.09 + w * 0.04)) * tc.speedMult).toFixed(2)),
   };
 }
+
+export function getEndlessWaveMultiplier(
+  wave: number,
+  tier: DifficultyTier = 1
+): {
+  hp: number;
+  damage: number;
+  speed: number;
+} {
+  const w = Math.max(0, wave - 1);
+  const tc = getDifficultyTierConfig(tier);
+  const hpScale = 1 + w * 0.16 + Math.floor(w / 3) * 0.18;
+  const dmgScale = 1 + w * 0.09 + Math.floor(w / 4) * 0.08;
+  const spdScale = 1 + Math.min(0.45, w * 0.032);
+  return {
+    hp: Number((hpScale * tc.hpMult).toFixed(2)),
+    damage: Number((dmgScale * tc.damageMult).toFixed(2)),
+    speed: Number((spdScale * tc.speedMult).toFixed(2)),
+  };
+}
+
+export function getEndlessBossIndex(wave: number): number {
+  const w = Math.max(1, Math.floor(wave));
+  const bossCycle = Math.max(0, Math.floor((w - 1) / 3));
+  return bossCycle % 4;
+}
+
+export function buildEndlessWaveGroups(
+  wave: number
+): { archetype: EnemyArchetype; count: number }[] {
+  const w = Math.max(1, Math.floor(wave));
+  const isBossWave = w % 3 === 0;
+  const bandits = Math.min(6, 2 + Math.floor(w / 2));
+  const assassins = w >= 2 ? Math.min(4, 1 + Math.floor((w - 1) / 2)) : 0;
+  const chargers = w >= 3 ? Math.min(4, 1 + Math.floor((w - 3) / 3)) : 0;
+
+  const groups: { archetype: EnemyArchetype; count: number }[] = [];
+  if (bandits > 0) groups.push({ archetype: 'bandit', count: bandits });
+  if (assassins > 0) groups.push({ archetype: 'assassin', count: assassins });
+  if (chargers > 0) groups.push({ archetype: 'charger', count: chargers });
+  if (isBossWave) groups.push({ archetype: 'elder_boss', count: 1 });
+  return groups;
+}
+

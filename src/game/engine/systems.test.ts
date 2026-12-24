@@ -248,4 +248,120 @@ test('death penalty drops 10% silver and conditionally drops unlocked gear', () 
   assert.equal(eqDrop.nextInventory.length, def.inventory.length);
 });
 
+import {
+  buildEndlessWaveGroups,
+  getEndlessBossIndex,
+  getEndlessWaveMultiplier,
+} from './combat';
+import {
+  prepareLeaderboardPayload,
+  sanitizePlayerName,
+  sortLeaderboardEntries,
+} from './leaderboardRules';
+
+test('endless mode scales waves monotonically and rotates bosses every 3 waves', () => {
+  const def = createDefaultSave();
+  assert.equal(def.gameMode, 'story');
+  assert.equal(def.bestEndlessWave, 0);
+  assert.equal(def.playerName, '江湖少侠');
+
+  const w1 = getEndlessWaveMultiplier(1, 1);
+  const w4 = getEndlessWaveMultiplier(4, 1);
+  const w8 = getEndlessWaveMultiplier(8, 2);
+  assert.ok(w1.hp < w4.hp && w4.hp < w8.hp);
+  assert.ok(w1.damage < w4.damage && w4.damage < w8.damage);
+
+  const g1 = buildEndlessWaveGroups(1);
+  const g3 = buildEndlessWaveGroups(3);
+  const g6 = buildEndlessWaveGroups(6);
+  assert.equal(g1.some((g) => g.archetype === 'elder_boss'), false);
+  assert.equal(g3.some((g) => g.archetype === 'elder_boss'), true);
+  assert.equal(g6.some((g) => g.archetype === 'elder_boss'), true);
+
+  assert.equal(getEndlessBossIndex(3), 0);
+  assert.equal(getEndlessBossIndex(6), 1);
+  assert.equal(getEndlessBossIndex(9), 2);
+  assert.equal(getEndlessBossIndex(12), 3);
+  assert.equal(getEndlessBossIndex(15), 0);
+});
+
+test('leaderboard payload validation clamps lengths/bounds and sorts entries accurately', () => {
+  assert.equal(sanitizePlayerName('   '), '江湖少侠');
+  assert.equal(sanitizePlayerName('令狐冲\n独孤九剑'), '令狐冲 独孤九剑');
+  assert.equal(Array.from(sanitizePlayerName('一二三四五六七八九十一二三四五六七八九十超长')).length, 20);
+
+  const payload = prepareLeaderboardPayload('user_123-abc', {
+    playerName: '',
+    sectId: 'wudang',
+    bestScore: 1234.8,
+    bestEndlessWave: 99999,
+    bestCombo: -5,
+    difficultyTier: 3,
+  });
+  assert.equal(payload.playerName, '江湖少侠');
+  assert.equal(payload.sectId, 'wudang');
+  assert.equal(payload.bestScore, 1234);
+  assert.equal(payload.bestEndlessWave, 9999);
+  assert.equal(payload.bestCombo, 0);
+  assert.equal(payload.difficultyTier, 3);
+
+  const sortedByWave = sortLeaderboardEntries(
+    [
+      {
+        uid: 'a',
+        playerName: '甲',
+        sectId: 'huashan',
+        bestScore: 9000,
+        bestEndlessWave: 3,
+        bestCombo: 20,
+        difficultyTier: 1,
+        updatedAtMs: 1,
+      },
+      {
+        uid: 'b',
+        playerName: '乙',
+        sectId: 'emei',
+        bestScore: 4500,
+        bestEndlessWave: 7,
+        bestCombo: 32,
+        difficultyTier: 2,
+        updatedAtMs: 2,
+      },
+    ],
+    'bestEndlessWave'
+  );
+  assert.equal(sortedByWave[0].uid, 'b');
+
+  const sortedByScore = sortLeaderboardEntries(sortedByWave, 'bestScore');
+  assert.equal(sortedByScore[0].uid, 'a');
+});
+
+import { SECTS } from '../data/sects';
+import { computeMitigatedDamage } from './combat';
+
+test('sects match requested archetypes: balanced Huashan, ranged fragile high-neili Wudang, high-HP high-def Gaibang', () => {
+  const huashan = SECTS.huashan;
+  const wudang = SECTS.wudang;
+  const gaibang = SECTS.gaibang;
+
+  assert.equal(huashan.baseHp, 115);
+  assert.equal(huashan.baseNeili, 100);
+  assert.equal(huashan.attackStyle, 'melee');
+
+  assert.equal(wudang.attackStyle, 'ranged');
+  assert.ok(wudang.baseHp < huashan.baseHp, 'Wudang initial HP should be lower than Huashan');
+  assert.ok(wudang.baseNeili > huashan.baseNeili, 'Wudang initial Neili should be higher than Huashan');
+
+  assert.equal(gaibang.attackStyle, 'melee');
+  assert.ok(gaibang.baseHp > huashan.baseHp, 'Gaibang initial HP should be higher than Huashan');
+  assert.ok(gaibang.baseDefense > huashan.baseDefense, 'Gaibang initial defense should be higher than Huashan');
+
+  const rawHit = 100;
+  const huashanTaken = computeMitigatedDamage(rawHit, huashan.baseDefense);
+  const gaibangTaken = computeMitigatedDamage(rawHit, gaibang.baseDefense);
+  assert.ok(gaibangTaken < huashanTaken, 'Gaibang should mitigate significantly more damage');
+});
+
+
+
 

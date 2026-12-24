@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { User } from 'firebase/auth';
 import { useEffect, useRef, useState } from 'react';
 import { CloudDriveModal } from './components/CloudDriveModal';
 import { EquipmentModal } from './components/EquipmentModal';
 import { HudOverlay } from './components/HudOverlay';
+import { LeaderboardModal } from './components/LeaderboardModal';
 import { MeridianModal } from './components/MeridianModal';
 import { MobileControls } from './components/MobileControls';
 import { ModModal } from './components/ModModal';
@@ -17,8 +19,18 @@ import { StatusModal } from './components/StatusModal';
 import { TitleScreen } from './components/TitleScreen';
 import { JianghuGameLoop } from './game/engine/gameLoop';
 import { HudSnapshot, QiyuChoice, QiyuEventDef, SectId, WuxiaModConfig } from './game/types';
+import { subscribeAuth, testConnection } from './services/firebase';
+import { submitLeaderboardEntry } from './services/leaderboard';
 
-type ActiveModal = 'meridian' | 'quest' | 'multiplayer' | 'mod' | 'bag' | 'drive' | null;
+type ActiveModal =
+  | 'meridian'
+  | 'quest'
+  | 'multiplayer'
+  | 'mod'
+  | 'bag'
+  | 'drive'
+  | 'leaderboard'
+  | null;
 
 function detectTouchPreferred(): boolean {
   if (typeof window === 'undefined') return false;
@@ -29,11 +41,21 @@ function detectTouchPreferred(): boolean {
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const loopRef = useRef<JianghuGameLoop | null>(null);
+  const lastSyncedRunKeyRef = useRef<string | null>(null);
 
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [qiyuEvent, setQiyuEvent] = useState<QiyuEventDef | null>(null);
   const [touchMode, setTouchMode] = useState<boolean>(() => detectTouchPreferred());
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+
+  useEffect(() => {
+    void testConnection();
+    const unsubAuth = subscribeAuth((user) => {
+      setFirebaseUser(user);
+    });
+    return () => unsubAuth();
+  }, []);
 
   useEffect(() => {
     const onResize = () => {
@@ -76,6 +98,34 @@ export default function App() {
       loopRef.current = null;
     };
   }, []);
+
+  // Quietly sync personal best records to Firestore leaderboard after a completed run
+  useEffect(() => {
+    if (!hud) return;
+    if (hud.gameState !== 'victory' && hud.gameState !== 'defeat') {
+      if (hud.gameState === 'playing') {
+        lastSyncedRunKeyRef.current = null;
+      }
+      return;
+    }
+    if (!firebaseUser || !firebaseUser.emailVerified) return;
+    if (hud.bestScore <= 0 && hud.bestEndlessWave <= 0) return;
+
+    const runKey = `${hud.gameState}:${hud.gameMode}:${hud.wave}:${hud.score}:${hud.bestScore}:${hud.bestEndlessWave}`;
+    if (lastSyncedRunKeyRef.current === runKey) return;
+    lastSyncedRunKeyRef.current = runKey;
+
+    void submitLeaderboardEntry({
+      playerName: hud.saveProgress.playerName,
+      sectId: hud.sectId,
+      bestScore: hud.bestScore,
+      bestEndlessWave: hud.bestEndlessWave,
+      bestCombo: hud.bestCombo,
+      difficultyTier: hud.difficultyTier,
+    }).catch(() => {
+      // Auto-sync stays non-intrusive; explicit errors are surfaced in LeaderboardModal
+    });
+  }, [hud, firebaseUser]);
 
   const openModal = (modal: ActiveModal) => {
     setActiveModal(modal);
@@ -123,16 +173,20 @@ export default function App() {
           selectedArenaIndex={hud.saveProgress.arenaIndex}
           selectedDifficulty={hud.difficultyTier}
           unlockedDifficulty={hud.unlockedDifficulty}
+          gameMode={hud.gameMode}
           clearedArenas={hud.saveProgress.clearedArenas}
           clearedArenaDifficulties={hud.saveProgress.clearedArenaDifficulties}
           usedQiyuArenas={hud.saveProgress.usedQiyuArenas}
           currentXp={hud.xp}
           bestScore={hud.bestScore}
           bestCombo={hud.bestCombo}
+          bestEndlessWave={hud.bestEndlessWave}
           onSelectSect={handleSelectSect}
           onSelectArena={(idx) => loopRef.current?.selectArena(idx)}
           onSelectDifficulty={(tier) => loopRef.current?.selectDifficulty(tier)}
+          onSelectGameMode={(mode) => loopRef.current?.setGameMode(mode)}
           onStart={handleStart}
+          onOpenLeaderboard={() => openModal('leaderboard')}
           onOpenMultiplayer={() => openModal('multiplayer')}
           onOpenMods={() => openModal('mod')}
           onOpenDrive={() => openModal('drive')}
@@ -154,6 +208,7 @@ export default function App() {
           onOpenBag={() => openModal('bag')}
           onOpenQuest={() => openModal('quest')}
           onOpenMultiplayer={() => openModal('multiplayer')}
+          onOpenLeaderboard={() => openModal('leaderboard')}
           onOpenMod={() => openModal('mod')}
           onOpenDrive={() => openModal('drive')}
           onToggleMute={() => loopRef.current?.toggleMute()}
@@ -183,6 +238,7 @@ export default function App() {
             onResume={() => loopRef.current?.togglePause()}
             onRestart={() => loopRef.current?.startGame()}
             onNextArena={() => loopRef.current?.nextArena()}
+            onOpenLeaderboard={() => openModal('leaderboard')}
             onReturnTitle={() => {
               openModal(null);
               loopRef.current?.returnToTitle();
@@ -249,6 +305,16 @@ export default function App() {
       {/* Google Drive Cloud Backup Modal */}
       {hud && activeModal === 'drive' && (
         <CloudDriveModal hud={hud} onClose={() => openModal(null)} />
+      )}
+
+      {/* Shared Global Leaderboard Modal */}
+      {hud && activeModal === 'leaderboard' && (
+        <LeaderboardModal
+          hud={hud}
+          firebaseUser={firebaseUser}
+          onChangePlayerName={(name) => loopRef.current?.setPlayerName(name)}
+          onClose={() => openModal(null)}
+        />
       )}
 
       {/* Branching Qiyu Chance Encounter Modal */}

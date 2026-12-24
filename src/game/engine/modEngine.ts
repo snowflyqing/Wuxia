@@ -86,6 +86,7 @@ export function compileEffectiveStats(
     maxHp: Math.round(sect.baseHp + totalMods.maxHpFlat),
     maxNeili: Math.round(sect.baseNeili + totalMods.maxNeiliFlat),
     damage: Math.max(8, Math.round(sect.baseDamage * (1 + totalMods.damagePct) * playerDamageMult)),
+    defensePct: Math.min(0.6, Math.max(0, sect.baseDefense)),
     attackSpeed: Math.min(2.2, Math.max(0.5, (1 + totalMods.attackSpeedPct) * attackSpeedMult)),
     moveSpeed: Math.round(sect.baseSpeed * (1 + totalMods.moveSpeedPct)),
     critChance: Math.min(0.85, Math.max(0.05, sect.critChance + totalMods.critChanceFlat + critChanceBonus)),

@@ -1,5 +1,7 @@
 export type GameState = 'title' | 'playing' | 'paused' | 'victory' | 'defeat';
 
+export type GameMode = 'story' | 'endless';
+
 export type SectId = 'huashan' | 'wudang' | 'gaibang' | 'emei';
 
 export type ArenaId = 'huashan_peak' | 'peach_blossom' | 'juxian_hall' | 'bright_summit';
@@ -82,6 +84,7 @@ export interface SectConfig {
   skillCooldown: number;
   weaponName: string;
   weaponKind: 'sword' | 'staff' | 'blade';
+  attackStyle: 'melee' | 'ranged';
   robeColor: string;
   sashColor: string;
   accentColor: string;
@@ -89,6 +92,7 @@ export interface SectConfig {
   baseHp: number;
   baseNeili: number;
   baseDamage: number;
+  baseDefense: number;
   baseSpeed: number;
   critChance: number;
   parryWindow: number;
@@ -127,6 +131,7 @@ export interface EffectiveStats {
   maxHp: number;
   maxNeili: number;
   damage: number;
+  defensePct: number;
   attackSpeed: number;
   moveSpeed: number;
   critChance: number;
@@ -316,6 +321,8 @@ export interface Projectile {
   life: number;
   color: string;
   kind: 'dart' | 'qi_wave';
+  knockback?: number;
+  hitIds?: Set<string>;
 }
 
 export interface Afterimage {
@@ -394,6 +401,9 @@ export interface SaveProgress {
   questProgress: QuestProgress[];
   bestCombo: number;
   bestScore: number;
+  bestEndlessWave: number;
+  playerName: string;
+  gameMode: GameMode;
   arenaIndex: number;
   difficulty: DifficultyTier;
   unlockedDifficulty: DifficultyTier;
@@ -418,6 +428,7 @@ export interface DeathPenaltyReport {
 
 export interface HudSnapshot {
   gameState: GameState;
+  gameMode: GameMode;
   sectId: SectId;
   arenaId: ArenaId;
   arenaName: string;
@@ -438,6 +449,7 @@ export interface HudSnapshot {
   bestCombo: number;
   score: number;
   bestScore: number;
+  bestEndlessWave: number;
   damageTaken: number;
   elapsedTime: number;
   parryCount: number;

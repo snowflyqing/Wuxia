@@ -10,6 +10,7 @@ import {
   Pause,
   ScrollText,
   SlidersHorizontal,
+  Trophy,
   Users,
   Volume2,
   VolumeX,
@@ -24,6 +25,7 @@ interface HudOverlayProps {
   onOpenBag: () => void;
   onOpenQuest: () => void;
   onOpenMultiplayer: () => void;
+  onOpenLeaderboard: () => void;
   onOpenMod: () => void;
   onOpenDrive: () => void;
   onToggleMute: () => void;
@@ -40,6 +42,7 @@ export function HudOverlay({
   onOpenBag,
   onOpenQuest,
   onOpenMultiplayer,
+  onOpenLeaderboard,
   onOpenMod,
   onOpenDrive,
   onToggleMute,
@@ -155,7 +158,9 @@ export function HudOverlay({
               </span>
               <span className="mx-1.5 text-[#cfa041]/60">·</span>
               <span className="tabular-nums text-xs text-[#f2ebdc]/85">
-                第 {hud.wave}/{hud.totalWaves} 阵 · 余敌 {hud.enemiesRemaining}
+                {hud.gameMode === 'endless'
+                  ? `无尽 · 第 ${hud.wave} 阵 · 余敌 ${hud.enemiesRemaining}`
+                  : `第 ${hud.wave}/${hud.totalWaves} 阵 · 余敌 ${hud.enemiesRemaining}`}
               </span>
             </div>
 
@@ -232,6 +237,12 @@ export function HudOverlay({
               short={unclaimedQuests > 0 ? `${unclaimedQuests}` : '任'}
               onClick={onOpenQuest}
               icon={<ScrollText className="h-4 w-4" />}
+            />
+            <HudUtilButton
+              label="江湖排行榜 (R)"
+              short="榜"
+              onClick={onOpenLeaderboard}
+              icon={<Trophy className="h-4 w-4" />}
             />
             <HudUtilButton
               label="联机切磋 (O)"
@@ -312,6 +323,11 @@ export function HudOverlay({
                   onClick={() => handleMobileItem(onOpenQuest)}
                 />
                 <MobileMenuItem
+                  icon={<Trophy className="h-4 w-4 text-[#e8bd63]" />}
+                  label="江湖排行榜"
+                  onClick={() => handleMobileItem(onOpenLeaderboard)}
+                />
+                <MobileMenuItem
                   icon={<Users className="h-4 w-4 text-[#53b597]" />}
                   label={hud.multiplayerConnected ? `联机切磋 (${hud.multiplayerCount})` : '联机切磋'}
                   onClick={() => handleMobileItem(onOpenMultiplayer)}
@@ -348,7 +364,9 @@ export function HudOverlay({
             </span>
             <span className="mx-1.5 text-[#cfa041]/60">·</span>
             <span className="tabular-nums text-[#f2ebdc]/85">
-              第 {hud.wave}/{hud.totalWaves} 阵 · 余敌 {hud.enemiesRemaining}
+              {hud.gameMode === 'endless'
+                ? `无尽 · 第 ${hud.wave} 阵 · 余敌 ${hud.enemiesRemaining}`
+                : `第 ${hud.wave}/${hud.totalWaves} 阵 · 余敌 ${hud.enemiesRemaining}`}
             </span>
           </div>
 
@@ -427,8 +445,8 @@ export function HudOverlay({
           <div className="pointer-events-auto flex items-end gap-2">
             <SkillSlot
               hotkey="J"
-              name="连击剑招"
-              sub="四段"
+              name={sect.attackStyle === 'ranged' ? '太极剑气' : '连击剑招'}
+              sub={sect.attackStyle === 'ranged' ? '远程' : '四段'}
               ready={true}
               onClick={() => onSkillAction('attack')}
               accent={sect.bladeColor}
