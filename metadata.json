@@ -1,0 +1,6 @@
+{
+  "name": "剑影江湖录 · Blade Shadow",
+  "description": "金庸武侠风模块化ARPG：真实物理击退与流畅四段连击、招架弹反、经脉修炼、门派养成、随机奇遇与WebSocket实时联机切磋。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

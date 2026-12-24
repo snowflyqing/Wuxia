@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Ma Shan Zheng", "Noto Serif SC", "Songti SC", Georgia, serif;
+  --font-serif-sc: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-sans-sc: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+
+  --color-xuan: #f2ebdc;
+  --color-xuan-deep: #e4d8c0;
+  --color-ink: #17201e;
+  --color-ink-soft: #243330;
+  --color-jade: #3c8c74;
+  --color-jade-bright: #53b597;
+  --color-cinnabar: #b9382c;
+  --color-cinnabar-bright: #df4d3f;
+  --color-gold: #cfa041;
+  --color-gold-bright: #e8bd63;
+  --color-slate-stone: #354743;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: #161f1d;
+  font-family: var(--font-sans-sc);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-calligraphy {
+  font-family: var(--font-display);
+}
+
+.font-serif-wuxia {
+  font-family: var(--font-serif-sc);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom hairline scrollbars for compact lore/mod panels */
+.wuxia-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.wuxia-scroll::-webkit-scrollbar-track {
+  background: rgba(23, 32, 30, 0.35);
+}
+.wuxia-scroll::-webkit-scrollbar-thumb {
+  background: rgba(207, 160, 65, 0.45);
+  border-radius: 3px;
+}
+.wuxia-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(207, 160, 65, 0.72);
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,145 @@
+import { RARITY_META } from '../game/data/equipment';
+import { HudSnapshot } from '../game/types';
+
+interface StatusModalProps {
+  hud: HudSnapshot;
+  onResume: () => void;
+  onRestart: () => void;
+  onNextArena: () => void;
+  onReturnTitle: () => void;
+}
+
+export function StatusModal({
+  hud,
+  onResume,
+  onRestart,
+  onNextArena,
+  onReturnTitle,
+}: StatusModalProps) {
+  const isPause = hud.gameState === 'paused';
+  const isVictory = hud.gameState === 'victory';
+  const deathPenalty = !isPause && !isVictory ? hud.lastDeathPenalty : null;
+
+  const heading = isPause ? '暂歇收剑' : isVictory ? '武林称雄' : '力竭退避';
+  const sub = isPause
+    ? `${hud.arenaName} · ${hud.difficultyTierLabel} · 调整呼吸再战江湖`
+    : isVictory
+      ? `已扫平「${hud.arenaName}」（${hud.difficultyTierLabel}），声名鹊起`
+      : `止步于「${hud.arenaName}」（${hud.difficultyTierLabel}）第 ${hud.wave} 阵，修整再战`;
+
+  return (
+    <div
+      className="fixed inset-0 z-30 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(12, 18, 17, 0.78)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={heading}
+    >
+      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-md overflow-y-auto border-2 border-[#cfa041]/60 bg-[#17201e] p-5 text-[#f2ebdc] shadow-2xl sm:p-6">
+        <div className="text-center">
+          <h2 className="font-calligraphy text-4xl tracking-widest text-[#e8bd63]">
+            {heading}
+          </h2>
+          <p className="mt-1.5 text-sm text-[#c8cfc9]">{sub}</p>
+          {isVictory && hud.lastUnlockedDifficulty && (
+            <div className="mt-3 border border-[#e8bd63]/70 bg-[#2a2a1d] px-3 py-1.5 text-xs font-medium tracking-wider text-[#f2d892]">
+              已解锁更高难度：难度 {hud.lastUnlockedDifficulty}
+            </div>
+          )}
+          {deathPenalty && (
+            <div
+              data-testid="death-penalty-alert"
+              className="mt-3 space-y-1 border border-[#df4d3f]/60 bg-[#2b1817] px-3 py-2 text-xs text-[#ffd2cc]"
+            >
+              <div className="font-medium">
+                {deathPenalty.silverLost > 0
+                  ? `战败掉落：身上 10% 银两已散落（-${deathPenalty.silverLost} 银）`
+                  : '战败掉落：身无余银，未损失银两'}
+              </div>
+              {deathPenalty.droppedItem ? (
+                <div className="font-bold">
+                  遗落装备：
+                  <span style={{ color: RARITY_META[deathPenalty.droppedItem.rarity].color }}>
+                    {RARITY_META[deathPenalty.droppedItem.rarity].label}「
+                    {deathPenalty.droppedItem.name}」
+                  </span>
+                  <span className="text-[#dcb3ad]">
+                    （来自{deathPenalty.droppedFrom === 'equipped' ? '已穿戴' : '行囊'}）
+                  </span>
+                </div>
+              ) : (
+                <div className="text-[11px] text-[#c8a9a4]">本次重伤幸未遗落装备</div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Stat Summary Grid */}
+        <div className="tabular-nums my-6 grid grid-cols-3 gap-3 border-y border-[#cfa041]/25 py-4 text-center">
+          <div>
+            <div className="text-xs text-[#9ba8a3]">本局得分</div>
+            <div className="font-serif-wuxia mt-1 text-2xl font-bold text-[#f2ebdc]">
+              {hud.score}
+            </div>
+            <div className="text-[11px] text-[#e8bd63]">最高 {hud.bestScore}</div>
+          </div>
+          <div>
+            <div className="text-xs text-[#9ba8a3]">击敌 / 弹反</div>
+            <div className="font-serif-wuxia mt-1 text-2xl font-bold text-[#f2ebdc]">
+              {hud.killCount}/{hud.parryCount}
+            </div>
+            <div className="text-[11px] text-[#53b597]">最高连击 {hud.bestCombo}</div>
+          </div>
+          <div>
+            <div className="text-xs text-[#9ba8a3]">用时</div>
+            <div className="font-serif-wuxia mt-1 text-2xl font-bold text-[#f2ebdc]">
+              {Math.round(hud.elapsedTime)}s
+            </div>
+            <div className="text-[11px] text-[#c8cfc9]">受创 {hud.damageTaken}</div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2.5">
+          {isPause && (
+            <button
+              type="button"
+              onClick={onResume}
+              className="font-serif-wuxia cursor-pointer border border-[#8e281f] bg-[#b9382c] py-2.5 text-base font-bold tracking-widest text-[#f2ebdc] hover:bg-[#9f2e24]"
+            >
+              继续闯荡
+            </button>
+          )}
+          {isVictory && (
+            <button
+              type="button"
+              data-start="true"
+              onClick={onNextArena}
+              className="font-serif-wuxia cursor-pointer border border-[#8e281f] bg-[#b9382c] py-2.5 text-base font-bold tracking-widest text-[#f2ebdc] hover:bg-[#9f2e24]"
+            >
+              前往下一重境
+            </button>
+          )}
+          <button
+            type="button"
+            data-start={!isVictory ? 'true' : undefined}
+            onClick={onRestart}
+            className={`font-serif-wuxia cursor-pointer border py-2.5 text-base font-bold tracking-widest ${
+              !isPause && !isVictory
+                ? 'border-[#8e281f] bg-[#b9382c] text-[#f2ebdc] hover:bg-[#9f2e24]'
+                : 'border-[#cfa041]/45 bg-[#22302d] text-[#f2ebdc] hover:bg-[#2c3d39]'
+            }`}
+          >
+            重新挑战
+          </button>
+          <button
+            type="button"
+            onClick={onReturnTitle}
+            className="cursor-pointer border border-[#f2ebdc]/20 bg-transparent py-2 text-sm text-[#c8cfc9] hover:border-[#f2ebdc]/50 hover:text-[#f2ebdc]"
+          >
+            返回主界面
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

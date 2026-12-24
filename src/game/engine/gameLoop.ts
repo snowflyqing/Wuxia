@@ -1,0 +1,3009 @@
+import { ARENAS } from '../data/arenas';
+import {
+  ENEMY_ELIXIR_DROP_THRESHOLD,
+  ENEMY_EQUIPMENT_DROP_CHANCE,
+  FORGE_COST_SILVER,
+  RARITY_META,
+  createEmptyEquipped,
+  rebalanceEquipmentItem,
+  rollEquipmentDrop,
+} from '../data/equipment';
+import { EMPTY_MODIFIERS, canUnlockMeridian, mergeStatModifiers } from '../data/meridians';
+import { BUILT_IN_MODS } from '../data/mods';
+import { QIYU_EVENTS, STORY_QUESTS } from '../data/quests';
+import { SECTS, getRealmLabel } from '../data/sects';
+import {
+  ActorEntity,
+  Afterimage,
+  ArenaTheme,
+  ChatMessage,
+  DeathPenaltyReport,
+  DifficultyTier,
+  EffectiveStats,
+  EnemyArchetype,
+  EquipSlot,
+  EquipmentItem,
+  FloatingText,
+  GameState,
+  HudSnapshot,
+  LootDrop,
+  Projectile,
+  QiyuChoice,
+  QiyuEventDef,
+  RemotePlayerMeta,
+  SaveProgress,
+  SectId,
+  ShockwaveRing,
+  SilkPoint,
+  SlashArcEffect,
+  WuxiaModConfig,
+} from '../types';
+import { WuxiaAudio } from './audio';
+import { applyDeathPenalty } from './deathPenalty';
+import {
+  hasUsedArenaQiyu,
+  markArenaQiyuUsed,
+  pickRandomQiyuEvent,
+  resolveQiyuOutcome,
+} from './qiyu';
+import {
+  COMBO_STAGES,
+  ENEMY_ARCHETYPES,
+  computeDamage,
+  getDifficultyMultiplier,
+  getDifficultyTierConfig,
+  getNextComboStep,
+} from './combat';
+import { EngineEventBus, compileEffectiveStats } from './modEngine';
+import { JianghuNetworkClient } from './network';
+import { ParticlePool } from './particles';
+import {
+  applyImpulse,
+  canParryDirection,
+  clamp,
+  distSq,
+  integratePhysics,
+  isTargetInBladeArc,
+  normalizeVec,
+  resolveActorPairCollision,
+  resolveArenaBounds,
+  resolveObstacleCollision,
+} from './physics';
+import { renderGameFrame } from './renderer';
+
+const SAVE_KEY = 'jianying_jianghu_save_v1';
+const MAX_CONCURRENT_ATTACKERS = 2;
+
+export function createDefaultSave(): SaveProgress {
+  return {
+    sectId: 'huashan',
+    xp: 60,
+    silver: 90,
+    sectRep: 10,
+    unlockedMeridians: [],
+    questProgress: STORY_QUESTS.map((q) => ({
+      questId: q.id,
+      progress: 0,
+      claimed: false,
+    })),
+    bestCombo: 0,
+    bestScore: 0,
+    arenaIndex: 0,
+    difficulty: 1,
+    unlockedDifficulty: 1,
+    clearedArenas: [],
+    clearedArenaDifficulties: {},
+    usedQiyuArenas: [],
+    qiyuCount: 0,
+    totalKills: 0,
+    totalParries: 0,
+    qiyuBonuses: { ...EMPTY_MODIFIERS },
+    activeModIds: [],
+    customMods: [],
+    equipped: createEmptyEquipped(),
+    inventory: [
+      {
+        id: 'starter_sword_1',
+        name: '青钢长剑',
+        slot: 'weapon',
+        rarity: 'common',
+        desc: '铸造精良的江湖制式长剑，轻便顺手。',
+        bladeColor: '#dce2e6',
+        sellSilver: 18,
+        sellXp: 12,
+        bonuses: { damagePct: 0.04 },
+      },
+      {
+        id: 'starter_jade_1',
+        name: '翡翠玲珑佩',
+        slot: 'jade',
+        rarity: 'rare',
+        desc: '色泽澄澈，行功周天事半功倍。',
+        sellSilver: 36,
+        sellXp: 24,
+        bonuses: { maxNeiliFlat: 15, neiliRegenFlat: 1.2 },
+      },
+    ],
+  };
+}
+
+function loadSave(): SaveProgress {
+  if (typeof window === 'undefined') return createDefaultSave();
+  try {
+    const raw = window.localStorage.getItem(SAVE_KEY);
+    if (!raw) return createDefaultSave();
+    const parsed = JSON.parse(raw) as Partial<SaveProgress>;
+    const def = createDefaultSave();
+    return {
+      ...def,
+      ...parsed,
+      sectId: parsed.sectId && SECTS[parsed.sectId] ? parsed.sectId : def.sectId,
+      unlockedMeridians: Array.isArray(parsed.unlockedMeridians) ? parsed.unlockedMeridians : [],
+      questProgress: STORY_QUESTS.map((q) => {
+        const found = Array.isArray(parsed.questProgress)
+          ? parsed.questProgress.find((p) => p.questId === q.id)
+          : undefined;
+        return found ? { questId: q.id, progress: found.progress ?? 0, claimed: Boolean(found.claimed) } : { questId: q.id, progress: 0, claimed: false };
+      }),
+      difficulty:
+        parsed.difficulty === 2 || parsed.difficulty === 3 ? parsed.difficulty : 1,
+      unlockedDifficulty:
+        parsed.unlockedDifficulty === 2 || parsed.unlockedDifficulty === 3
+          ? parsed.unlockedDifficulty
+          : 1,
+      clearedArenas: Array.isArray(parsed.clearedArenas)
+        ? parsed.clearedArenas.filter((id): id is string => typeof id === 'string')
+        : [],
+      clearedArenaDifficulties:
+        parsed.clearedArenaDifficulties && typeof parsed.clearedArenaDifficulties === 'object'
+          ? parsed.clearedArenaDifficulties
+          : {},
+      usedQiyuArenas: Array.isArray(parsed.usedQiyuArenas)
+        ? parsed.usedQiyuArenas.filter((id): id is string => typeof id === 'string')
+        : [],
+      qiyuBonuses: { ...EMPTY_MODIFIERS, ...(parsed.qiyuBonuses ?? {}) },
+      activeModIds: Array.isArray(parsed.activeModIds) ? parsed.activeModIds : [],
+      customMods: Array.isArray(parsed.customMods) ? parsed.customMods : [],
+      equipped: (() => {
+        const merged = { ...createEmptyEquipped(), ...(parsed.equipped ?? {}) };
+        return {
+          weapon: merged.weapon ? rebalanceEquipmentItem(merged.weapon) : null,
+          armor: merged.armor ? rebalanceEquipmentItem(merged.armor) : null,
+          jade: merged.jade ? rebalanceEquipmentItem(merged.jade) : null,
+          manual: merged.manual ? rebalanceEquipmentItem(merged.manual) : null,
+        };
+      })(),
+      inventory: Array.isArray(parsed.inventory)
+        ? parsed.inventory.map((it) => rebalanceEquipmentItem(it))
+        : def.inventory,
+    };
+  } catch {
+    return createDefaultSave();
+  }
+}
+
+function persistSave(save: SaveProgress): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function makeSilkChain(x: number, y: number, len = 6): SilkPoint[] {
+  return Array.from({ length: len }, (_, i) => ({ x: x - i * 6, y }));
+}
+
+export interface GameLoopCallbacks {
+  onHudUpdate: (snap: HudSnapshot) => void;
+  onQiyuOpen: (ev: QiyuEventDef) => void;
+  onModalShortcut?: (modal: 'meridian' | 'quest' | 'multiplayer' | 'mod' | 'bag' | 'drive' | null) => void;
+}
+
+export class JianghuGameLoop {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private cb: GameLoopCallbacks;
+  private resizeObs: ResizeObserver | null = null;
+  private rafId: number | null = null;
+  private lastFrameTime = 0;
+
+  readonly audio = new WuxiaAudio();
+  readonly bus = new EngineEventBus();
+  private particles = new ParticlePool(340);
+  private network: JianghuNetworkClient;
+
+  private save: SaveProgress;
+  private stats: EffectiveStats;
+  private arena: ArenaTheme;
+  private gameState: GameState = 'title';
+  private modalPaused = false;
+
+  private player: ActorEntity;
+  private enemies: ActorEntity[] = [];
+  private remoteActors: Map<string, ActorEntity> = new Map();
+  private remoteMeta: RemotePlayerMeta[] = [];
+  private chatMessages: ChatMessage[] = [];
+  private mpConnected = false;
+  private mpRoom = '';
+  private aiSparringActive = false;
+
+  private projectiles: Projectile[] = [];
+  private lootDrops: LootDrop[] = [];
+  private lootMagnetAll = false;
+  private slashes: SlashArcEffect[] = [];
+  private shockwaves: ShockwaveRing[] = [];
+  private afterimages: Afterimage[] = [];
+  private floatingTexts: FloatingText[] = [];
+
+  private wave = 1;
+  private waveClearDelay = 0;
+  private combo = 0;
+  private comboTimer = 0;
+  private score = 0;
+  private damageTaken = 0;
+  private elapsedTime = 0;
+  private parryCount = 0;
+  private killCount = 0;
+  private ghostHp = 115;
+  private qiyuTriggered = false;
+  private activeNotice = '';
+  private noticeTimer = 0;
+  private lastUnlockedDifficulty: DifficultyTier | null = null;
+  private lastDeathPenalty: DeathPenaltyReport | null = null;
+
+  private hitstopTimer = 0;
+  private trauma = 0;
+  private cameraX = 740;
+  private cameraY = 490;
+  private worldTime = 0;
+  private lastHudEmit = 0;
+  private petalSpawnTimer = 0;
+  private defeatDelay = 0;
+  private pendingEndState: 'victory' | 'defeat' | null = null;
+  private idCounter = 1;
+
+  // Input hub
+  private heldKeys = new Set<string>();
+  private touchMoveX = 0;
+  private touchMoveY = 0;
+  private pointerX = 720;
+  private pointerY = 450;
+  private pointerActive = false;
+  private bufferedAttack = 0;
+  private bufferedSkill = 0;
+  private bufferedParry = 0;
+  private bufferedDash = 0;
+
+  private width = 1440;
+  private height = 900;
+
+  constructor(canvas: HTMLCanvasElement, cb: GameLoopCallbacks) {
+    this.canvas = canvas;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      throw new Error('Could not acquire 2D canvas context');
+    }
+    this.ctx = context;
+    this.cb = cb;
+
+    this.save = loadSave();
+    this.arena = ARENAS[clamp(this.save.arenaIndex, 0, ARENAS.length - 1)];
+    this.qiyuTriggered = hasUsedArenaQiyu(this.save.usedQiyuArenas, this.arena.id);
+    this.stats = compileEffectiveStats(this.save, this.getAllMods());
+    this.player = this.createPlayerEntity();
+    this.ghostHp = this.player.maxHp;
+    this.cameraX = this.player.x;
+    this.cameraY = this.player.y;
+
+    this.network = new JianghuNetworkClient({
+      onStatus: (connected, room, players) => {
+        this.mpConnected = connected;
+        this.mpRoom = room;
+        this.remoteMeta = players;
+        this.syncRemoteActors(players);
+        this.emitHud(true);
+      },
+      onChat: (msg) => {
+        this.chatMessages = [...this.chatMessages.slice(-24), msg];
+        if (!msg.isSystem) {
+          for (const actor of this.remoteActors.values()) {
+            if (actor.name === msg.sender) {
+              actor.emoteText = msg.text;
+              actor.emoteTimer = 3.2;
+            }
+          }
+          if (msg.sender === SECTS[this.save.sectId].name || msg.sender === '执剑侠客') {
+            this.player.emoteText = msg.text;
+            this.player.emoteTimer = 3.2;
+          }
+        }
+        this.emitHud(true);
+      },
+      onRemoteAction: (payload) => {
+        const actor = this.remoteActors.get(payload.id);
+        if (!actor) return;
+        actor.facing = payload.facing;
+        actor.comboStep = payload.comboStep;
+        if (payload.action === 'slash') {
+          const st = COMBO_STAGES[(payload.comboStep - 1) % COMBO_STAGES.length];
+          this.slashes.push({
+            x: actor.x,
+            y: actor.y,
+            angle: payload.facing,
+            arcSpread: st.arcSpread,
+            radius: st.range,
+            life: 0.2,
+            maxLife: 0.2,
+            color: actor.bladeColor,
+            isHeavy: payload.comboStep === 4,
+            direction: st.direction,
+          });
+        } else if (payload.action === 'parry') {
+          actor.phase = 'parry';
+          actor.phaseTimer = 0.24;
+        }
+      },
+      onRemoteHit: (payload) => {
+        if (payload.targetId === this.network.getClientId() && this.gameState === 'playing') {
+          if (this.player.phase === 'parry') {
+            this.triggerPerfectParry(this.player.x, this.player.y, payload.attackerId);
+          } else if (this.player.invulnTimer <= 0) {
+            this.applyPlayerDamage(payload.damage, payload.knockAngle, 320);
+          }
+        }
+      },
+    });
+
+    this.bindEvents();
+    this.syncBodyDataset();
+    this.emitHud(true);
+  }
+
+  getAllMods(): WuxiaModConfig[] {
+    return [...BUILT_IN_MODS, ...this.save.customMods];
+  }
+
+  startLoop(): void {
+    if (this.rafId !== null) return;
+    this.handleResize();
+    this.render();
+    this.lastFrameTime = performance.now();
+    const tick = (now: number) => {
+      const rawDt = (now - this.lastFrameTime) / 1000;
+      this.lastFrameTime = now;
+      const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
+      this.update(dt, now);
+      if (this.gameState === 'playing' && !this.modalPaused) {
+        this.render();
+      }
+      this.rafId = window.requestAnimationFrame(tick);
+    };
+    this.rafId = window.requestAnimationFrame(tick);
+  }
+
+  destroy(): void {
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.resizeObs?.disconnect();
+    this.unbindEvents();
+    this.network.disconnect();
+    this.bus.clear();
+  }
+
+  private createPlayerEntity(): ActorEntity {
+    const sect = SECTS[this.save.sectId];
+    const startX = this.arena.width * 0.5;
+    const startY = this.arena.height * 0.5 + 140;
+    return {
+      id: 'player',
+      name: sect.name + '弟子',
+      isPlayer: true,
+      sectId: this.save.sectId,
+      x: startX,
+      y: startY,
+      vx: 0,
+      vy: 0,
+      radius: 20,
+      mass: 1.05,
+      facing: -Math.PI * 0.5,
+      hp: this.stats.maxHp,
+      maxHp: this.stats.maxHp,
+      neili: this.stats.maxNeili,
+      maxNeili: this.stats.maxNeili,
+      posture: 100,
+      maxPosture: 100,
+      phase: 'idle',
+      phaseTimer: 0,
+      comboStep: 0,
+      comboResetTimer: 0,
+      attackCooldown: 0,
+      skillCooldown: 0,
+      dashCooldown: 0,
+      dashTimer: 0,
+      invulnTimer: 0,
+      hitFlashTimer: 0,
+      parrySuccessTimer: 0,
+      squashX: 1,
+      squashY: 1,
+      walkPhase: 0,
+      aiTimer: 0,
+      aiStrafeDir: 1,
+      hasHitCurrentSwing: new Set(),
+      dead: false,
+      deathTimer: 0,
+      colorPrimary: sect.robeColor,
+      colorAccent: sect.sashColor,
+      bladeColor: sect.bladeColor,
+      silk: makeSilkChain(startX, startY, 7),
+    };
+  }
+
+  private syncBodyDataset(): void {
+    if (typeof document === 'undefined') return;
+    if (this.gameState === 'victory' || this.gameState === 'defeat') {
+      document.body.dataset.state = 'gameover';
+    } else {
+      document.body.dataset.state = this.gameState;
+    }
+  }
+
+  startGame(arenaIndex?: number): void {
+    this.audio.unlock();
+    if (typeof arenaIndex === 'number') {
+      this.save.arenaIndex = clamp(arenaIndex, 0, ARENAS.length - 1);
+      persistSave(this.save);
+    }
+    this.arena = ARENAS[clamp(this.save.arenaIndex, 0, ARENAS.length - 1)];
+    this.stats = compileEffectiveStats(this.save, this.getAllMods());
+    this.player = this.createPlayerEntity();
+    this.ghostHp = this.player.maxHp;
+    this.cameraX = this.player.x;
+    this.cameraY = this.player.y;
+
+    this.enemies = [];
+    this.projectiles = [];
+    this.lootDrops = [];
+    this.slashes = [];
+    this.shockwaves = [];
+    this.afterimages = [];
+    this.floatingTexts = [];
+    this.particles.clear();
+
+    this.wave = 1;
+    this.waveClearDelay = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.score = 0;
+    this.damageTaken = 0;
+    this.elapsedTime = 0;
+    this.parryCount = 0;
+    this.killCount = 0;
+    this.qiyuTriggered = hasUsedArenaQiyu(this.save.usedQiyuArenas, this.arena.id);
+    this.hitstopTimer = 0;
+    this.trauma = 0;
+    this.defeatDelay = 0;
+    this.pendingEndState = null;
+    this.lastUnlockedDifficulty = null;
+    this.lastDeathPenalty = null;
+    this.modalPaused = false;
+    this.aiSparringActive = false;
+
+    this.heldKeys.clear();
+    this.bufferedAttack = 0;
+    this.bufferedSkill = 0;
+    this.bufferedParry = 0;
+    this.bufferedDash = 0;
+
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
+    this.gameState = 'playing';
+    this.syncBodyDataset();
+    this.spawnWave(this.wave);
+    this.showNotice(
+      this.qiyuTriggered
+        ? '松风起处，群敌已至 · 本图石碑奇遇已探寻（每图限 1 次）'
+        : '松风起处，群敌已至 · 金色罗盘指引石碑奇遇'
+    );
+    this.audio.playChime(true);
+    this.emitHud(true);
+  }
+
+  togglePause(): void {
+    if (this.gameState === 'playing') {
+      this.gameState = 'paused';
+      this.heldKeys.clear();
+      this.syncBodyDataset();
+      this.emitHud(true);
+    } else if (this.gameState === 'paused') {
+      this.gameState = 'playing';
+      this.modalPaused = false;
+      this.heldKeys.clear();
+      this.syncBodyDataset();
+      this.emitHud(true);
+    }
+  }
+
+  setModalPaused(paused: boolean): void {
+    this.modalPaused = paused;
+    if (paused) {
+      this.heldKeys.clear();
+      this.touchMoveX = 0;
+      this.touchMoveY = 0;
+    }
+  }
+
+  setTouchMove(vx: number, vy: number): void {
+    const cx = Number.isFinite(vx) ? Math.max(-1, Math.min(1, vx)) : 0;
+    const cy = Number.isFinite(vy) ? Math.max(-1, Math.min(1, vy)) : 0;
+    this.touchMoveX = cx;
+    this.touchMoveY = cy;
+    if (Math.abs(cx) > 0.01 || Math.abs(cy) > 0.01) {
+      this.pointerActive = false;
+    }
+  }
+
+  private getCameraZoom(): number {
+    const minDim = Math.min(this.width, this.height);
+    if (this.width < 520) return Math.max(0.68, Math.min(0.82, this.width / 500));
+    if (minDim < 500) return 0.78;
+    return 1;
+  }
+
+  returnToTitle(): void {
+    this.gameState = 'title';
+    this.modalPaused = false;
+    this.lastDeathPenalty = null;
+    this.heldKeys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.syncBodyDataset();
+    this.emitHud(true);
+  }
+
+  nextArena(): void {
+    const nextIdx = (this.save.arenaIndex + 1) % ARENAS.length;
+    this.startGame(nextIdx);
+  }
+
+  selectArena(arenaIndex: number): void {
+    const idx = clamp(Math.floor(arenaIndex), 0, ARENAS.length - 1);
+    this.save.arenaIndex = idx;
+    this.arena = ARENAS[idx];
+    persistSave(this.save);
+    this.emitHud(true);
+  }
+
+  selectDifficulty(tier: DifficultyTier): boolean {
+    if (tier > this.save.unlockedDifficulty) {
+      this.showNotice(`请先通关难度 ${tier - 1} 后再挑战难度 ${tier}`);
+      this.emitHud(true);
+      return false;
+    }
+    this.save.difficulty = tier;
+    persistSave(this.save);
+    this.emitHud(true);
+    return true;
+  }
+
+  selectSect(sectId: SectId): void {
+    if (!SECTS[sectId]) return;
+    this.save.sectId = sectId;
+    persistSave(this.save);
+    this.stats = compileEffectiveStats(this.save, this.getAllMods());
+    const sect = SECTS[sectId];
+    this.player.sectId = sectId;
+    this.player.colorPrimary = sect.robeColor;
+    this.player.colorAccent = sect.sashColor;
+    this.player.bladeColor = sect.bladeColor;
+    this.player.maxHp = this.stats.maxHp;
+    this.player.hp = Math.min(this.player.hp, this.stats.maxHp);
+    this.player.maxNeili = this.stats.maxNeili;
+    this.player.neili = Math.min(this.player.neili, this.stats.maxNeili);
+    this.emitHud(true);
+  }
+
+  unlockMeridian(nodeId: string): { ok: boolean; reason?: string } {
+    const check = canUnlockMeridian(nodeId, this.save.unlockedMeridians, this.save.xp);
+    if (!check.ok) return check;
+    const cost = (this.getMeridianCost(nodeId));
+    this.save.xp -= cost;
+    this.save.unlockedMeridians = [...this.save.unlockedMeridians, nodeId];
+    persistSave(this.save);
+    this.reapplyStats();
+    this.audio.playChime(true);
+    this.showNotice('经脉贯通，内劲大进！');
+    this.emitHud(true);
+    return { ok: true };
+  }
+
+  private getMeridianCost(nodeId: string): number {
+    // imported lazily via data array inside canUnlockMeridian flow
+    const costs: Record<string, number> = {
+      ren_huiyin: 40,
+      ren_dantian: 70,
+      ren_shanzhong: 110,
+      ren_baihui: 180,
+      du_mingmen: 50,
+      du_dazhui: 90,
+      du_fengfu: 150,
+      chong_quchi: 45,
+      chong_hegu: 85,
+      chong_laogong: 120,
+      dai_zusanli: 45,
+      dai_yongquan: 95,
+    };
+    return costs[nodeId] ?? 50;
+  }
+
+  claimQuest(questId: string): boolean {
+    const def = STORY_QUESTS.find((q) => q.id === questId);
+    const prog = this.save.questProgress.find((p) => p.questId === questId);
+    if (!def || !prog || prog.claimed || prog.progress < def.target) return false;
+    prog.claimed = true;
+    this.save.xp += def.rewardXp;
+    this.save.silver += def.rewardSilver;
+    this.save.sectRep += def.rewardSectRep;
+    persistSave(this.save);
+    this.audio.playChime(true);
+    this.showNotice(`完成「${def.title}」，修为 +${def.rewardXp}`);
+    this.emitHud(true);
+    return true;
+  }
+
+  triggerQiyu(): void {
+    const nearSpot =
+      distSq(this.player.x, this.player.y, this.arena.qiyuSpot.x, this.arena.qiyuSpot.y) < 92 * 92;
+    if (!nearSpot) return;
+    if (this.qiyuTriggered || hasUsedArenaQiyu(this.save.usedQiyuArenas, this.arena.id)) {
+      this.qiyuTriggered = true;
+      this.showNotice('本图石碑奇遇已探寻（每张地图仅限 1 次），可前往其他地图探索');
+      this.emitHud(true);
+      return;
+    }
+    const ev = pickRandomQiyuEvent(QIYU_EVENTS);
+    this.modalPaused = true;
+    this.heldKeys.clear();
+    this.cb.onQiyuOpen(ev);
+  }
+
+  resolveQiyuChoice(ev: QiyuEventDef, choice: QiyuChoice): void {
+    if (hasUsedArenaQiyu(this.save.usedQiyuArenas, this.arena.id)) {
+      this.qiyuTriggered = true;
+      this.modalPaused = false;
+      this.emitHud(true);
+      return;
+    }
+
+    const outcome = resolveQiyuOutcome(choice, {
+      arenaChapter: this.arena.chapter,
+      difficultyTier: this.save.difficulty,
+    });
+
+    this.qiyuTriggered = true;
+    this.save.usedQiyuArenas = markArenaQiyuUsed(this.save.usedQiyuArenas, this.arena.id);
+    this.save.qiyuCount += 1;
+    this.save.xp += choice.xpGain;
+    this.save.silver += choice.silverGain;
+    if (choice.permanentBonus) {
+      this.save.qiyuBonuses = mergeStatModifiers(
+        { ...EMPTY_MODIFIERS, ...this.save.qiyuBonuses },
+        choice.permanentBonus
+      );
+    }
+    this.incrementQuestProgress('qiyu', 1);
+    persistSave(this.save);
+    this.reapplyStats();
+
+    if (outcome.hpDelta !== 0) {
+      const prevHp = this.player.hp;
+      this.player.hp = clamp(this.player.hp + outcome.hpDelta, 1, this.player.maxHp);
+      const actualDelta = Math.round(this.player.hp - prevHp);
+      if (outcome.triggeredHpLoss || outcome.hpDelta < 0) {
+        this.player.hitFlashTimer = 0.28;
+        this.ghostHp = Math.max(this.ghostHp, prevHp);
+        this.damageTaken += Math.max(0, Math.round(prevHp - this.player.hp));
+        this.trauma = Math.min(0.68, this.trauma + 0.3);
+        this.particles.burstSparks(this.player.x, this.player.y, -Math.PI * 0.5, 16, '#f87171', 240);
+        this.spawnFloatingText(
+          this.player.x,
+          this.player.y - 42,
+          `${actualDelta < 0 ? actualDelta : outcome.hpDelta} 气血${outcome.triggeredHpLoss ? '（奇遇暗伤）' : ''}`,
+          '#f87171',
+          1.15
+        );
+      } else if (outcome.hpDelta > 0) {
+        this.spawnFloatingText(
+          this.player.x,
+          this.player.y - 38,
+          `+${outcome.hpDelta} 气血`,
+          '#6ee7b7',
+          1.1
+        );
+      }
+    }
+    if (choice.neiliRefill) {
+      this.player.neili = this.player.maxNeili;
+    }
+
+    if (outcome.droppedItem) {
+      const meta = RARITY_META[outcome.droppedItem.rarity];
+      const ang = Math.atan2(this.player.y - this.arena.qiyuSpot.y, this.player.x - this.arena.qiyuSpot.x);
+      const spd = 120;
+      this.lootDrops.push({
+        id: `drop_${Date.now()}_${this.idCounter++}`,
+        x: this.arena.qiyuSpot.x,
+        y: this.arena.qiyuSpot.y,
+        z: 16,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        vz: 215,
+        kind: 'equipment',
+        item: outcome.droppedItem,
+        life: 40,
+        bobPhase: Math.random() * Math.PI * 2,
+      });
+      this.particles.burstSparks(
+        this.arena.qiyuSpot.x,
+        this.arena.qiyuSpot.y,
+        -Math.PI * 0.5,
+        18,
+        meta.color,
+        260
+      );
+      this.spawnFloatingText(
+        this.arena.qiyuSpot.x,
+        this.arena.qiyuSpot.y - 54,
+        `奇遇掉落·${outcome.droppedItem.name}`,
+        meta.color,
+        1.2,
+        outcome.droppedItem.rarity === 'legendary'
+      );
+    }
+
+    if (choice.spawnAmbush) {
+      this.spawnEnemy('assassin', this.arena.qiyuSpot.x + 120, this.arena.qiyuSpot.y + 40);
+      this.spawnEnemy('bandit', this.arena.qiyuSpot.x + 90, this.arena.qiyuSpot.y + 110);
+    }
+
+    if (outcome.droppedItem && outcome.triggeredHpLoss) {
+      this.showNotice(
+        `奇遇「${ev.title}」遭暗伤损血 ${outcome.hpLossAmount}，却惊喜掉落「${outcome.droppedItem.name}」！`
+      );
+    } else if (outcome.droppedItem) {
+      this.showNotice(
+        `奇遇「${ev.title}」大获机缘，掉落「${outcome.droppedItem.name}」（本图奇遇已用）`
+      );
+    } else if (outcome.triggeredHpLoss) {
+      this.showNotice(
+        `奇遇「${ev.title}」触动暗伤损血 ${outcome.hpLossAmount}，修为 +${choice.xpGain}`
+      );
+    } else if (choice.spawnAmbush) {
+      this.showNotice('秘宝出世！伏兵现身！');
+    } else {
+      this.showNotice(`奇遇「${ev.title}」完成，修为 +${choice.xpGain}`);
+    }
+
+    this.shockwaves.push({
+      x: this.arena.qiyuSpot.x,
+      y: this.arena.qiyuSpot.y,
+      radius: 16,
+      maxRadius: 150,
+      life: 0.55,
+      maxLife: 0.55,
+      color: outcome.triggeredHpLoss && !outcome.droppedItem ? '#df4d3f' : '#e8bd63',
+      lineWidth: 4,
+    });
+    this.audio.playChime(true);
+    this.bus.emit('qiyu:resolved', { eventId: ev.id, choiceId: choice.id });
+    this.modalPaused = false;
+    this.emitHud(true);
+  }
+
+  toggleMod(modId: string): void {
+    const set = new Set(this.save.activeModIds);
+    if (set.has(modId)) set.delete(modId);
+    else set.add(modId);
+    this.save.activeModIds = Array.from(set);
+    persistSave(this.save);
+    this.reapplyStats();
+    this.bus.emit('mod:changed', { activeModIds: this.save.activeModIds });
+    this.emitHud(true);
+  }
+
+  addCustomMod(mod: WuxiaModConfig): void {
+    const filtered = this.save.customMods.filter((m) => m.id !== mod.id);
+    this.save.customMods = [...filtered, mod];
+    if (!this.save.activeModIds.includes(mod.id)) {
+      this.save.activeModIds = [...this.save.activeModIds, mod.id];
+    }
+    persistSave(this.save);
+    this.reapplyStats();
+    this.showNotice(`已载入自定义MOD「${mod.name}」`);
+    this.emitHud(true);
+  }
+
+  removeCustomMod(modId: string): void {
+    this.save.customMods = this.save.customMods.filter((m) => m.id !== modId);
+    this.save.activeModIds = this.save.activeModIds.filter((id) => id !== modId);
+    persistSave(this.save);
+    this.reapplyStats();
+    this.emitHud(true);
+  }
+
+  toggleMute(): void {
+    this.audio.unlock();
+    this.audio.toggleMute();
+    this.emitHud(true);
+  }
+
+  connectMultiplayer(room: string, playerName: string): void {
+    this.network.connect(room, playerName, this.save.sectId);
+    this.showNotice(`正在连接比武房「${room}」…`);
+  }
+
+  disconnectMultiplayer(): void {
+    this.network.disconnect();
+    this.emitHud(true);
+  }
+
+  sendChatMessage(text: string): void {
+    if (this.mpConnected) {
+      this.network.sendChat(text);
+    } else {
+      const msg: ChatMessage = {
+        id: `local_${Date.now()}`,
+        sender: SECTS[this.save.sectId].name + '弟子',
+        text,
+        timestamp: Date.now(),
+      };
+      this.chatMessages = [...this.chatMessages.slice(-24), msg];
+      this.player.emoteText = text;
+      this.player.emoteTimer = 3.0;
+      this.emitHud(true);
+    }
+  }
+
+  spawnSparringMaster(): void {
+    if (this.gameState !== 'playing') {
+      this.startGame(0);
+    }
+    this.aiSparringActive = true;
+    this.spawnEnemy('elder_boss', this.player.x + 190, this.player.y - 40, '切磋宗师·风清扬');
+    this.showNotice('已召唤宗师陪练，切磋开始！');
+    this.emitHud(true);
+  }
+
+  triggerActionFromHud(action: 'attack' | 'skill' | 'parry' | 'dash'): void {
+    this.audio.unlock();
+    if (this.gameState !== 'playing' || this.modalPaused) return;
+
+    // Soft lock-on toward nearest enemy within range for smooth mobile touch combat
+    if (action === 'attack' || action === 'skill') {
+      let nearest: ActorEntity | null = null;
+      let bestDistSq = 290 * 290;
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        const dSq = distSq(this.player.x, this.player.y, e.x, e.y);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          nearest = e;
+        }
+      }
+      if (nearest && !this.pointerActive && this.player.phase === 'idle') {
+        this.player.facing = Math.atan2(nearest.y - this.player.y, nearest.x - this.player.x);
+      }
+    }
+
+    if (action === 'attack') this.bufferedAttack = 0.16;
+    if (action === 'skill') this.bufferedSkill = 0.16;
+    if (action === 'parry') this.bufferedParry = 0.16;
+    if (action === 'dash') this.bufferedDash = 0.16;
+  }
+
+  equipItem(itemId: string): void {
+    const idx = this.save.inventory.findIndex((i) => i.id === itemId);
+    if (idx === -1) return;
+    const item = this.save.inventory[idx];
+    const prev = this.save.equipped[item.slot];
+    const nextInv = this.save.inventory.filter((_, i) => i !== idx);
+    if (prev) nextInv.unshift(prev);
+    this.save.equipped = { ...this.save.equipped, [item.slot]: item };
+    this.save.inventory = nextInv;
+    persistSave(this.save);
+    this.reapplyStats();
+    this.audio.playChime(true);
+    this.showNotice(`已装备「${item.name}」`);
+    this.emitHud(true);
+  }
+
+  unequipSlot(slot: EquipSlot): void {
+    const cur = this.save.equipped[slot];
+    if (!cur) return;
+    this.save.equipped = { ...this.save.equipped, [slot]: null };
+    this.save.inventory = [cur, ...this.save.inventory];
+    persistSave(this.save);
+    this.reapplyStats();
+    this.emitHud(true);
+  }
+
+  toggleLockItem(itemId: string): boolean {
+    const idx = this.save.inventory.findIndex((i) => i.id === itemId);
+    if (idx === -1) return false;
+    const item = this.save.inventory[idx];
+    const nextLocked = !item.locked;
+    this.save.inventory = this.save.inventory.map((it) =>
+      it.id === itemId ? { ...it, locked: nextLocked } : it
+    );
+    persistSave(this.save);
+    this.showNotice(nextLocked ? `已锁定「${item.name}」` : `已解锁「${item.name}」`);
+    this.emitHud(true);
+    return nextLocked;
+  }
+
+  salvageItem(itemId: string): void {
+    const item = this.save.inventory.find((i) => i.id === itemId);
+    if (!item) return;
+    if (item.locked) {
+      this.showNotice(`「${item.name}」已锁定，请先解锁再分解`);
+      this.emitHud(true);
+      return;
+    }
+    this.save.inventory = this.save.inventory.filter((i) => i.id !== itemId);
+    this.save.silver += item.sellSilver;
+    this.save.xp += item.sellXp;
+    persistSave(this.save);
+    this.audio.playHit(false);
+    this.showNotice(`分解「${item.name}」：碎银 +${item.sellSilver} · 修为 +${item.sellXp}`);
+    this.emitHud(true);
+  }
+
+  salvageCommonItems(): number {
+    return this.salvageUpToRarity('common');
+  }
+
+  salvageUpToRarity(maxRarity: 'common' | 'rare'): number {
+    const canSalvage = (item: EquipmentItem) => {
+      if (item.locked) return false;
+      if (maxRarity === 'common') return item.rarity === 'common';
+      return item.rarity === 'common' || item.rarity === 'rare';
+    };
+    const targets = this.save.inventory.filter(canSalvage);
+    if (targets.length === 0) return 0;
+    const totalSilver = targets.reduce((s, i) => s + i.sellSilver, 0);
+    const totalXp = targets.reduce((s, i) => s + i.sellXp, 0);
+    this.save.inventory = this.save.inventory.filter((i) => !canSalvage(i));
+    this.save.silver += totalSilver;
+    this.save.xp += totalXp;
+    persistSave(this.save);
+    this.audio.playChime(true);
+    const label = maxRarity === 'common' ? '凡品' : '良品及以下';
+    this.showNotice(`分解 ${targets.length} 件${label}：碎银 +${totalSilver} · 修为 +${totalXp}`);
+    this.emitHud(true);
+    return targets.length;
+  }
+
+  forgeEquipment(): { ok: boolean; item?: EquipmentItem; reason?: string } {
+    if (this.save.silver < FORGE_COST_SILVER) {
+      return { ok: false, reason: `碎银不足（需 ${FORGE_COST_SILVER}）` };
+    }
+    this.save.silver -= FORGE_COST_SILVER;
+    const item = rollEquipmentDrop({ isForge: true, arenaChapter: this.arena.chapter });
+    this.save.inventory = [item, ...this.save.inventory];
+    persistSave(this.save);
+    this.audio.playParry();
+    this.showNotice(`锻成${RARITY_META[item.rarity].label}「${item.name}」！`);
+    this.emitHud(true);
+    return { ok: true, item };
+  }
+
+  private reapplyStats(): void {
+    const oldMaxHp = this.stats.maxHp;
+    this.stats = compileEffectiveStats(this.save, this.getAllMods());
+    const sect = SECTS[this.save.sectId];
+    this.player.bladeColor = this.save.equipped.weapon?.bladeColor ?? sect.bladeColor;
+    this.player.maxHp = this.stats.maxHp;
+    if (this.stats.maxHp > oldMaxHp) {
+      this.player.hp += this.stats.maxHp - oldMaxHp;
+    }
+    this.player.hp = Math.min(this.player.hp, this.player.maxHp);
+    this.player.maxNeili = this.stats.maxNeili;
+    this.player.neili = Math.min(this.player.neili, this.player.maxNeili);
+  }
+
+  private incrementQuestProgress(kind: 'kills' | 'parries' | 'combos' | 'qiyu' | 'boss', value: number): void {
+    for (const def of STORY_QUESTS) {
+      if (def.kind !== kind) continue;
+      const prog = this.save.questProgress.find((p) => p.questId === def.id);
+      if (!prog || prog.claimed) continue;
+      if (kind === 'combos') {
+        prog.progress = Math.max(prog.progress, value);
+      } else {
+        prog.progress = Math.min(def.target, prog.progress + value);
+      }
+    }
+  }
+
+  private isNearQiyu(): boolean {
+    if (this.qiyuTriggered) return false;
+    return distSq(this.player.x, this.player.y, this.arena.qiyuSpot.x, this.arena.qiyuSpot.y) < 92 * 92;
+  }
+
+  private spawnWave(waveNum: number): void {
+    const waveDef = this.arena.spawnWaves[waveNum - 1];
+    if (!waveDef) return;
+    const countMult = this.stats.enemyCountMult;
+    for (const group of waveDef) {
+      const n =
+        group.archetype === 'elder_boss'
+          ? group.count
+          : Math.max(1, Math.round(group.count * countMult));
+      for (let i = 0; i < n; i++) {
+        const angle = (Math.PI * 2 * (this.enemies.length + i)) / Math.max(1, n + 2) + Math.random() * 0.6;
+        const rad = 320 + Math.random() * 140;
+        const ex = clamp(this.arena.width * 0.5 + Math.cos(angle) * rad, 110, this.arena.width - 110);
+        const ey = clamp(this.arena.height * 0.5 + Math.sin(angle) * (rad * 0.7), 110, this.arena.height - 110);
+        this.spawnEnemy(group.archetype, ex, ey);
+      }
+    }
+  }
+
+  private spawnEnemy(archetype: EnemyArchetype, x: number, y: number, customName?: string): void {
+    const def = ENEMY_ARCHETYPES[archetype];
+    const diff = getDifficultyMultiplier(this.arena.chapter, this.wave, this.save.difficulty);
+    const bp = archetype === 'elder_boss' && !customName ? this.arena.bossProfile : null;
+    const maxHp = Math.round(def.hp * (bp?.hpMult ?? 1) * diff.hp * this.stats.enemyHpMult);
+    const maxPosture = Math.round(def.posture * (bp?.postureMult ?? 1));
+    const accentColor = bp?.colorAccent ?? def.colorAccent;
+    const e: ActorEntity = {
+      id: `enemy_${this.idCounter++}`,
+      name: customName ?? bp?.name ?? def.name,
+      isPlayer: false,
+      archetype,
+      x,
+      y,
+      vx: 0,
+      vy: 0,
+      radius: bp?.radius ?? def.radius,
+      mass: bp?.mass ?? def.mass,
+      facing: Math.atan2(this.player.y - y, this.player.x - x),
+      hp: maxHp,
+      maxHp,
+      neili: 0,
+      maxNeili: 0,
+      posture: maxPosture,
+      maxPosture,
+      phase: 'idle',
+      phaseTimer: 0,
+      comboStep: 0,
+      comboResetTimer: 0,
+      attackCooldown: 0.9 + Math.random() * 1.1,
+      skillCooldown: 0,
+      dashCooldown: 0,
+      dashTimer: 0,
+      invulnTimer: 0,
+      hitFlashTimer: 0,
+      parrySuccessTimer: 0,
+      squashX: 1,
+      squashY: 1,
+      walkPhase: Math.random() * Math.PI * 2,
+      aiTimer: 0.6 + Math.random() * 0.9,
+      aiStrafeDir: Math.random() > 0.5 ? 1 : -1,
+      hasHitCurrentSwing: new Set(),
+      dead: false,
+      deathTimer: 0,
+      colorPrimary: bp?.colorPrimary ?? def.colorPrimary,
+      colorAccent: accentColor,
+      bladeColor: bp?.bladeColor ?? def.bladeColor,
+      silk: makeSilkChain(x, y, archetype === 'elder_boss' ? 8 : 5),
+      bossStyle: bp?.style ?? (archetype === 'elder_boss' ? 'heavy_slash' : undefined),
+      bossPatternIndex: 0,
+      bossEnraged: false,
+      bossDamageMult: bp?.damageMult ?? 1,
+      bossSpeedMult: bp?.speedMult ?? 1,
+      bossWindupMult: bp?.windupMult ?? 1,
+      bossRecoveryMult: bp?.recoveryMult ?? 1,
+      bossUltimateStepsLeft: 0,
+      bossUltimateTimer: 0,
+      bossUltimateName: bp?.ultimateName,
+    };
+    this.enemies.push(e);
+    if (bp) {
+      this.showNotice(bp.introNotice);
+      this.trauma = Math.min(1, this.trauma + 0.35);
+    }
+    this.shockwaves.push({
+      x,
+      y,
+      radius: 8,
+      maxRadius: bp ? 110 : 56,
+      life: bp ? 0.52 : 0.35,
+      maxLife: bp ? 0.52 : 0.35,
+      color: accentColor,
+      lineWidth: bp ? 4 : 2.5,
+    });
+  }
+
+  private syncRemoteActors(players: RemotePlayerMeta[]): void {
+    const selfId = this.network.getClientId();
+    const seen = new Set<string>();
+    for (const p of players) {
+      if (p.id === selfId) continue;
+      seen.add(p.id);
+      const sect = SECTS[p.sectId] ?? SECTS.huashan;
+      let actor = this.remoteActors.get(p.id);
+      if (!actor) {
+        actor = {
+          id: p.id,
+          name: p.name,
+          isPlayer: false,
+          isRemote: true,
+          sectId: p.sectId,
+          x: p.x,
+          y: p.y,
+          vx: 0,
+          vy: 0,
+          radius: 20,
+          mass: 1.0,
+          facing: p.facing,
+          hp: p.hp,
+          maxHp: p.maxHp,
+          neili: 100,
+          maxNeili: 100,
+          posture: 100,
+          maxPosture: 100,
+          phase: p.phase,
+          phaseTimer: 0,
+          comboStep: p.comboStep,
+          comboResetTimer: 0,
+          attackCooldown: 0,
+          skillCooldown: 0,
+          dashCooldown: 0,
+          dashTimer: 0,
+          invulnTimer: 0,
+          hitFlashTimer: 0,
+          parrySuccessTimer: 0,
+          squashX: 1,
+          squashY: 1,
+          walkPhase: 0,
+          aiTimer: 0,
+          aiStrafeDir: 1,
+          hasHitCurrentSwing: new Set(),
+          dead: false,
+          deathTimer: 0,
+          colorPrimary: sect.robeColor,
+          colorAccent: sect.sashColor,
+          bladeColor: sect.bladeColor,
+          silk: makeSilkChain(p.x, p.y, 6),
+        };
+        this.remoteActors.set(p.id, actor);
+      } else {
+        actor.x += (p.x - actor.x) * 0.35;
+        actor.y += (p.y - actor.y) * 0.35;
+        actor.facing = p.facing;
+        actor.hp = p.hp;
+        actor.maxHp = p.maxHp;
+        actor.phase = p.phase;
+        actor.colorPrimary = sect.robeColor;
+        actor.colorAccent = sect.sashColor;
+        actor.bladeColor = sect.bladeColor;
+      }
+    }
+    for (const id of Array.from(this.remoteActors.keys())) {
+      if (!seen.has(id)) {
+        this.remoteActors.delete(id);
+      }
+    }
+  }
+
+  private showNotice(text: string): void {
+    this.activeNotice = text;
+    this.noticeTimer = 2.6;
+  }
+
+  private spawnFloatingText(x: number, y: number, text: string, color: string, scale = 1, isCrit = false): void {
+    this.floatingTexts.push({
+      x: x + (Math.random() - 0.5) * 20,
+      y,
+      vy: -68 - Math.random() * 24,
+      text,
+      color,
+      life: 0.78,
+      maxLife: 0.78,
+      scale,
+      isCrit,
+    });
+  }
+
+  private update(dt: number, now: number): void {
+    this.worldTime += dt;
+
+    // Smooth camera shake trauma decay in real dt (even during hitstop!)
+    this.trauma = Math.max(0, this.trauma - dt * 2.1);
+
+    // Hit flashes tick even in hitstop for razor-sharp impact readability
+    if (this.player.hitFlashTimer > 0) this.player.hitFlashTimer -= dt;
+    for (const e of this.enemies) {
+      if (e.hitFlashTimer > 0) e.hitFlashTimer -= dt;
+    }
+
+    // Notice timer
+    if (this.noticeTimer > 0) {
+      this.noticeTimer -= dt;
+      if (this.noticeTimer <= 0) this.activeNotice = '';
+    }
+
+    // Ambient floating plum blossom petals on all states
+    this.petalSpawnTimer -= dt;
+    if (this.petalSpawnTimer <= 0) {
+      this.petalSpawnTimer = this.stats.rainMood ? 0.14 : 0.24;
+      this.particles.spawn(
+        'petal',
+        this.cameraX - this.width * 0.5 + Math.random() * (this.width + 160),
+        this.cameraY - this.height * 0.5 - 30,
+        -35 - Math.random() * 40,
+        42 + Math.random() * 38,
+        3.5 + Math.random() * 3.5,
+        6.5,
+        this.arena.petalColor,
+        0.78
+      );
+    }
+
+    if (this.gameState !== 'playing' || this.modalPaused) {
+      // Gentle living world particles on title/pause
+      this.particles.update(dt * 0.6);
+      return;
+    }
+
+    // Defeat/Victory brief final beat
+    if (this.pendingEndState) {
+      this.defeatDelay -= dt;
+      this.particles.update(dt);
+      this.updateVisualEffects(dt);
+      if (this.defeatDelay <= 0) {
+        this.gameState = this.pendingEndState;
+        this.pendingEndState = null;
+        this.syncBodyDataset();
+        persistSave(this.save);
+        this.emitHud(true);
+      }
+      return;
+    }
+
+    // Sim-level hitstop freeze (renders shake + hitflash while physics pause)
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer -= dt;
+      return;
+    }
+
+    this.elapsedTime += dt;
+
+    // Input buffer decay
+    if (this.bufferedAttack > 0) this.bufferedAttack -= dt;
+    if (this.bufferedSkill > 0) this.bufferedSkill -= dt;
+    if (this.bufferedParry > 0) this.bufferedParry -= dt;
+    if (this.bufferedDash > 0) this.bufferedDash -= dt;
+
+    // Combo decay
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) this.combo = 0;
+    }
+
+    // Trailing ghost HP bar
+    if (this.ghostHp > this.player.hp) {
+      this.ghostHp = Math.max(this.player.hp, this.ghostHp - dt * 52);
+    } else {
+      this.ghostHp = this.player.hp;
+    }
+
+    this.updatePlayer(dt);
+    this.updateEnemies(dt);
+    this.updateProjectiles(dt);
+    this.updateLootDrops(dt);
+    this.resolveAllActorCollisions();
+    this.updateSilkChains(dt);
+    this.updateVisualEffects(dt);
+    this.particles.update(dt);
+
+    // Smooth camera follow looking slightly toward player facing
+    const lookX = this.player.x + Math.cos(this.player.facing) * 32;
+    const lookY = this.player.y + Math.sin(this.player.facing) * 24;
+    const camDamp = 1 - Math.exp(-7.5 * dt);
+    this.cameraX += (lookX - this.cameraX) * camDamp;
+    this.cameraY += (lookY - this.cameraY) * camDamp;
+
+    // Check wave completion
+    const aliveEnemies = this.enemies.filter((e) => !e.dead).length;
+    this.lootMagnetAll = aliveEnemies === 0 && !this.pendingEndState && this.lootDrops.length > 0;
+    if (aliveEnemies === 0 && !this.pendingEndState) {
+      this.waveClearDelay += dt;
+      if (this.waveClearDelay >= 1.2) {
+        this.waveClearDelay = 0;
+        if (this.wave < this.arena.spawnWaves.length) {
+          this.collectAllRemainingLoot(false);
+          this.wave += 1;
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 20);
+          this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 30);
+          this.spawnWave(this.wave);
+          this.showNotice(`第 ${this.wave} 阵 · 强敌来袭`);
+          this.audio.playChime(true);
+        } else {
+          this.collectAllRemainingLoot(true);
+          this.save.bestScore = Math.max(this.save.bestScore, this.score);
+          this.save.bestCombo = Math.max(this.save.bestCombo, this.combo);
+          if (!this.save.clearedArenas.includes(this.arena.id)) {
+            this.save.clearedArenas = [...this.save.clearedArenas, this.arena.id];
+          }
+          const prevTiers = this.save.clearedArenaDifficulties[this.arena.id] ?? [];
+          if (!prevTiers.includes(this.save.difficulty)) {
+            this.save.clearedArenaDifficulties = {
+              ...this.save.clearedArenaDifficulties,
+              [this.arena.id]: [...prevTiers, this.save.difficulty].sort() as DifficultyTier[],
+            };
+          }
+          if (this.save.difficulty === 1 && this.save.unlockedDifficulty < 2) {
+            this.save.unlockedDifficulty = 2;
+            this.lastUnlockedDifficulty = 2;
+          } else if (this.save.difficulty === 2 && this.save.unlockedDifficulty < 3) {
+            this.save.unlockedDifficulty = 3;
+            this.lastUnlockedDifficulty = 3;
+          }
+          persistSave(this.save);
+          this.pendingEndState = 'victory';
+          this.defeatDelay = 0.55;
+          this.audio.playChime(true);
+          this.showNotice(
+            this.lastUnlockedDifficulty
+              ? `武林称雄！已解锁「难度 ${this.lastUnlockedDifficulty}」！`
+              : '武林称雄 · 此战告捷！'
+          );
+        }
+        this.emitHud(true);
+      }
+    }
+
+    // Multiplayer state delta sync (20 Hz)
+    if (this.mpConnected) {
+      this.network.sendState({
+        x: Math.round(this.player.x),
+        y: Math.round(this.player.y),
+        facing: Number(this.player.facing.toFixed(2)),
+        hp: Math.round(this.player.hp),
+        maxHp: Math.round(this.player.maxHp),
+        phase: this.player.phase,
+        comboStep: this.player.comboStep,
+        sectId: this.save.sectId,
+      });
+    }
+
+    // Throttled HUD emit (~12 Hz)
+    if (now - this.lastHudEmit > 82) {
+      this.emitHud(false);
+      this.lastHudEmit = now;
+    }
+  }
+
+  private updatePlayer(dt: number): void {
+    const p = this.player;
+
+    // Timers
+    p.neili = Math.min(p.maxNeili, p.neili + this.stats.neiliRegen * dt);
+    if (p.attackCooldown > 0) p.attackCooldown -= dt;
+    if (p.skillCooldown > 0) p.skillCooldown -= dt;
+    if (p.dashCooldown > 0) p.dashCooldown -= dt;
+    if (p.invulnTimer > 0) p.invulnTimer -= dt;
+    if (p.comboResetTimer > 0) p.comboResetTimer -= dt;
+    if (p.emoteTimer && p.emoteTimer > 0) p.emoteTimer -= dt;
+
+    // Recover squash & stretch smoothly
+    const sqDamp = 1 - Math.exp(-14 * dt);
+    p.squashX += (1 - p.squashX) * sqDamp;
+    p.squashY += (1 - p.squashY) * sqDamp;
+
+    // Movement vector from held keys blended with mobile virtual joystick
+    let mx = 0;
+    let my = 0;
+    if (this.heldKeys.has('KeyW') || this.heldKeys.has('ArrowUp')) my -= 1;
+    if (this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown')) my += 1;
+    if (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft')) mx -= 1;
+    if (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight')) mx += 1;
+    const hasTouchMove = Math.abs(this.touchMoveX) > 0.01 || Math.abs(this.touchMoveY) > 0.01;
+    const moveDir =
+      mx !== 0 || my !== 0
+        ? normalizeVec(mx, my)
+        : hasTouchMove
+          ? normalizeVec(this.touchMoveX, this.touchMoveY)
+          : { x: 0, y: 0 };
+
+    // Update facing toward pointer when moving mouse, else joystick/movement direction
+    if (this.pointerActive && p.phase === 'idle') {
+      const zoom = this.getCameraZoom();
+      const worldPtrX = (this.pointerX - this.width * 0.5) / zoom + this.cameraX;
+      const worldPtrY = (this.pointerY - this.height * 0.5) / zoom + this.cameraY;
+      p.facing = Math.atan2(worldPtrY - p.y, worldPtrX - p.x);
+    } else if ((moveDir.x !== 0 || moveDir.y !== 0) && p.phase === 'idle') {
+      p.facing = Math.atan2(moveDir.y, moveDir.x);
+    }
+
+    // Dash can cancel recovery frames!
+    if (this.bufferedDash > 0 && p.dashCooldown <= 0 && (p.phase === 'idle' || p.phase === 'recovery')) {
+      this.bufferedDash = 0;
+      const dashAngle =
+        moveDir.x !== 0 || moveDir.y !== 0 ? Math.atan2(moveDir.y, moveDir.x) : p.facing;
+      p.facing = dashAngle;
+      p.dashTimer = 0.16;
+      p.invulnTimer = 0.24;
+      p.dashCooldown = this.stats.dashCooldown;
+      p.phase = 'idle';
+      p.phaseTimer = 0;
+      p.vx = Math.cos(dashAngle) * this.stats.dashSpeed;
+      p.vy = Math.sin(dashAngle) * this.stats.dashSpeed;
+      p.squashX = 1.24;
+      p.squashY = 0.78;
+      this.particles.burstDust(p.x, p.y, 7);
+      this.audio.playDash();
+    }
+
+    // Dash afterimages
+    if (p.dashTimer > 0) {
+      p.dashTimer -= dt;
+      if (Math.random() < 0.75) {
+        this.afterimages.push({
+          x: p.x,
+          y: p.y,
+          facing: p.facing,
+          color: p.colorPrimary,
+          life: 0.24,
+          maxLife: 0.24,
+        });
+      }
+    }
+
+    // Parry input
+    if (this.bufferedParry > 0 && (p.phase === 'idle' || p.phase === 'recovery')) {
+      this.bufferedParry = 0;
+      p.phase = 'parry';
+      p.phaseTimer = this.stats.parryWindow;
+      p.squashX = 0.92;
+      p.squashY = 1.08;
+      this.audio.playSwing(1);
+      if (this.mpConnected) this.network.sendAction('parry', p.facing, p.comboStep);
+    }
+
+    // Sect Heavy Ultimate Skill
+    const sect = SECTS[this.save.sectId];
+    if (
+      this.bufferedSkill > 0 &&
+      p.skillCooldown <= 0 &&
+      p.neili >= sect.neiliCost &&
+      (p.phase === 'idle' || p.phase === 'recovery')
+    ) {
+      this.bufferedSkill = 0;
+      this.executeSectSkill();
+    }
+
+    // Light 4-Stage Combo Attack
+    if (
+      this.bufferedAttack > 0 &&
+      p.attackCooldown <= 0 &&
+      (p.phase === 'idle' || p.phase === 'recovery')
+    ) {
+      this.bufferedAttack = 0;
+      const nextStep = getNextComboStep(p.comboStep, p.comboResetTimer);
+      p.comboStep = nextStep;
+      const st = COMBO_STAGES[nextStep - 1];
+      p.phase = 'windup';
+      p.phaseTimer = st.windup / this.stats.attackSpeed;
+      p.hasHitCurrentSwing.clear();
+      p.comboResetTimer = 0.95;
+      p.squashX = 0.88;
+      p.squashY = 1.14;
+      if (moveDir.x !== 0 || moveDir.y !== 0) {
+        p.facing = Math.atan2(moveDir.y, moveDir.x);
+      }
+      if (this.mpConnected) this.network.sendAction('slash', p.facing, nextStep);
+    }
+
+    // Advance player combat state machine
+    if (p.phase !== 'idle') {
+      p.phaseTimer -= dt;
+      if (p.phase === 'windup' && p.phaseTimer <= 0) {
+        const st = COMBO_STAGES[(p.comboStep - 1) % COMBO_STAGES.length];
+        p.phase = 'active';
+        p.phaseTimer = st.active / this.stats.attackSpeed;
+        applyImpulse(p, p.facing, st.lungeSpeed * p.mass);
+        p.squashX = 1.2;
+        p.squashY = 0.84;
+        this.audio.playSwing(p.comboStep);
+        this.slashes.push({
+          x: p.x,
+          y: p.y,
+          angle: p.facing,
+          arcSpread: st.arcSpread,
+          radius: st.range,
+          life: 0.22,
+          maxLife: 0.22,
+          color: p.bladeColor,
+          isHeavy: p.comboStep === 4,
+          direction: st.direction,
+        });
+      } else if (p.phase === 'active') {
+        const st = COMBO_STAGES[(p.comboStep - 1) % COMBO_STAGES.length];
+        this.checkPlayerBladeHits(st.range, st.arcSpread * 0.5, st.damageMult, st.knockback, st.hitstop, st.shake);
+        if (p.phaseTimer <= 0) {
+          p.phase = 'recovery';
+          p.phaseTimer = st.recovery / this.stats.attackSpeed;
+          p.attackCooldown = 0.06;
+        }
+      } else if ((p.phase === 'recovery' || p.phase === 'parry' || p.phase === 'stunned') && p.phaseTimer <= 0) {
+        p.phase = 'idle';
+      }
+    }
+
+    // Normal walking drive when idle
+    if (p.phase === 'idle' && p.dashTimer <= 0) {
+      const targetVx = moveDir.x * this.stats.moveSpeed;
+      const targetVy = moveDir.y * this.stats.moveSpeed;
+      const accel = 1 - Math.exp(-16 * dt);
+      p.vx += (targetVx - p.vx) * accel;
+      p.vy += (targetVy - p.vy) * accel;
+    }
+
+    // Integrate physics + arena obstacles
+    integratePhysics(p, dt, p.dashTimer > 0 ? 3.2 : this.stats.friction);
+    resolveArenaBounds(p, this.arena.width, this.arena.height);
+    for (const obs of this.arena.obstacles) {
+      resolveObstacleCollision(p, obs);
+    }
+
+    // Sync walk cycle to actual distance moved
+    const speed = Math.hypot(p.vx, p.vy);
+    if (speed > 18) p.walkPhase += speed * dt * 0.055;
+  }
+
+  private executeSectSkill(): void {
+    const p = this.player;
+    const sect = SECTS[this.save.sectId];
+    p.neili -= sect.neiliCost;
+    p.skillCooldown = sect.skillCooldown;
+    p.phase = 'recovery';
+    p.phaseTimer = 0.28;
+    p.invulnTimer = 0.34;
+    p.squashX = 1.28;
+    p.squashY = 0.76;
+    this.audio.playSkill();
+    this.trauma = Math.min(1, this.trauma + 0.58);
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.055 * this.stats.hitstopMult);
+
+    if (sect.skillType === 'pierce_dash') {
+      applyImpulse(p, p.facing, 980 * p.mass);
+      this.slashes.push({
+        x: p.x + Math.cos(p.facing) * 65,
+        y: p.y + Math.sin(p.facing) * 65,
+        angle: p.facing,
+        arcSpread: 1.15,
+        radius: 170,
+        life: 0.3,
+        maxLife: 0.3,
+        color: sect.bladeColor,
+        isHeavy: true,
+        direction: 1,
+      });
+      this.checkPlayerBladeHits(210, 0.85, 2.35, 620, 0.065, 0.65, true);
+    } else if (sect.skillType === 'taiji_vortex') {
+      this.shockwaves.push({
+        x: p.x,
+        y: p.y,
+        radius: 20,
+        maxRadius: 195,
+        life: 0.45,
+        maxLife: 0.45,
+        color: '#53b597',
+        lineWidth: 6,
+      });
+      // Reflect all nearby projectiles!
+      for (const proj of this.projectiles) {
+        if (!proj.isPlayer && distSq(proj.x, proj.y, p.x, p.y) < 195 * 195) {
+          proj.isPlayer = true;
+          proj.vx = -proj.vx * 1.4;
+          proj.vy = -proj.vy * 1.4;
+          proj.color = '#a8f0dc';
+          this.audio.playParry();
+        }
+      }
+      this.checkPlayerBladeHits(195, Math.PI, 1.9, 760, 0.06, 0.55, true);
+      p.neili = Math.min(p.maxNeili, p.neili + 14);
+    } else if (sect.skillType === 'dragon_palm') {
+      this.shockwaves.push({
+        x: p.x + Math.cos(p.facing) * 75,
+        y: p.y + Math.sin(p.facing) * 75,
+        radius: 24,
+        maxRadius: 215,
+        life: 0.48,
+        maxLife: 0.48,
+        color: '#ffd470',
+        lineWidth: 7,
+      });
+      this.projectiles.push({
+        id: `qi_${this.idCounter++}`,
+        ownerId: p.id,
+        isPlayer: true,
+        x: p.x + Math.cos(p.facing) * 32,
+        y: p.y + Math.sin(p.facing) * 32,
+        vx: Math.cos(p.facing) * 560,
+        vy: Math.sin(p.facing) * 560,
+        radius: 28,
+        damage: Math.round(this.stats.damage * 2.1),
+        life: 0.85,
+        color: '#ffd470',
+        kind: 'qi_wave',
+      });
+      this.checkPlayerBladeHits(220, 1.45, 2.45, 920, 0.072, 0.72, true);
+    } else {
+      // Emei Lotus Slash — wide healing sweep
+      this.slashes.push({
+        x: p.x,
+        y: p.y,
+        angle: p.facing,
+        arcSpread: Math.PI * 1.95,
+        radius: 165,
+        life: 0.34,
+        maxLife: 0.34,
+        color: '#ffdde3',
+        isHeavy: true,
+        direction: 1,
+      });
+      const heal = 18;
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+      this.spawnFloatingText(p.x, p.y - 36, `+${heal} 莲华`, '#fda4af', 1.05);
+      this.checkPlayerBladeHits(175, Math.PI, 2.05, 580, 0.06, 0.56, true);
+    }
+
+    this.spawnFloatingText(p.x, p.y - 52, sect.skillName.split('·')[1] ?? sect.skillName, sect.accentColor, 1.25, true);
+    this.particles.burstSparks(p.x, p.y, p.facing, 20, sect.bladeColor, 420);
+    if (this.mpConnected) this.network.sendAction('skill', p.facing, 4);
+  }
+
+  private checkPlayerBladeHits(
+    range: number,
+    halfSpread: number,
+    dmgMult: number,
+    knockback: number,
+    hitstop: number,
+    shake: number,
+    forceCrit = false
+  ): void {
+    const p = this.player;
+    for (const e of this.enemies) {
+      if (e.dead || p.hasHitCurrentSwing.has(e.id)) continue;
+      if (isTargetInBladeArc(p.x, p.y, p.facing, range, halfSpread, e.x, e.y, e.radius)) {
+        p.hasHitCurrentSwing.add(e.id);
+        this.registerHitOnEnemy(e, dmgMult, knockback, hitstop, shake, forceCrit);
+      }
+    }
+
+    // Online sparring hit against remote players
+    if (this.mpConnected) {
+      for (const rp of this.remoteActors.values()) {
+        if (p.hasHitCurrentSwing.has(rp.id)) continue;
+        if (isTargetInBladeArc(p.x, p.y, p.facing, range, halfSpread, rp.x, rp.y, rp.radius)) {
+          p.hasHitCurrentSwing.add(rp.id);
+          const ang = Math.atan2(rp.y - p.y, rp.x - p.x);
+          const dmg = computeDamage(this.stats.damage, dmgMult, this.combo, forceCrit, false);
+          this.network.sendHit(rp.id, dmg, ang);
+          this.particles.burstSparks(rp.x, rp.y, ang, 10, '#ffd978');
+          this.audio.playHit(true);
+        }
+      }
+    }
+  }
+
+  private registerHitOnEnemy(
+    e: ActorEntity,
+    dmgMult: number,
+    knockback: number,
+    hitstop: number,
+    shake: number,
+    forceCrit: boolean
+  ): void {
+    const p = this.player;
+    const isCrit = forceCrit || Math.random() < this.stats.critChance;
+    this.combo += 1;
+    this.comboTimer = 2.6;
+    this.save.bestCombo = Math.max(this.save.bestCombo, this.combo);
+    this.incrementQuestProgress('combos', this.combo);
+
+    const dmg = computeDamage(this.stats.damage, dmgMult, this.combo, isCrit, e.phase === 'stunned');
+    e.hp -= dmg;
+    e.posture -= isCrit ? 22 : 12;
+    e.hitFlashTimer = 0.085;
+    e.squashX = 0.78;
+    e.squashY = 1.24;
+
+    const hitAngle = Math.atan2(e.y - p.y, e.x - p.x);
+    applyImpulse(e, hitAngle, knockback * this.stats.knockbackMult);
+
+    // Lifesteal from meridian nodes
+    if (this.stats.lifestealPct > 0) {
+      const heal = Math.round(dmg * this.stats.lifestealPct);
+      if (heal > 0) p.hp = Math.min(p.maxHp, p.hp + heal);
+    }
+
+    // Neili regen on hit rewards aggressive combo flow!
+    p.neili = Math.min(p.maxNeili, p.neili + (isCrit ? 6 : 3.5));
+
+    // Posture break stuns the enemy & opens a punish window
+    if (e.posture <= 0 && e.phase !== 'stunned') {
+      e.posture = e.maxPosture;
+      e.phase = 'stunned';
+      e.phaseTimer = 1.4;
+      this.spawnFloatingText(e.x, e.y - 46, '破绽！', '#ffd470', 1.2, true);
+      this.shockwaves.push({
+        x: e.x,
+        y: e.y,
+        radius: 10,
+        maxRadius: 72,
+        life: 0.35,
+        maxLife: 0.35,
+        color: '#ffd470',
+        lineWidth: 3.5,
+      });
+    }
+
+    // Juice: sparks, ink drop splatter, hitstop, camera trauma, synth sound
+    this.particles.burstSparks(e.x, e.y, hitAngle, isCrit ? 18 : 10, isCrit ? '#ffd470' : '#ffffff');
+    this.particles.burstInk(e.x, e.y, hitAngle, isCrit ? 9 : 5, '#17201e');
+    this.spawnFloatingText(
+      e.x,
+      e.y - e.radius - 12,
+      isCrit ? `暴 ${dmg}` : `${dmg}`,
+      isCrit ? '#ffd470' : '#f2ebdc',
+      isCrit ? 1.18 : 1,
+      isCrit
+    );
+    this.hitstopTimer = Math.max(this.hitstopTimer, hitstop * this.stats.hitstopMult);
+    this.trauma = Math.min(1, this.trauma + shake);
+    this.audio.playHit(isCrit || p.comboStep === 4);
+    this.bus.emit('combat:hit', { attackerId: p.id, targetId: e.id, damage: dmg, isCrit, combo: this.combo });
+
+    if (e.hp <= 0 && !e.dead) {
+      this.handleEnemyKill(e);
+    }
+  }
+
+  private handleEnemyKill(e: ActorEntity): void {
+    e.dead = true;
+    e.deathTimer = 0.45;
+    const def = e.archetype ? ENEMY_ARCHETYPES[e.archetype] : ENEMY_ARCHETYPES.bandit;
+    const isBoss = e.archetype === 'elder_boss';
+
+    const tierCfg = getDifficultyTierConfig(this.save.difficulty);
+    const xpGain = Math.round(def.xpReward * tierCfg.rewardMult);
+    const silverGain = Math.round(def.silverReward * tierCfg.rewardMult);
+    this.killCount += 1;
+    this.save.totalKills += 1;
+    this.save.xp += xpGain;
+    this.save.silver += silverGain;
+    this.score += Math.round((def.scoreReward + this.combo * 12) * tierCfg.rewardMult);
+    this.save.bestScore = Math.max(this.save.bestScore, this.score);
+
+    this.incrementQuestProgress('kills', 1);
+    if (isBoss) {
+      this.incrementQuestProgress('boss', 1);
+      this.showNotice(`击破「${e.name}」！修为 +${xpGain} · 碎银 +${silverGain}`);
+    }
+
+    this.hitstopTimer = Math.max(this.hitstopTimer, (isBoss ? 0.1 : 0.055) * this.stats.hitstopMult);
+    this.trauma = Math.min(1, this.trauma + (isBoss ? 0.85 : 0.42));
+    this.particles.burstInk(e.x, e.y, 0, isBoss ? 28 : 14, '#111715');
+    this.shockwaves.push({
+      x: e.x,
+      y: e.y,
+      radius: 12,
+      maxRadius: isBoss ? 140 : 68,
+      life: 0.45,
+      maxLife: 0.45,
+      color: e.colorAccent,
+      lineWidth: 4,
+    });
+    this.bus.emit('combat:kill', { targetId: e.id, isBoss });
+    this.spawnLootFromEnemy(e.x, e.y, isBoss);
+    persistSave(this.save);
+  }
+
+  private spawnLootFromEnemy(x: number, y: number, isBoss: boolean): void {
+    const pop = (kind: LootDrop['kind'], item?: EquipmentItem, amount?: number) => {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 75 + Math.random() * 125;
+      this.lootDrops.push({
+        id: `drop_${Date.now()}_${this.idCounter++}`,
+        x,
+        y,
+        z: 10,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        vz: 185 + Math.random() * 75,
+        kind,
+        item,
+        amount,
+        life: 32,
+        bobPhase: Math.random() * Math.PI * 2,
+      });
+    };
+
+    if (isBoss) {
+      pop('equipment', rollEquipmentDrop({ isBoss: true, arenaChapter: this.arena.chapter }));
+      pop('elixir', undefined, 50);
+      pop('silver', undefined, 60);
+      return;
+    }
+
+    // Regular enemies: guaranteed silver drop + modest chance of gear scaled by difficulty tier
+    const tierCfg = getDifficultyTierConfig(this.save.difficulty);
+    pop('silver', undefined, Math.round((14 + Math.floor(Math.random() * 16)) * tierCfg.rewardMult));
+    const r = Math.random();
+    const gearChance = ENEMY_EQUIPMENT_DROP_CHANCE + tierCfg.dropBonus;
+    if (r < gearChance) {
+      pop('equipment', rollEquipmentDrop({ arenaChapter: this.arena.chapter + (this.save.difficulty - 1) }));
+    } else if (r < gearChance + (ENEMY_ELIXIR_DROP_THRESHOLD - ENEMY_EQUIPMENT_DROP_CHANCE)) {
+      pop('elixir', undefined, 28);
+    }
+  }
+
+  private updateLootDrops(dt: number): void {
+    const p = this.player;
+    for (let i = this.lootDrops.length - 1; i >= 0; i--) {
+      const d = this.lootDrops[i];
+      d.life -= dt;
+      if (d.life <= 0) {
+        this.lootDrops.splice(i, 1);
+        continue;
+      }
+
+      // 2.5D vertical bounce gravity physics
+      if (d.z > 0 || d.vz > 0) {
+        d.vz -= 680 * dt;
+        d.z += d.vz * dt;
+        if (d.z <= 0) {
+          d.z = 0;
+          d.vz = Math.abs(d.vz) > 55 ? -d.vz * 0.42 : 0;
+        }
+      }
+
+      d.x = clamp(d.x + d.vx * dt, 70, this.arena.width - 70);
+      d.y = clamp(d.y + d.vy * dt, 70, this.arena.height - 70);
+      const drag = Math.exp(-5.4 * dt);
+      d.vx *= drag;
+      d.vy *= drag;
+
+      // Gentle magnetism toward player when close, or full-arena sweep when wave is cleared
+      const d2 = distSq(d.x, d.y, p.x, p.y);
+      if (this.lootMagnetAll || d2 < 120 * 120) {
+        const pull = normalizeVec(p.x - d.x, p.y - d.y);
+        const speed = this.lootMagnetAll ? 720 : 260;
+        d.vx += pull.x * speed * dt * 7;
+        d.vy += pull.y * speed * dt * 7;
+      }
+
+      // Pickup!
+      if (d2 < 46 * 46) {
+        this.collectLootDrop(d);
+        this.lootDrops.splice(i, 1);
+      }
+    }
+  }
+
+  private collectAllRemainingLoot(isVictory: boolean): void {
+    if (this.lootDrops.length === 0) return;
+    const count = this.lootDrops.length;
+    const remaining = [...this.lootDrops];
+    this.lootDrops = [];
+    for (const d of remaining) {
+      this.collectLootDrop(d);
+    }
+    if (!isVictory && count > 0) {
+      this.showNotice(`收齐战场遗落物 · 共 ${count} 件`);
+    }
+  }
+
+  private collectLootDrop(d: LootDrop): void {
+    const p = this.player;
+    if (d.kind === 'silver') {
+      const amt = d.amount ?? 15;
+      this.save.silver += amt;
+      this.spawnFloatingText(p.x, p.y - 34, `+${amt} 碎银`, '#e8bd63', 0.96);
+      this.audio.playChime(true);
+    } else if (d.kind === 'elixir') {
+      const heal = d.amount ?? 28;
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+      p.neili = Math.min(p.maxNeili, p.neili + 24);
+      this.spawnFloatingText(p.x, p.y - 40, `+${heal} 气血`, '#53b597', 1.08);
+      this.particles.burstSparks(p.x, p.y, -Math.PI * 0.5, 10, '#53b597', 180);
+      this.audio.playChime(true);
+    } else if (d.kind === 'equipment' && d.item) {
+      this.save.inventory = [d.item, ...this.save.inventory];
+      const meta = RARITY_META[d.item.rarity];
+      this.spawnFloatingText(p.x, p.y - 48, `获得 ${d.item.name}`, meta.color, d.item.rarity === 'legendary' ? 1.25 : 1.08, d.item.rarity === 'legendary');
+      this.showNotice(`拾获${meta.label}「${d.item.name}」（按 B 打开行囊）`);
+      this.particles.burstSparks(p.x, p.y, -Math.PI * 0.5, d.item.rarity === 'legendary' ? 20 : 12, meta.color, 260);
+      this.audio.playChime(true);
+    }
+    persistSave(this.save);
+    this.emitHud(true);
+  }
+
+  private triggerPerfectParry(x: number, y: number, attackerId: string): void {
+    this.parryCount += 1;
+    this.save.totalParries += 1;
+    this.incrementQuestProgress('parries', 1);
+    this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 24);
+    this.player.invulnTimer = 0.45;
+    this.player.phase = 'idle';
+    this.score += 120;
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.08 * this.stats.hitstopMult);
+    this.trauma = Math.min(1, this.trauma + 0.55);
+
+    this.shockwaves.push({
+      x,
+      y,
+      radius: 14,
+      maxRadius: 120,
+      life: 0.4,
+      maxLife: 0.4,
+      color: '#ffd978',
+      lineWidth: 5,
+    });
+    this.particles.burstSparks(x, y, 0, 24, '#ffd978', 460);
+    this.spawnFloatingText(x, y - 44, '招架弹反！', '#ffd978', 1.32, true);
+    this.audio.playParry();
+
+    const attacker = this.enemies.find((en) => en.id === attackerId);
+    if (attacker && !attacker.dead) {
+      attacker.phase = 'stunned';
+      attacker.phaseTimer = 1.65;
+      attacker.posture = 0;
+      const pushAng = Math.atan2(attacker.y - this.player.y, attacker.x - this.player.x);
+      applyImpulse(attacker, pushAng, 520);
+    }
+
+    this.bus.emit('combat:parry', { actorId: this.player.id, sourceId: attackerId });
+    persistSave(this.save);
+  }
+
+  private applyPlayerDamage(dmg: number, knockAngle: number, knockForce: number): void {
+    const p = this.player;
+    p.hp = Math.max(0, p.hp - dmg);
+    this.damageTaken += dmg;
+    p.invulnTimer = 0.48;
+    p.hitFlashTimer = 0.14;
+    p.squashX = 0.8;
+    p.squashY = 1.2;
+    this.combo = 0;
+    this.comboTimer = 0;
+
+    applyImpulse(p, knockAngle, knockForce);
+    this.trauma = Math.min(1, this.trauma + 0.52);
+    this.particles.burstSparks(p.x, p.y, knockAngle, 12, '#df4d3f');
+    this.spawnFloatingText(p.x, p.y - 36, `-${dmg}`, '#ff786b', 1.12);
+    this.audio.playHit(true);
+
+    if (p.hp <= 0 && !this.pendingEndState) {
+      this.pendingEndState = 'defeat';
+      this.defeatDelay = 0.58;
+      this.audio.playChime(false);
+
+      const penalty = applyDeathPenalty(this.save);
+      this.save.silver = penalty.nextSilver;
+      this.save.inventory = penalty.nextInventory;
+      this.save.equipped = penalty.nextEquipped;
+      this.lastDeathPenalty = penalty.report;
+      if (penalty.report.droppedFrom === 'equipped') {
+        this.reapplyStats();
+      }
+      persistSave(this.save);
+
+      const { silverLost, droppedItem } = penalty.report;
+      if (silverLost > 0) {
+        this.spawnFloatingText(p.x, p.y - 54, `掉落 ${silverLost} 碎银`, '#e8bd63', 1.15);
+      }
+      if (droppedItem) {
+        const meta = RARITY_META[droppedItem.rarity];
+        this.spawnFloatingText(
+          p.x,
+          p.y - 78,
+          `遗落装备·${droppedItem.name}`,
+          meta.color,
+          1.25,
+          true
+        );
+      }
+
+      if (silverLost > 0 && droppedItem) {
+        const meta = RARITY_META[droppedItem.rarity];
+        this.showNotice(
+          `力竭倒地！掉落 ${silverLost} 碎银（10%）并遗落${meta.label}「${droppedItem.name}」`
+        );
+      } else if (silverLost > 0) {
+        this.showNotice(`力竭倒地！掉落身上 10% 碎银（-${silverLost} 银）`);
+      } else if (droppedItem) {
+        const meta = RARITY_META[droppedItem.rarity];
+        this.showNotice(`力竭倒地！遗落${meta.label}「${droppedItem.name}」`);
+      } else {
+        this.showNotice('力竭倒地 · 重整旗鼓');
+      }
+      this.emitHud(true);
+    }
+  }
+
+  private updateEnemies(dt: number): void {
+    const p = this.player;
+    const diff = getDifficultyMultiplier(this.arena.chapter, this.wave, this.save.difficulty);
+
+    // Crowd attack token pool limits simultaneous attacking enemies to keep fights fair
+    let activeAttackers = 0;
+    for (const e of this.enemies) {
+      if (!e.dead && (e.phase === 'windup' || e.phase === 'active')) {
+        activeAttackers++;
+      }
+    }
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.dead) {
+        e.deathTimer -= dt;
+        integratePhysics(e, dt, 6.5);
+        if (e.deathTimer <= 0) this.enemies.splice(i, 1);
+        continue;
+      }
+
+      const def = e.archetype ? ENEMY_ARCHETYPES[e.archetype] : ENEMY_ARCHETYPES.bandit;
+      if (e.attackCooldown > 0) e.attackCooldown -= dt;
+      if (e.aiTimer > 0) e.aiTimer -= dt;
+      const sqDamp = 1 - Math.exp(-12 * dt);
+      e.squashX += (1 - e.squashX) * sqDamp;
+      e.squashY += (1 - e.squashY) * sqDamp;
+
+      const dx = p.x - e.x;
+      const dy = p.y - e.y;
+      const dist = Math.hypot(dx, dy);
+      const toPlayerAngle = Math.atan2(dy, dx);
+
+      // Boss 55% HP enrage phase trigger
+      if (
+        e.archetype === 'elder_boss' &&
+        !e.bossEnraged &&
+        e.hp > 0 &&
+        e.hp <= e.maxHp * 0.55
+      ) {
+        e.bossEnraged = true;
+        this.trauma = Math.min(1, this.trauma + 0.45);
+        this.shockwaves.push({
+          x: e.x,
+          y: e.y,
+          radius: 16,
+          maxRadius: 185,
+          life: 0.55,
+          maxLife: 0.55,
+          color: e.colorAccent,
+          lineWidth: 5,
+        });
+        this.spawnFloatingText(e.x, e.y - 46, '狂暴！', e.colorAccent, 1.38);
+        this.showNotice(`「${e.name}」真气暴走，进入狂暴阶段！`);
+        this.audio.playTelegraph();
+      }
+
+      const dmgScale = diff.damage * (e.bossDamageMult ?? 1) * (e.bossEnraged ? 1.18 : 1);
+      const spdScale = diff.speed * (e.bossSpeedMult ?? 1) * (e.bossEnraged ? 1.14 : 1) * this.stats.enemySpeedMult;
+      const windupScale = (e.bossWindupMult ?? 1) * (e.bossEnraged ? 0.82 : 1);
+      const recoveryScale = (e.bossRecoveryMult ?? 1) * (e.bossEnraged ? 0.76 : 1);
+
+      if (e.phase === 'stunned') {
+        e.phaseTimer -= dt;
+        if (e.phaseTimer <= 0) e.phase = 'idle';
+      } else if (e.phase === 'windup') {
+        e.phaseTimer -= dt;
+        // Active Boss Ultimate follow-up pulses (multi-hit skills)
+        if (e.archetype === 'elder_boss' && (e.bossUltimateStepsLeft ?? 0) > 0) {
+          e.bossUltimateTimer = (e.bossUltimateTimer ?? 0) - dt;
+          if (e.bossUltimateTimer <= 0) {
+            this.stepBossUltimateFollowUp(e, toPlayerAngle, dist, def.damage * dmgScale);
+          }
+        }
+        if (e.phaseTimer <= 0) {
+          e.phase = 'active';
+          e.phaseTimer = 0.22;
+          const baseAng = e.telegraphTargetAngle ?? toPlayerAngle;
+          if (e.telegraphType === 'ultimate' && e.archetype === 'elder_boss') {
+            this.fireBossUltimate(e, baseAng, toPlayerAngle, dist, def.damage * dmgScale);
+          } else if (e.telegraphType === 'charge') {
+            applyImpulse(e, baseAng, (e.archetype === 'elder_boss' ? 980 : 860) * e.mass);
+            if (e.archetype === 'elder_boss') {
+              this.shockwaves.push({
+                x: e.x,
+                y: e.y,
+                radius: 16,
+                maxRadius: 120,
+                life: 0.35,
+                maxLife: 0.35,
+                color: e.colorAccent,
+                lineWidth: 4,
+              });
+            }
+            this.audio.playSwing(3);
+          } else if (e.telegraphType === 'ranged') {
+            if (e.archetype === 'elder_boss' && e.bossStyle === 'fan_darts') {
+              // 梅超风: 扇形 3 针 / 狂暴 5 针
+              const count = e.bossEnraged ? 5 : 3;
+              const spread = e.bossEnraged ? 0.24 : 0.26;
+              for (let k = 0; k < count; k++) {
+                const offset = (k - (count - 1) * 0.5) * spread;
+                const ang = baseAng + offset;
+                this.projectiles.push({
+                  id: `dart_${this.idCounter++}`,
+                  ownerId: e.id,
+                  isPlayer: false,
+                  x: e.x + Math.cos(ang) * 22,
+                  y: e.y + Math.sin(ang) * 22,
+                  vx: Math.cos(ang) * 470,
+                  vy: Math.sin(ang) * 470,
+                  radius: 10,
+                  damage: Math.round(def.damage * dmgScale * 0.78),
+                  life: 2.3,
+                  color: e.bladeColor,
+                  kind: 'dart',
+                });
+              }
+              this.audio.playSwing(3);
+            } else {
+              this.projectiles.push({
+                id: `dart_${this.idCounter++}`,
+                ownerId: e.id,
+                isPlayer: false,
+                x: e.x + Math.cos(baseAng) * 20,
+                y: e.y + Math.sin(baseAng) * 20,
+                vx: Math.cos(baseAng) * 440,
+                vy: Math.sin(baseAng) * 440,
+                radius: 9,
+                damage: Math.round(def.damage * dmgScale),
+                life: 2.2,
+                color: '#ff968a',
+                kind: 'dart',
+              });
+              this.audio.playSwing(2);
+            }
+          } else if (e.telegraphType === 'slam') {
+            // 谢逊: 狮吼震八方环形气劲 + 冲击波
+            const count = e.bossEnraged ? 8 : 5;
+            const ringR = e.telegraphRadius ?? 155;
+            this.shockwaves.push({
+              x: e.x,
+              y: e.y,
+              radius: 18,
+              maxRadius: ringR + 40,
+              life: 0.45,
+              maxLife: 0.45,
+              color: e.colorAccent,
+              lineWidth: 5,
+            });
+            for (let k = 0; k < count; k++) {
+              const ang = baseAng + (Math.PI * 2 * k) / count;
+              this.projectiles.push({
+                id: `qi_${this.idCounter++}`,
+                ownerId: e.id,
+                isPlayer: false,
+                x: e.x + Math.cos(ang) * 26,
+                y: e.y + Math.sin(ang) * 26,
+                vx: Math.cos(ang) * 340,
+                vy: Math.sin(ang) * 340,
+                radius: 13,
+                damage: Math.round(def.damage * dmgScale * 0.85),
+                life: 1.9,
+                color: e.bladeColor,
+                kind: 'qi_wave',
+              });
+            }
+            this.trauma = Math.min(1, this.trauma + 0.42);
+            this.audio.playSwing(3);
+          } else {
+            this.slashes.push({
+              x: e.x,
+              y: e.y,
+              angle: e.facing,
+              arcSpread: e.archetype === 'elder_boss' ? 2.5 : 1.75,
+              radius: e.telegraphRadius ?? 88,
+              life: 0.24,
+              maxLife: 0.24,
+              color: e.colorAccent,
+              isHeavy: e.archetype === 'elder_boss',
+              direction: 1,
+            });
+            // 左冷狂暴追加一道寒冰剑气
+            if (e.archetype === 'elder_boss' && e.bossStyle === 'heavy_slash' && e.bossEnraged) {
+              this.projectiles.push({
+                id: `qi_${this.idCounter++}`,
+                ownerId: e.id,
+                isPlayer: false,
+                x: e.x + Math.cos(baseAng) * 26,
+                y: e.y + Math.sin(baseAng) * 26,
+                vx: Math.cos(baseAng) * 400,
+                vy: Math.sin(baseAng) * 400,
+                radius: 12,
+                damage: Math.round(def.damage * dmgScale * 0.8),
+                life: 1.8,
+                color: e.bladeColor,
+                kind: 'qi_wave',
+              });
+            }
+            this.audio.playSwing(2);
+          }
+        }
+      } else if (e.phase === 'active') {
+        e.phaseTimer -= dt;
+        // Melee / charge / slam contact check
+        if (e.telegraphType !== 'ranged' && !e.hasHitCurrentSwing.has('player')) {
+          const hitRange =
+            e.telegraphType === 'charge'
+              ? e.radius + p.radius + 16
+              : (e.telegraphRadius ?? 86);
+          if (dist <= hitRange + p.radius * 0.4) {
+            e.hasHitCurrentSwing.add('player');
+            if (p.phase === 'parry' && canParryDirection(p.x, p.y, p.facing, e.x, e.y)) {
+              this.triggerPerfectParry(p.x, p.y, e.id);
+            } else if (p.invulnTimer <= 0) {
+              this.applyPlayerDamage(
+                Math.round(def.damage * dmgScale),
+                toPlayerAngle,
+                e.telegraphType === 'charge' ? 460 : 340
+              );
+            }
+          }
+        }
+        if (e.phaseTimer <= 0) {
+          // 裘千仞 rush_slam triggers a ground shockwave burst at end of charge!
+          if (e.archetype === 'elder_boss' && e.bossStyle === 'rush_slam' && e.telegraphType === 'charge') {
+            this.shockwaves.push({
+              x: e.x,
+              y: e.y,
+              radius: 14,
+              maxRadius: e.bossEnraged ? 150 : 120,
+              life: 0.4,
+              maxLife: 0.4,
+              color: e.colorAccent,
+              lineWidth: 4.5,
+            });
+            if (dist < (e.bossEnraged ? 142 : 112) && p.invulnTimer <= 0) {
+              this.applyPlayerDamage(Math.round(def.damage * dmgScale * 0.72), toPlayerAngle, 420);
+            }
+          }
+          e.phase = 'recovery';
+          e.phaseTimer = def.recovery * recoveryScale;
+          e.attackCooldown = (0.95 + Math.random() * 0.7) * recoveryScale;
+        }
+      } else if (e.phase === 'recovery') {
+        e.phaseTimer -= dt;
+        if (e.phaseTimer <= 0) e.phase = 'idle';
+      } else {
+        // Distinct movement policies per enemy archetype
+        e.facing = toPlayerAngle;
+
+        if (e.archetype === 'assassin' || (e.archetype === 'elder_boss' && e.bossStyle === 'fan_darts' && (e.bossPatternIndex ?? 0) % 2 === 1)) {
+          // Kiter / Ranged Flanker keeps 220-310px distance
+          if (e.aiTimer <= 0) {
+            e.aiStrafeDir = e.aiStrafeDir === 1 ? -1 : 1;
+            e.aiTimer = 1.3;
+          }
+          const strafeAng = toPlayerAngle + (Math.PI * 0.5) * e.aiStrafeDir;
+          let dirX = Math.cos(strafeAng) * 0.85;
+          let dirY = Math.sin(strafeAng) * 0.85;
+          if (dist < 190) {
+            dirX -= Math.cos(toPlayerAngle) * 1.1;
+            dirY -= Math.sin(toPlayerAngle) * 1.1;
+          } else if (dist > 340) {
+            dirX += Math.cos(toPlayerAngle) * 0.9;
+            dirY += Math.sin(toPlayerAngle) * 0.9;
+          }
+          const n = normalizeVec(dirX, dirY);
+          e.vx += (n.x * def.speed * spdScale - e.vx) * (1 - Math.exp(-8 * dt));
+          e.vy += (n.y * def.speed * spdScale - e.vy) * (1 - Math.exp(-8 * dt));
+        } else {
+          // Chaser / Charger / Boss close distance with light strafing
+          const desired = e.archetype === 'charger' ? 145 : e.archetype === 'elder_boss' ? 98 : 58;
+          if (dist > desired) {
+            const speed = def.speed * spdScale;
+            e.vx += (Math.cos(toPlayerAngle) * speed - e.vx) * (1 - Math.exp(-7 * dt));
+            e.vy += (Math.sin(toPlayerAngle) * speed - e.vy) * (1 - Math.exp(-7 * dt));
+          }
+        }
+
+        const effectiveRange =
+          e.archetype === 'elder_boss'
+            ? e.bossStyle === 'fan_darts' && (e.bossPatternIndex ?? 0) % 2 === 1
+              ? 360
+              : e.bossStyle === 'rush_slam' && (e.bossPatternIndex ?? 0) % 2 === 1
+                ? 250
+                : e.bossStyle === 'nova_burst' && (e.bossPatternIndex ?? 0) % 2 === 1
+                  ? 220
+                  : 145
+            : def.attackRange;
+
+        // Start telegraphed attack if in range & token available
+        if (
+          e.attackCooldown <= 0 &&
+          dist <= effectiveRange &&
+          activeAttackers < MAX_CONCURRENT_ATTACKERS
+        ) {
+          activeAttackers++;
+          e.phase = 'windup';
+          e.phaseTimer = def.windup * windupScale;
+          e.hasHitCurrentSwing.clear();
+          e.telegraphTargetAngle = toPlayerAngle;
+
+          if (e.archetype === 'charger') {
+            e.telegraphType = 'charge';
+            e.telegraphLength = 250;
+          } else if (e.archetype === 'assassin') {
+            e.telegraphType = 'ranged';
+          } else if (e.archetype === 'elder_boss') {
+            const step = e.bossPatternIndex ?? 0;
+            e.bossPatternIndex = step + 1;
+            const triggerUltimate = step > 0 && step % 3 === 2;
+            if (triggerUltimate) {
+              e.telegraphType = 'ultimate';
+              e.telegraphRadius = e.bossStyle === 'nova_burst' ? 230 : 190;
+              e.phaseTimer = def.windup * windupScale * 1.38;
+              const callout = e.bossUltimateName
+                ? `绝招 · ${e.bossUltimateName}！`
+                : '绝招蓄势！';
+              this.spawnFloatingText(e.x, e.y - 54, callout, '#ffe082', 1.32, true);
+              this.showNotice(`「${e.name}」施展绝招：${e.bossUltimateName ?? '护体绝学'}！`);
+              this.trauma = Math.min(1, this.trauma + 0.3);
+            } else if (e.bossStyle === 'fan_darts' && step % 3 === 1) {
+              e.telegraphType = 'ranged';
+            } else if (e.bossStyle === 'rush_slam' && step % 3 === 1) {
+              e.telegraphType = 'charge';
+              e.telegraphLength = 290;
+            } else if (e.bossStyle === 'nova_burst' && step % 3 === 1) {
+              e.telegraphType = 'slam';
+              e.telegraphRadius = e.bossEnraged ? 180 : 150;
+            } else {
+              e.telegraphType = 'slash';
+              e.telegraphRadius = e.bossEnraged ? 142 : 128;
+            }
+          } else {
+            e.telegraphType = 'slash';
+            e.telegraphRadius = 84;
+          }
+          this.audio.playTelegraph();
+        }
+      }
+
+      integratePhysics(e, dt, this.stats.friction * 0.92);
+      const wallImpact = resolveArenaBounds(e, this.arena.width, this.arena.height);
+      let obsImpact = 0;
+      for (const obs of this.arena.obstacles) {
+        obsImpact = Math.max(obsImpact, resolveObstacleCollision(e, obs));
+      }
+
+      // Real physics wall-slam bonus damage when knocked hard into stone pillars!
+      const slamSpeed = Math.max(wallImpact, obsImpact);
+      if (slamSpeed > 320 && !e.dead) {
+        const slamDmg = Math.round(slamSpeed * 0.045);
+        e.hp -= slamDmg;
+        e.hitFlashTimer = 0.09;
+        this.trauma = Math.min(1, this.trauma + 0.3);
+        this.particles.burstDust(e.x, e.y, 8);
+        this.spawnFloatingText(e.x, e.y - 34, `撞壁 ${slamDmg}`, '#e8bd63', 1.05);
+        if (e.hp <= 0) this.handleEnemyKill(e);
+      }
+
+      const spd = Math.hypot(e.vx, e.vy);
+      if (spd > 15) e.walkPhase += spd * dt * 0.05;
+    }
+  }
+
+  private fireBossUltimate(
+    e: ActorEntity,
+    baseAng: number,
+    toPlayerAngle: number,
+    dist: number,
+    scaledDmg: number
+  ): void {
+    const p = this.player;
+    this.trauma = Math.min(1, this.trauma + 0.62);
+    this.audio.playSwing(3);
+    this.audio.playTelegraph();
+
+    if (e.bossStyle === 'heavy_slash') {
+      // 左冷 · 寒冰剑阵·万剑归宗: 12-way radial frost blade wave + follow-up 6-way burst
+      const count = 12;
+      this.shockwaves.push({
+        x: e.x,
+        y: e.y,
+        radius: 18,
+        maxRadius: 215,
+        life: 0.56,
+        maxLife: 0.56,
+        color: e.bladeColor,
+        lineWidth: 6,
+      });
+      for (let k = 0; k < count; k++) {
+        const ang = baseAng + (Math.PI * 2 * k) / count;
+        this.projectiles.push({
+          id: `ult_ice_${this.idCounter++}`,
+          ownerId: e.id,
+          isPlayer: false,
+          x: e.x + Math.cos(ang) * 28,
+          y: e.y + Math.sin(ang) * 28,
+          vx: Math.cos(ang) * 380,
+          vy: Math.sin(ang) * 380,
+          radius: 13,
+          damage: Math.round(scaledDmg * 0.9),
+          life: 2.1,
+          color: e.bladeColor,
+          kind: 'qi_wave',
+        });
+      }
+      e.bossUltimateStepsLeft = 1;
+      e.bossUltimateTimer = 0.28;
+      e.phaseTimer = 0.62;
+    } else if (e.bossStyle === 'fan_darts') {
+      // 梅超风 · 九阴白骨爪·漫天毒雨: blink behind player + 2 spiral waves of 7 toxic needles
+      const behindAng = toPlayerAngle + Math.PI;
+      e.x = clamp(p.x + Math.cos(behindAng) * 190, 95, this.arena.width - 95);
+      e.y = clamp(p.y + Math.sin(behindAng) * 190, 95, this.arena.height - 95);
+      this.particles.burstInk(e.x, e.y, 0, 18, e.colorAccent);
+      this.shockwaves.push({
+        x: e.x,
+        y: e.y,
+        radius: 12,
+        maxRadius: 150,
+        life: 0.42,
+        maxLife: 0.42,
+        color: e.colorAccent,
+        lineWidth: 4.5,
+      });
+      const aim = Math.atan2(p.y - e.y, p.x - e.x);
+      for (let k = 0; k < 7; k++) {
+        const ang = aim + (k - 3) * 0.19;
+        this.projectiles.push({
+          id: `ult_dart_${this.idCounter++}`,
+          ownerId: e.id,
+          isPlayer: false,
+          x: e.x + Math.cos(ang) * 24,
+          y: e.y + Math.sin(ang) * 24,
+          vx: Math.cos(ang) * 490,
+          vy: Math.sin(ang) * 490,
+          radius: 10,
+          damage: Math.round(scaledDmg * 0.8),
+          life: 2.3,
+          color: e.bladeColor,
+          kind: 'dart',
+        });
+      }
+      e.bossUltimateStepsLeft = 1;
+      e.bossUltimateTimer = 0.28;
+      e.phaseTimer = 0.6;
+    } else if (e.bossStyle === 'rush_slam') {
+      // 裘千仞 · 铁掌翻江·震地三连: 3 consecutive ground-cracking dash slams!
+      applyImpulse(e, toPlayerAngle, 1080 * e.mass);
+      this.shockwaves.push({
+        x: e.x,
+        y: e.y,
+        radius: 18,
+        maxRadius: 165,
+        life: 0.45,
+        maxLife: 0.45,
+        color: e.colorAccent,
+        lineWidth: 5.5,
+      });
+      if (dist < 145 && p.invulnTimer <= 0) {
+        this.applyPlayerDamage(Math.round(scaledDmg * 0.85), toPlayerAngle, 460);
+      }
+      e.bossUltimateStepsLeft = 2;
+      e.bossUltimateTimer = 0.34;
+      e.phaseTimer = 0.92;
+    } else {
+      // 谢逊 · 七伤狮吼功·金轮震岳: massive roar shockwave + 16-way golden burst + knockback
+      this.shockwaves.push({
+        x: e.x,
+        y: e.y,
+        radius: 22,
+        maxRadius: 295,
+        life: 0.65,
+        maxLife: 0.65,
+        color: '#ffe082',
+        lineWidth: 8,
+      });
+      const count = 16;
+      for (let k = 0; k < count; k++) {
+        const ang = baseAng + (Math.PI * 2 * k) / count;
+        this.projectiles.push({
+          id: `ult_roar_${this.idCounter++}`,
+          ownerId: e.id,
+          isPlayer: false,
+          x: e.x + Math.cos(ang) * 30,
+          y: e.y + Math.sin(ang) * 30,
+          vx: Math.cos(ang) * 360,
+          vy: Math.sin(ang) * 360,
+          radius: 14,
+          damage: Math.round(scaledDmg * 0.92),
+          life: 2.0,
+          color: '#ffe082',
+          kind: 'qi_wave',
+        });
+      }
+      if (dist < 225) {
+        if (p.phase === 'parry') {
+          this.triggerPerfectParry(p.x, p.y, e.id);
+        } else if (p.invulnTimer <= 0) {
+          this.applyPlayerDamage(Math.round(scaledDmg), toPlayerAngle, 620);
+        }
+      }
+      e.bossUltimateStepsLeft = 0;
+      e.phaseTimer = 0.45;
+    }
+  }
+
+  private stepBossUltimateFollowUp(
+    e: ActorEntity,
+    toPlayerAngle: number,
+    dist: number,
+    scaledDmg: number
+  ): void {
+    const left = (e.bossUltimateStepsLeft ?? 1) - 1;
+    e.bossUltimateStepsLeft = left;
+    e.bossUltimateTimer = 0.34;
+    const p = this.player;
+
+    if (e.bossStyle === 'heavy_slash') {
+      // Secondary staggered frost ring
+      for (let k = 0; k < 6; k++) {
+        const ang = toPlayerAngle + (Math.PI * 2 * k) / 6 + 0.25;
+        this.projectiles.push({
+          id: `ult_ice2_${this.idCounter++}`,
+          ownerId: e.id,
+          isPlayer: false,
+          x: e.x + Math.cos(ang) * 24,
+          y: e.y + Math.sin(ang) * 24,
+          vx: Math.cos(ang) * 430,
+          vy: Math.sin(ang) * 430,
+          radius: 12,
+          damage: Math.round(scaledDmg * 0.78),
+          life: 1.9,
+          color: '#cfefff',
+          kind: 'qi_wave',
+        });
+      }
+      this.audio.playSwing(2);
+    } else if (e.bossStyle === 'fan_darts') {
+      // Second spiral needle volley
+      for (let k = 0; k < 7; k++) {
+        const ang = toPlayerAngle + (k - 3) * 0.23 + 0.1;
+        this.projectiles.push({
+          id: `ult_dart2_${this.idCounter++}`,
+          ownerId: e.id,
+          isPlayer: false,
+          x: e.x + Math.cos(ang) * 22,
+          y: e.y + Math.sin(ang) * 22,
+          vx: Math.cos(ang) * 510,
+          vy: Math.sin(ang) * 510,
+          radius: 9.5,
+          damage: Math.round(scaledDmg * 0.72),
+          life: 2.2,
+          color: '#f5b8d8',
+          kind: 'dart',
+        });
+      }
+      this.audio.playSwing(2);
+    } else if (e.bossStyle === 'rush_slam') {
+      // Follow-up slam charges
+      applyImpulse(e, toPlayerAngle, 1020 * e.mass);
+      this.shockwaves.push({
+        x: e.x,
+        y: e.y,
+        radius: 16,
+        maxRadius: 155,
+        life: 0.42,
+        maxLife: 0.42,
+        color: e.colorAccent,
+        lineWidth: 5,
+      });
+      this.particles.burstDust(e.x, e.y, 12);
+      if (dist < 140 && p.invulnTimer <= 0) {
+        this.applyPlayerDamage(Math.round(scaledDmg * 0.78), toPlayerAngle, 440);
+      }
+      this.trauma = Math.min(1, this.trauma + 0.35);
+      this.audio.playSwing(3);
+    }
+  }
+
+  private updateProjectiles(dt: number): void {
+    const p = this.player;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const proj = this.projectiles[i];
+      proj.life -= dt;
+      proj.x += proj.vx * dt;
+      proj.y += proj.vy * dt;
+
+      if (
+        proj.life <= 0 ||
+        proj.x < 30 ||
+        proj.x > this.arena.width - 30 ||
+        proj.y < 30 ||
+        proj.y > this.arena.height - 30
+      ) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      // Obstacle hit
+      let hitObs = false;
+      for (const obs of this.arena.obstacles) {
+        if (distSq(proj.x, proj.y, obs.x, obs.y) < (proj.radius + obs.radius) ** 2) {
+          this.particles.burstSparks(proj.x, proj.y, 0, 5, proj.color);
+          hitObs = true;
+          break;
+        }
+      }
+      if (hitObs) {
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+
+      if (proj.isPlayer) {
+        // Player qi wave hits enemies
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          if (distSq(proj.x, proj.y, e.x, e.y) < (proj.radius + e.radius) ** 2) {
+            e.hp -= proj.damage;
+            e.hitFlashTimer = 0.09;
+            const ang = Math.atan2(proj.vy, proj.vx);
+            applyImpulse(e, ang, 460 * this.stats.knockbackMult);
+            this.particles.burstSparks(e.x, e.y, ang, 12, proj.color);
+            this.spawnFloatingText(e.x, e.y - 28, `${proj.damage}`, proj.color, 1.15, true);
+            this.audio.playHit(true);
+            if (e.hp <= 0) this.handleEnemyKill(e);
+            if (proj.kind === 'dart') {
+              this.projectiles.splice(i, 1);
+              break;
+            }
+          }
+        }
+      } else {
+        // Enemy dart hits player (or gets parried & reflected!)
+        if (distSq(proj.x, proj.y, p.x, p.y) < (proj.radius + p.radius + 4) ** 2) {
+          if (p.phase === 'parry') {
+            proj.isPlayer = true;
+            proj.vx = -proj.vx * 1.45;
+            proj.vy = -proj.vy * 1.45;
+            proj.damage = Math.round(proj.damage * 2.2);
+            proj.color = '#ffd978';
+            this.triggerPerfectParry(p.x, p.y, proj.ownerId);
+          } else if (p.invulnTimer <= 0) {
+            const ang = Math.atan2(proj.vy, proj.vx);
+            this.applyPlayerDamage(proj.damage, ang, 210);
+            this.projectiles.splice(i, 1);
+          }
+        }
+      }
+    }
+  }
+
+  private resolveAllActorCollisions(): void {
+    const alive: ActorEntity[] = [this.player];
+    for (const e of this.enemies) {
+      if (!e.dead) alive.push(e);
+    }
+    for (let i = 0; i < alive.length; i++) {
+      for (let j = i + 1; j < alive.length; j++) {
+        resolveActorPairCollision(alive[i], alive[j], 0.25);
+      }
+    }
+  }
+
+  private updateSilkChains(dt: number): void {
+    const all = [this.player, ...this.enemies, ...Array.from(this.remoteActors.values())];
+    const windX = Math.sin(this.worldTime * 2.4) * 28 - 22;
+    const windY = Math.cos(this.worldTime * 1.9) * 18 + 8;
+    for (const a of all) {
+      if (a.silk.length === 0) continue;
+      // Pin head segment behind shoulders
+      const anchorX = a.x - Math.cos(a.facing) * (a.radius * 0.65);
+      const anchorY = a.y - Math.sin(a.facing) * (a.radius * 0.65);
+      a.silk[0].x = anchorX;
+      a.silk[0].y = anchorY;
+      for (let i = 1; i < a.silk.length; i++) {
+        const prev = a.silk[i - 1];
+        const curr = a.silk[i];
+        curr.x += windX * dt;
+        curr.y += windY * dt;
+        const dx = curr.x - prev.x;
+        const dy = curr.y - prev.y;
+        const d = Math.hypot(dx, dy) || 0.001;
+        const segLen = 7.5;
+        if (d > segLen) {
+          curr.x = prev.x + (dx / d) * segLen;
+          curr.y = prev.y + (dy / d) * segLen;
+        }
+      }
+    }
+  }
+
+  private updateVisualEffects(dt: number): void {
+    for (let i = this.slashes.length - 1; i >= 0; i--) {
+      this.slashes[i].life -= dt;
+      if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
+    }
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      this.shockwaves[i].life -= dt;
+      if (this.shockwaves[i].life <= 0) this.shockwaves.splice(i, 1);
+    }
+    for (let i = this.afterimages.length - 1; i >= 0; i--) {
+      this.afterimages[i].life -= dt;
+      if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
+    }
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const f = this.floatingTexts[i];
+      f.life -= dt;
+      f.y += f.vy * dt;
+      f.vy *= Math.exp(-3.5 * dt);
+      if (f.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+  }
+
+  private render(): void {
+    const shakeMag = this.trauma * this.trauma * 15;
+    const shakeX = (Math.random() - 0.5) * 2 * shakeMag;
+    const shakeY = (Math.random() - 0.5) * 2 * shakeMag;
+
+    renderGameFrame(this.ctx, this.width, this.height, {
+      arena: this.arena,
+      player: this.player,
+      enemies: this.enemies,
+      remotePlayers: Array.from(this.remoteActors.values()),
+      obstacles: this.arena.obstacles,
+      lootDrops: this.lootDrops,
+      projectiles: this.projectiles,
+      slashes: this.slashes,
+      shockwaves: this.shockwaves,
+      afterimages: this.afterimages,
+      floatingTexts: this.floatingTexts,
+      particles: this.particles,
+      cameraX: this.cameraX,
+      cameraY: this.cameraY,
+      zoom: this.getCameraZoom(),
+      shakeX,
+      shakeY,
+      time: this.worldTime,
+      rainMood: this.stats.rainMood,
+      qiyuAvailable: !this.qiyuTriggered,
+      nearQiyu: this.isNearQiyu(),
+      showMinimap: this.gameState === 'playing',
+      comboCount: this.combo,
+    });
+  }
+
+  private emitHud(force: boolean): void {
+    if (!force && this.gameState === 'title') return;
+    const boss = this.enemies.find((e) => !e.dead && e.archetype === 'elder_boss');
+    const sect = SECTS[this.save.sectId];
+
+    this.cb.onHudUpdate({
+      gameState: this.gameState,
+      sectId: this.save.sectId,
+      arenaId: this.arena.id,
+      arenaName: this.arena.name,
+      arenaSubtitle: this.arena.subtitle,
+      wave: this.wave,
+      totalWaves: this.arena.spawnWaves.length,
+      enemiesRemaining: this.enemies.filter((e) => !e.dead).length,
+      hp: Math.round(this.player.hp),
+      maxHp: Math.round(this.player.maxHp),
+      ghostHp: Math.round(this.ghostHp),
+      neili: Math.round(this.player.neili),
+      maxNeili: Math.round(this.player.maxNeili),
+      xp: Math.round(this.save.xp),
+      silver: Math.round(this.save.silver),
+      sectRep: Math.round(this.save.sectRep),
+      realmLabel: getRealmLabel(this.save.xp, this.save.unlockedMeridians.length),
+      combo: this.combo,
+      bestCombo: this.save.bestCombo,
+      score: Math.round(this.score),
+      bestScore: Math.round(this.save.bestScore),
+      damageTaken: Math.round(this.damageTaken),
+      elapsedTime: this.elapsedTime,
+      parryCount: this.parryCount,
+      killCount: this.killCount,
+      skillCooldown: Math.max(0, this.player.skillCooldown),
+      skillMaxCooldown: sect.skillCooldown,
+      dashCooldown: Math.max(0, this.player.dashCooldown),
+      dashMaxCooldown: this.stats.dashCooldown,
+      parryActive: this.player.phase === 'parry',
+      neiliCost: sect.neiliCost,
+      skillName: sect.skillName,
+      difficultyLabel: this.arena.difficultyLabel,
+      difficultyTier: this.save.difficulty,
+      difficultyTierLabel: getDifficultyTierConfig(this.save.difficulty).shortLabel,
+      unlockedDifficulty: this.save.unlockedDifficulty,
+      lastUnlockedDifficulty: this.lastUnlockedDifficulty,
+      lastDeathPenalty: this.lastDeathPenalty,
+      bossName: boss?.name,
+      bossTitle: boss ? this.arena.bossProfile.title : undefined,
+      bossEnraged: boss?.bossEnraged,
+      bossHp: boss ? Math.round(Math.max(0, boss.hp)) : undefined,
+      bossMaxHp: boss ? Math.round(boss.maxHp) : undefined,
+      bossPosture: boss ? Math.round(Math.max(0, boss.posture)) : undefined,
+      bossMaxPosture: boss ? Math.round(boss.maxPosture) : undefined,
+      nearQiyu: this.isNearQiyu(),
+      qiyuTriggered: this.qiyuTriggered,
+      activeNotice: this.activeNotice,
+      muted: this.audio.isMuted(),
+      multiplayerConnected: this.mpConnected,
+      multiplayerRoom: this.mpRoom,
+      multiplayerCount: this.remoteMeta.length,
+      multiplayerPlayers: this.remoteMeta,
+      chatMessages: this.chatMessages,
+      aiSparringActive: this.aiSparringActive,
+      saveProgress: { ...this.save },
+      bagCount: this.save.inventory.length,
+    });
+  }
+
+  private handleResize = (): void => {
+    const parent = this.canvas.parentElement;
+    if (!parent) return;
+    const rect = parent.getBoundingClientRect();
+    const w = Math.max(320, Math.round(rect.width));
+    const h = Math.max(240, Math.round(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.width = w;
+    this.height = h;
+    this.canvas.width = Math.round(w * dpr);
+    this.canvas.height = Math.round(h * dpr);
+    this.canvas.style.width = `${w}px`;
+    this.canvas.style.height = `${h}px`;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+
+  private handleKeyDown = (e: KeyboardEvent): void => {
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+    ) {
+      return;
+    }
+
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      e.preventDefault();
+      if (this.modalPaused) {
+        this.cb.onModalShortcut?.(null);
+      } else if (this.gameState !== 'title') {
+        this.togglePause();
+      }
+      return;
+    }
+
+    if (e.code === 'KeyV') {
+      this.toggleMute();
+      return;
+    }
+
+    if (e.code === 'KeyM') {
+      this.cb.onModalShortcut?.('meridian');
+      return;
+    }
+    if (e.code === 'KeyQ') {
+      this.cb.onModalShortcut?.('quest');
+      return;
+    }
+    if (e.code === 'KeyO') {
+      this.cb.onModalShortcut?.('multiplayer');
+      return;
+    }
+    if (e.code === 'KeyX') {
+      this.cb.onModalShortcut?.('mod');
+      return;
+    }
+    if (e.code === 'KeyB') {
+      this.cb.onModalShortcut?.('bag');
+      return;
+    }
+    if (e.code === 'KeyU') {
+      this.cb.onModalShortcut?.('drive');
+      return;
+    }
+
+    if (this.gameState === 'title') {
+      if (!this.modalPaused && (e.code === 'Enter' || e.code === 'Space')) {
+        e.preventDefault();
+        this.startGame();
+      }
+      return;
+    }
+
+    if (this.gameState !== 'playing' || this.modalPaused) return;
+
+    this.audio.unlock();
+    const isRepeat = e.repeat;
+    this.heldKeys.add(e.code);
+
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      e.preventDefault();
+    }
+
+    if (!isRepeat) {
+      if (e.code === 'KeyJ') this.bufferedAttack = 0.14;
+      if (e.code === 'KeyK') this.bufferedSkill = 0.14;
+      if (e.code === 'KeyL' || e.code === 'KeyF' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        this.bufferedParry = 0.14;
+      }
+      if (e.code === 'Space') this.bufferedDash = 0.14;
+      if (e.code === 'KeyE') this.triggerQiyu();
+    }
+  };
+
+  private handleKeyUp = (e: KeyboardEvent): void => {
+    this.heldKeys.delete(e.code);
+  };
+
+  private handlePointerMove = (e: PointerEvent): void => {
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointerX = e.clientX - rect.left;
+    this.pointerY = e.clientY - rect.top;
+    this.pointerActive = true;
+  };
+
+  private handlePointerDown = (e: PointerEvent): void => {
+    if (this.gameState !== 'playing' || this.modalPaused) return;
+    if (e.target !== this.canvas) return;
+    this.audio.unlock();
+    if (e.button === 0) this.bufferedAttack = 0.14;
+    if (e.button === 2) this.bufferedSkill = 0.14;
+  };
+
+  private handleContextMenu = (e: MouseEvent): void => {
+    if (this.gameState === 'playing') e.preventDefault();
+  };
+
+  private handleBlur = (): void => {
+    this.heldKeys.clear();
+    this.bufferedAttack = 0;
+    this.bufferedSkill = 0;
+    this.bufferedParry = 0;
+    this.bufferedDash = 0;
+  };
+
+  private bindEvents(): void {
+    window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.handleBlur);
+    document.addEventListener('visibilitychange', this.handleBlur);
+    this.canvas.addEventListener('pointermove', this.handlePointerMove);
+    this.canvas.addEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.addEventListener('contextmenu', this.handleContextMenu);
+    if (this.canvas.parentElement && typeof ResizeObserver !== 'undefined') {
+      this.resizeObs = new ResizeObserver(this.handleResize);
+      this.resizeObs.observe(this.canvas.parentElement);
+    }
+    window.addEventListener('resize', this.handleResize);
+  }
+
+  private unbindEvents(): void {
+    window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('keyup', this.handleKeyUp);
+    window.removeEventListener('blur', this.handleBlur);
+    document.removeEventListener('visibilitychange', this.handleBlur);
+    this.canvas.removeEventListener('pointermove', this.handlePointerMove);
+    this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
+    window.removeEventListener('resize', this.handleResize);
+  }
+}

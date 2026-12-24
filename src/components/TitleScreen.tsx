@@ -1,0 +1,418 @@
+import { Lock } from 'lucide-react';
+import { ARENAS } from '../game/data/arenas';
+import { SECT_LIST } from '../game/data/sects';
+import {
+  DIFFICULTY_TIER_LIST,
+  DIFFICULTY_TIERS,
+  getDifficultyTierConfig,
+} from '../game/engine/combat';
+import { DifficultyTier, SectId } from '../game/types';
+import { SectPixelPortrait } from './SectPixelPortrait';
+
+interface TitleScreenProps {
+  selectedSect: SectId;
+  selectedArenaIndex: number;
+  selectedDifficulty: DifficultyTier;
+  unlockedDifficulty: DifficultyTier;
+  clearedArenas: string[];
+  clearedArenaDifficulties: Record<string, DifficultyTier[]>;
+  usedQiyuArenas: string[];
+  currentXp: number;
+  bestScore: number;
+  bestCombo: number;
+  onSelectSect: (sectId: SectId) => void;
+  onSelectArena: (arenaIndex: number) => void;
+  onSelectDifficulty: (tier: DifficultyTier) => void;
+  onStart: () => void;
+  onOpenMultiplayer: () => void;
+  onOpenMods: () => void;
+  onOpenDrive: () => void;
+}
+
+const TITLE_BG_SRC = '/src/assets/images/title_bg_1798040344440.jpg';
+
+export function TitleScreen({
+  selectedSect,
+  selectedArenaIndex,
+  selectedDifficulty,
+  unlockedDifficulty,
+  clearedArenas,
+  clearedArenaDifficulties,
+  usedQiyuArenas,
+  currentXp,
+  bestScore,
+  bestCombo,
+  onSelectSect,
+  onSelectArena,
+  onSelectDifficulty,
+  onStart,
+  onOpenMultiplayer,
+  onOpenMods,
+  onOpenDrive,
+}: TitleScreenProps) {
+  const activeSect = SECT_LIST.find((s) => s.id === selectedSect) ?? SECT_LIST[0];
+  const activeArena = ARENAS[selectedArenaIndex] ?? ARENAS[0];
+  const activeTier = getDifficultyTierConfig(selectedDifficulty);
+  const underLeveled = currentXp < activeArena.recommendedXp;
+  const activeArenaQiyuUsed = usedQiyuArenas.includes(activeArena.id);
+
+  return (
+    <div className="fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto overflow-x-hidden bg-[#ebe2cf]">
+      {/* Illustrated Key-Art Backdrop */}
+      <img
+        src={TITLE_BG_SRC}
+        alt="云海华山论剑台水墨画卷"
+        referrerPolicy="no-referrer"
+        className="pointer-events-none fixed inset-0 h-full w-full object-cover object-right"
+      />
+
+      {/* Stronger vertical-warm scrim on mobile portrait so lettering stays razor sharp */}
+      <div
+        className="pointer-events-none fixed inset-0 sm:hidden"
+        style={{
+          background:
+            'linear-gradient(180deg, rgba(242,235,220,0.92) 0%, rgba(242,235,220,0.90) 64%, rgba(23,32,30,0.68) 100%)',
+        }}
+      />
+      {/* Seamless Xuan-paper gradient scrim blending left scroll margin organically on tablet/desktop */}
+      <div
+        className="pointer-events-none fixed inset-0 hidden sm:block"
+        style={{
+          background:
+            'linear-gradient(90deg, rgba(242,235,220,0.99) 0%, rgba(242,235,220,0.97) 29%, rgba(242,235,220,0.72) 41%, rgba(242,235,220,0.18) 54%, rgba(242,235,220,0) 64%)',
+        }}
+      />
+      <div
+        className="pointer-events-none fixed inset-x-0 bottom-0 h-28"
+        style={{
+          background:
+            'linear-gradient(0deg, rgba(23,32,30,0.72) 0%, rgba(23,32,30,0.22) 55%, rgba(23,32,30,0) 100%)',
+        }}
+      />
+
+      {/* Main Left-Third Editorial Handscroll Composition */}
+      <main
+        className="relative z-10 flex flex-1 items-center px-5 py-6 sm:px-14 lg:px-20"
+        style={{
+          paddingTop: 'max(20px, env(safe-area-inset-top))',
+          paddingLeft: 'max(20px, env(safe-area-inset-left))',
+          paddingRight: 'max(20px, env(safe-area-inset-right))',
+        }}
+      >
+        <div className="w-full max-w-lg text-[#17201e]">
+          {/* Bespoke SVG Title Lockup + Cinnabar Seal */}
+          <div className="mb-3 flex items-end gap-3 sm:mb-4 sm:gap-4">
+            <svg
+              viewBox="0 0 360 96"
+              className="h-14 w-auto sm:h-24"
+              role="img"
+              aria-label="剑影江湖录"
+            >
+              {/* Subtle ink brush stroke underline */}
+              <path
+                d="M8 82 Q 110 74, 210 80 T 330 76"
+                fill="none"
+                stroke="#b9382c"
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                opacity="0.82"
+              />
+              {/* Sword silhouette accent behind lettering */}
+              <path
+                d="M12 18 L 325 18 L 348 21 L 325 24 L 12 24 Z"
+                fill="#17201e"
+                opacity="0.14"
+              />
+              <text
+                x="4"
+                y="68"
+                fontFamily="'Ma Shan Zheng', 'Noto Serif SC', Georgia, serif"
+                fontSize="66"
+                letterSpacing="4"
+                fill="#17201e"
+              >
+                剑影江湖录
+              </text>
+            </svg>
+
+            {/* Traditional vermilion square seal */}
+            <svg
+              viewBox="0 0 48 48"
+              className="mb-2 h-11 w-11 shrink-0"
+              aria-hidden="true"
+            >
+              <rect
+                x="2"
+                y="2"
+                width="44"
+                height="44"
+                rx="4"
+                fill="#b9382c"
+                stroke="#8e281f"
+                strokeWidth="2"
+              />
+              <rect
+                x="6"
+                y="6"
+                width="36"
+                height="36"
+                rx="2"
+                fill="none"
+                stroke="#f2ebdc"
+                strokeWidth="1.2"
+                opacity="0.7"
+              />
+              <text
+                x="24"
+                y="22"
+                textAnchor="middle"
+                fontFamily="'Noto Serif SC', serif"
+                fontSize="13"
+                fontWeight="700"
+                fill="#f2ebdc"
+              >
+                武林
+              </text>
+              <text
+                x="24"
+                y="37"
+                textAnchor="middle"
+                fontFamily="'Noto Serif SC', serif"
+                fontSize="13"
+                fontWeight="700"
+                fill="#f2ebdc"
+              >
+                正宗
+              </text>
+            </svg>
+          </div>
+
+          <p className="font-serif-wuxia mb-4 text-sm tracking-wider text-[#334440] sm:text-base">
+            真实物理击退 · 四段连击招架 · 经脉奇遇 · 实时联机切磋
+          </p>
+
+          {/* Compact Sect Quick Selection */}
+          <div className="mb-4">
+            <div className="mb-2 flex items-center gap-3 text-xs font-medium text-[#4a5c58]">
+              <span>择一门派入世</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-serif-wuxia text-[#17201e]">{activeSect.skillName}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {SECT_LIST.map((sect) => {
+                const isActive = sect.id === selectedSect;
+                return (
+                  <button
+                    key={sect.id}
+                    type="button"
+                    data-sect-id={sect.id}
+                    onClick={() => onSelectSect(sect.id)}
+                    aria-pressed={isActive}
+                    className={`flex cursor-pointer items-center gap-1.5 border px-2 py-1.5 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b9382c] ${
+                      isActive
+                        ? 'border-[#17201e] bg-[#17201e] text-[#f2ebdc]'
+                        : 'border-[#17201e]/25 bg-[#f2ebdc]/80 text-[#17201e] hover:border-[#17201e]/60 hover:bg-[#f2ebdc]'
+                    }`}
+                  >
+                    <span
+                      className={`flex shrink-0 items-center justify-center border p-0.5 ${
+                        isActive
+                          ? 'border-[#e8bd63]/45 bg-[#ebe2cf]'
+                          : 'border-[#17201e]/15 bg-[#ebe2cf]/70'
+                      }`}
+                    >
+                      <SectPixelPortrait sectId={sect.id} size={38} />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="font-serif-wuxia text-sm font-bold whitespace-nowrap">
+                        {sect.name}
+                      </div>
+                      <div
+                        className={`text-[11px] whitespace-nowrap ${
+                          isActive ? 'text-[#e8bd63]' : 'text-[#52635f]'
+                        }`}
+                      >
+                        {sect.title}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-[#3b4c48]">{activeSect.skillDesc}</p>
+          </div>
+
+          {/* Chapter & Boss Selector */}
+          <div className="mb-3.5">
+            <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#4a5c58]">
+              <span>选择关卡</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-serif-wuxia text-[#17201e]">
+                {activeArena.bossProfile.name}（{activeArena.difficultyLabel}）
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {ARENAS.map((arena, idx) => {
+                const isSelected = idx === selectedArenaIndex;
+                const clearedTiers = clearedArenaDifficulties[arena.id] ?? [];
+                const maxTier = clearedTiers.length > 0 ? Math.max(...clearedTiers) : 0;
+                const isCleared = maxTier > 0 || clearedArenas.includes(arena.id);
+                return (
+                  <button
+                    key={arena.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => onSelectArena(idx)}
+                    className={`relative cursor-pointer border px-2 py-1.5 text-center transition-colors ${
+                      isSelected
+                        ? 'border-[#8e281f] bg-[#2a1d1b] text-[#f2d892]'
+                        : 'border-[#17201e]/25 bg-[#f2ebdc]/78 text-[#17201e] hover:border-[#17201e]/60'
+                    }`}
+                  >
+                    {isCleared && (
+                      <span
+                        title={maxTier > 0 ? `已破难度 ${maxTier}` : '已通关'}
+                        className="absolute -top-1.5 -right-1 border border-[#8e281f] bg-[#b9382c] px-1 text-[9px] leading-tight font-bold text-[#f2ebdc]"
+                      >
+                        {maxTier > 0 ? `破${maxTier}` : '破'}
+                      </span>
+                    )}
+                    <div className="font-serif-wuxia text-[11px] font-bold whitespace-nowrap">
+                      {arena.name.slice(0, 2)}
+                    </div>
+                    <div
+                      className={`text-[10px] whitespace-nowrap ${
+                        isSelected ? 'text-[#ff9b8f]' : 'text-[#5a6c68]'
+                      }`}
+                    >
+                      {arena.difficultyLabel}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+            <p
+              className={`mt-1 text-[11px] ${
+                underLeveled ? 'font-medium text-[#9e3326]' : 'text-[#3b4c48]'
+              }`}
+            >
+              {activeArena.recommendedNote}
+              {underLeveled ? `（当前修为 ${currentXp}，挑战偏险）` : ''}
+              {' · '}
+              <span className={activeArenaQiyuUsed ? 'text-[#6c7572]' : 'text-[#8a5d14]'}>
+                {activeArenaQiyuUsed ? '本图奇遇已探寻' : '本图奇遇未探（限1次）'}
+              </span>
+            </p>
+          </div>
+
+          {/* Difficulty Tier 1 / 2 / 3 Progression Selector */}
+          <div className="mb-4">
+            <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#4a5c58]">
+              <span>选择难度</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-serif-wuxia text-[#17201e]">{activeTier.label}</span>
+              <span className="text-[11px] text-[#52635f]">
+                奖励 ×{activeTier.rewardMult.toFixed(2).replace(/\.00$/, '')}
+                {activeTier.dropBonus > 0 ? ` · 掉落+${Math.round(activeTier.dropBonus * 100)}%` : ''}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {DIFFICULTY_TIER_LIST.map((tier) => {
+                const cfg = DIFFICULTY_TIERS[tier];
+                const locked = cfg.tier > unlockedDifficulty;
+                const isActive = cfg.tier === selectedDifficulty && !locked;
+                const subLabel = cfg.label.split('·')[1]?.trim() ?? '';
+                return (
+                  <button
+                    key={cfg.tier}
+                    type="button"
+                    disabled={locked}
+                    aria-pressed={isActive}
+                    data-difficulty-tier={cfg.tier}
+                    onClick={() => onSelectDifficulty(cfg.tier)}
+                    title={cfg.desc}
+                    className={`flex items-center justify-center gap-1 border px-2 py-1.5 text-center transition-colors ${
+                      locked
+                        ? 'cursor-not-allowed border-[#17201e]/15 bg-[#d9d0bd]/60 text-[#6e7774]'
+                        : isActive
+                          ? 'cursor-pointer border-[#8e281f] bg-[#17201e] text-[#e8bd63]'
+                          : 'cursor-pointer border-[#17201e]/25 bg-[#f2ebdc]/80 text-[#17201e] hover:border-[#17201e]/60'
+                    }`}
+                  >
+                    {locked && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
+                    <span className="font-serif-wuxia text-xs font-bold whitespace-nowrap">
+                      {cfg.shortLabel}
+                    </span>
+                    <span
+                      className={`text-[10px] whitespace-nowrap ${
+                        locked ? 'text-[#7c8481]' : isActive ? 'text-[#f2ebdc]/85' : 'text-[#5a6c68]'
+                      }`}
+                    >
+                      {locked ? `需破${cfg.tier - 1}` : subLabel}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1 text-[11px] text-[#3b4c48]">{activeTier.desc}</p>
+          </div>
+
+          {/* Primary Start CTA + Quiet Secondary Triggers */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+            <button
+              type="button"
+              data-start="true"
+              onClick={onStart}
+              className="font-serif-wuxia w-full cursor-pointer border-2 border-[#8e281f] bg-[#b9382c] px-6 py-2.5 text-center text-base font-bold tracking-widest text-[#f2ebdc] shadow-md transition-colors duration-150 hover:bg-[#9f2e24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17201e] sm:w-auto sm:px-8 sm:py-3 sm:text-lg whitespace-nowrap"
+            >
+              踏入江湖
+            </button>
+            <div className="grid grid-cols-3 gap-2 sm:flex sm:gap-3">
+              <button
+                type="button"
+                onClick={onOpenMultiplayer}
+                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-4 sm:py-3 sm:text-sm whitespace-nowrap"
+              >
+                联机切磋
+              </button>
+              <button
+                type="button"
+                onClick={onOpenMods}
+                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-4 sm:py-3 sm:text-sm whitespace-nowrap"
+              >
+                MOD工坊
+              </button>
+              <button
+                type="button"
+                onClick={onOpenDrive}
+                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-4 sm:py-3 sm:text-sm whitespace-nowrap"
+              >
+                网盘备份
+              </button>
+            </div>
+          </div>
+
+          {/* Quiet record line when player has prior runs */}
+          {(bestScore > 0 || bestCombo > 0) && (
+            <div className="tabular-nums mt-4 flex items-center gap-2 text-xs text-[#3e4e4a]">
+              <span>最高战绩 {Math.round(bestScore)}</span>
+              <span aria-hidden="true">·</span>
+              <span>最高连击 {bestCombo}</span>
+            </div>
+          )}
+        </div>
+      </main>
+
+      {/* Control Hint Line adapted for mobile vs desktop */}
+      <footer
+        className="relative z-10 px-5 pb-4 text-[11px] tracking-wide text-[#f2ebdc]/90 sm:px-14 sm:pb-5 sm:text-xs lg:px-20"
+        style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}
+      >
+        <span className="sm:hidden">触屏支持：左摇杆移动 · 右弧键出招/绝学/招架/轻功</span>
+        <span className="hidden sm:inline">
+          WASD 移动 · J/左键 连击 · K/右键 绝学 · L/Shift 招架 · 空格 轻功 · B 装备 · U 网盘 · E 奇遇 · Esc 暂停
+        </span>
+      </footer>
+    </div>
+  );
+}

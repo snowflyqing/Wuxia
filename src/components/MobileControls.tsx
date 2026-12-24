@@ -1,0 +1,245 @@
+import { useRef, useState } from 'react';
+import { Shield, Sparkles, Swords, Wind } from 'lucide-react';
+import { SECTS } from '../game/data/sects';
+import { HudSnapshot } from '../game/types';
+
+interface MobileControlsProps {
+  hud: HudSnapshot;
+  onMoveVector: (vx: number, vy: number) => void;
+  onAction: (action: 'attack' | 'skill' | 'parry' | 'dash') => void;
+  onTriggerQiyu: () => void;
+}
+
+const JOYSTICK_MAX_RADIUS = 38;
+const DEADZONE = 0.14;
+
+/**
+ * Thumb-friendly MOBA/ARPG mobile controls:
+ * - Left floating pointer-captured virtual joystick with spring-back
+ * - Right arc of instant zero-latency martial action buttons (Attack/Skill/Parry/Dash)
+ * - Contextual Qiyu button when standing near the glowing stele
+ */
+export function MobileControls({
+  hud,
+  onMoveVector,
+  onAction,
+  onTriggerQiyu,
+}: MobileControlsProps) {
+  const sect = SECTS[hud.sectId];
+  const baseRef = useRef<HTMLDivElement | null>(null);
+  const pointerIdRef = useRef<number | null>(null);
+  const [knob, setKnob] = useState({ x: 0, y: 0, active: false });
+
+  const canCastSkill = hud.skillCooldown <= 0.05 && hud.neili >= hud.neiliCost;
+  const dashReady = hud.dashCooldown <= 0.05;
+
+  const updateStickFromPointer = (clientX: number, clientY: number) => {
+    const el = baseRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clampedDist = Math.min(JOYSTICK_MAX_RADIUS, dist);
+    const angle = dist > 0.001 ? Math.atan2(dy, dx) : 0;
+    const kx = Math.cos(angle) * clampedDist;
+    const ky = Math.sin(angle) * clampedDist;
+
+    setKnob({ x: kx, y: ky, active: true });
+
+    const normMag = clampedDist / JOYSTICK_MAX_RADIUS;
+    if (normMag < DEADZONE) {
+      onMoveVector(0, 0);
+    } else {
+      const scaled = (normMag - DEADZONE) / (1 - DEADZONE);
+      onMoveVector(Math.cos(angle) * scaled, Math.sin(angle) * scaled);
+    }
+  };
+
+  const resetStick = () => {
+    pointerIdRef.current = null;
+    setKnob({ x: 0, y: 0, active: false });
+    onMoveVector(0, 0);
+  };
+
+  const handleStickDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (pointerIdRef.current !== null) return;
+    pointerIdRef.current = e.pointerId;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    updateStickFromPointer(e.clientX, e.clientY);
+  };
+
+  const handleStickMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    updateStickFromPointer(e.clientX, e.clientY);
+  };
+
+  const handleStickUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (pointerIdRef.current !== e.pointerId) return;
+    e.preventDefault();
+    resetStick();
+  };
+
+  const handleBtnDown =
+    (action: 'attack' | 'skill' | 'parry' | 'dash') =>
+    (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onAction(action);
+    };
+
+  return (
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between"
+      style={{
+        paddingLeft: 'max(16px, env(safe-area-inset-left))',
+        paddingRight: 'max(16px, env(safe-area-inset-right))',
+        paddingBottom: 'max(16px, env(safe-area-inset-bottom))',
+      }}
+    >
+      {/* Left Thumb Virtual Joystick */}
+      <div
+        ref={baseRef}
+        data-testid="mobile-joystick"
+        onPointerDown={handleStickDown}
+        onPointerMove={handleStickMove}
+        onPointerUp={handleStickUp}
+        onPointerCancel={handleStickUp}
+        className={`pointer-events-auto relative flex h-28 w-28 touch-none select-none items-center justify-center rounded-full border-2 transition-colors ${
+          knob.active
+            ? 'border-[#e8bd63]/85 bg-[#141d1b]/60'
+            : 'border-[#cfa041]/45 bg-[#141d1b]/38'
+        }`}
+      >
+        {/* Subtle cardinal direction tick marks */}
+        <span className="pointer-events-none absolute top-1.5 h-2 w-0.5 bg-[#cfa041]/50" />
+        <span className="pointer-events-none absolute bottom-1.5 h-2 w-0.5 bg-[#cfa041]/50" />
+        <span className="pointer-events-none absolute left-1.5 h-0.5 w-2 bg-[#cfa041]/50" />
+        <span className="pointer-events-none absolute right-1.5 h-0.5 w-2 bg-[#cfa041]/50" />
+
+        {/* Inner thumb knob */}
+        <div
+          className={`pointer-events-none flex h-12 w-12 items-center justify-center rounded-full border-2 transition-transform duration-75 ${
+            knob.active
+              ? 'border-[#f4d78b] bg-[#cfa041]/85 shadow-[0_0_14px_rgba(232,189,99,0.55)]'
+              : 'border-[#cfa041]/70 bg-[#2a3935]/85'
+          }`}
+          style={{
+            transform: `translate3d(${knob.x}px, ${knob.y}px, 0)`,
+          }}
+        >
+          <span className="font-serif-wuxia text-xs font-bold text-[#f2ebdc]">行</span>
+        </div>
+      </div>
+
+      {/* Right Thumb Arc Action Cluster */}
+      <div className="pointer-events-auto relative h-40 w-44 touch-none select-none">
+        {/* Contextual Qiyu Trigger */}
+        {hud.nearQiyu && !hud.qiyuTriggered && (
+          <button
+            type="button"
+            tabIndex={-1}
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onTriggerQiyu();
+            }}
+            className="font-serif-wuxia absolute -top-11 right-0 flex items-center gap-1 border border-[#e8bd63] bg-[#2a2417]/95 px-3 py-1.5 text-xs font-bold text-[#f2d892] shadow-lg active:scale-95"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>参悟奇遇</span>
+          </button>
+        )}
+
+        {/* Primary Attack Button (bottom-right anchor) */}
+        <button
+          type="button"
+          tabIndex={-1}
+          data-testid="mobile-btn-attack"
+          aria-label="连击剑招"
+          onPointerDown={handleBtnDown('attack')}
+          className="absolute bottom-1 right-1 flex h-[74px] w-[74px] flex-col items-center justify-center rounded-full border-2 border-[#f2c66d] bg-[#a83126]/88 text-[#f2ebdc] shadow-lg active:scale-95 active:bg-[#c83e30]"
+        >
+          <Swords className="h-6 w-6" />
+          <span className="font-serif-wuxia mt-0.5 text-[11px] font-bold">出招</span>
+        </button>
+
+        {/* Skill Button (upper-right arc) */}
+        <button
+          type="button"
+          tabIndex={-1}
+          data-testid="mobile-btn-skill"
+          aria-label={hud.skillName}
+          onPointerDown={handleBtnDown('skill')}
+          className={`absolute right-2 top-1 flex h-[54px] w-[54px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 ${
+            canCastSkill
+              ? 'border-[#e8bd63] bg-[#1e2d29]/90'
+              : 'border-[#4a5b57] bg-[#121918]/78 text-[#9ca8a5]'
+          }`}
+        >
+          {hud.skillCooldown > 0.05 && (
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/60"
+              style={{
+                height: `${Math.min(100, (hud.skillCooldown / Math.max(0.1, hud.skillMaxCooldown)) * 100)}%`,
+              }}
+            />
+          )}
+          <Sparkles className="relative z-10 h-4 w-4" style={{ color: sect.accentColor }} />
+          <span className="relative z-10 text-[10px] font-bold">
+            {hud.skillCooldown > 0.05 ? `${hud.skillCooldown.toFixed(1)}` : '绝学'}
+          </span>
+        </button>
+
+        {/* Parry Button (upper-left arc) */}
+        <button
+          type="button"
+          tabIndex={-1}
+          data-testid="mobile-btn-parry"
+          aria-label="招架弹反"
+          onPointerDown={handleBtnDown('parry')}
+          className={`absolute left-3 top-6 flex h-[54px] w-[54px] flex-col items-center justify-center rounded-full border-2 shadow-md active:scale-95 ${
+            hud.parryActive
+              ? 'border-[#ffe28a] bg-[#4b3c1b]/95 text-[#fff4c8]'
+              : 'border-[#cfa041]/80 bg-[#182422]/88 text-[#f2ebdc]'
+          }`}
+        >
+          <Shield className="h-4 w-4 text-[#e8bd63]" />
+          <span className="text-[10px] font-bold">招架</span>
+        </button>
+
+        {/* Dash / Qinggong Button (bottom-left arc) */}
+        <button
+          type="button"
+          tabIndex={-1}
+          data-testid="mobile-btn-dash"
+          aria-label="轻功身法"
+          onPointerDown={handleBtnDown('dash')}
+          className={`absolute bottom-1 left-2 flex h-[54px] w-[54px] flex-col items-center justify-center overflow-hidden rounded-full border-2 shadow-md active:scale-95 ${
+            dashReady
+              ? 'border-[#53b597] bg-[#19302a]/88 text-[#f2ebdc]'
+              : 'border-[#4a5b57] bg-[#121918]/78 text-[#9ca8a5]'
+          }`}
+        >
+          {hud.dashCooldown > 0.05 && (
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/60"
+              style={{
+                height: `${Math.min(100, (hud.dashCooldown / Math.max(0.1, hud.dashMaxCooldown)) * 100)}%`,
+              }}
+            />
+          )}
+          <Wind className="relative z-10 h-4 w-4 text-[#53b597]" />
+          <span className="relative z-10 text-[10px] font-bold">
+            {hud.dashCooldown > 0.05 ? `${hud.dashCooldown.toFixed(1)}` : '轻功'}
+          </span>
+        </button>
+      </div>
+    </div>
+  );
+}
