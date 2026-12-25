@@ -118,7 +118,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetype, EnemyArchetypeDef> = {
     colorAccent: '#b9382c',
     bladeColor: '#d9d2c5',
     xpReward: 22,
-    silverReward: 15,
+    silverReward: 1,
     scoreReward: 100,
   },
   charger: {
@@ -137,7 +137,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetype, EnemyArchetypeDef> = {
     colorAccent: '#d98a36',
     bladeColor: '#c9b48d',
     xpReward: 38,
-    silverReward: 26,
+    silverReward: 2,
     scoreReward: 180,
   },
   assassin: {
@@ -156,7 +156,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetype, EnemyArchetypeDef> = {
     colorAccent: '#6fb3b8',
     bladeColor: '#9be7eb',
     xpReward: 32,
-    silverReward: 24,
+    silverReward: 2,
     scoreReward: 150,
   },
   elder_boss: {
@@ -175,7 +175,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetype, EnemyArchetypeDef> = {
     colorAccent: '#df4d3f',
     bladeColor: '#ff968a',
     xpReward: 140,
-    silverReward: 120,
+    silverReward: 10,
     scoreReward: 650,
   },
 };
@@ -324,5 +324,64 @@ export function buildEndlessWaveGroups(
   if (chargers > 0) groups.push({ archetype: 'charger', count: chargers });
   if (isBossWave) groups.push({ archetype: 'elder_boss', count: 1 });
   return groups;
+}
+
+export const CHAPTER_MOB_SILVER_RANGE: readonly [number, number][] = [
+  [1, 2],
+  [2, 4],
+  [4, 7],
+  [7, 11],
+  [11, 16],
+  [16, 24],
+];
+
+export const CHAPTER_MINIBOSS_SILVER_RANGE: readonly [number, number][] = [
+  [6, 8],
+  [12, 16],
+  [20, 26],
+  [30, 40],
+  [44, 58],
+  [62, 82],
+];
+
+export const CHAPTER_FINAL_BOSS_SILVER_RANGE: readonly [number, number][] = [
+  [8, 10],
+  [16, 22],
+  [28, 36],
+  [42, 54],
+  [60, 76],
+  [85, 110],
+];
+
+export const ENEMY_SILVER_DROP_CHANCE = 0.68;
+
+export function rollEnemySilverDrop(opts: {
+  isBoss: boolean;
+  isFinalBoss?: boolean;
+  arenaChapter?: number;
+  difficulty?: DifficultyTier;
+  rng?: () => number;
+}): number {
+  const rand = opts.rng ?? Math.random;
+  const chapterIdx = Math.max(
+    0,
+    Math.min(CHAPTER_MOB_SILVER_RANGE.length - 1, Math.floor(opts.arenaChapter ?? 1) - 1)
+  );
+  const tierCfg = getDifficultyTierConfig(opts.difficulty ?? 1);
+
+  if (!opts.isBoss) {
+    if (rand() >= ENEMY_SILVER_DROP_CHANCE) return 0;
+    const [minRaw, maxRaw] = CHAPTER_MOB_SILVER_RANGE[chapterIdx];
+    const min = Math.max(1, Math.round(minRaw * tierCfg.rewardMult));
+    const max = Math.max(min, Math.round(maxRaw * tierCfg.rewardMult));
+    return min + Math.floor(rand() * (max - min + 1));
+  }
+
+  const [minRaw, maxRaw] = opts.isFinalBoss
+    ? CHAPTER_FINAL_BOSS_SILVER_RANGE[chapterIdx]
+    : CHAPTER_MINIBOSS_SILVER_RANGE[chapterIdx];
+  const min = Math.max(1, Math.round(minRaw * tierCfg.rewardMult));
+  const max = Math.max(min, Math.round(maxRaw * tierCfg.rewardMult));
+  return min + Math.floor(rand() * (max - min + 1));
 }
 

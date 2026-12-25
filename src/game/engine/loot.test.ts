@@ -32,6 +32,7 @@ import {
   getPlayerLevel,
 } from './levelSystem';
 import { compileEffectiveStats } from './modEngine';
+import { rollEnemySilverDrop } from './combat';
 import { createDefaultSave } from './gameLoop';
 
 test('every equipment template has exact affix count by rarity (1/2/3/4)', () => {
@@ -331,3 +332,41 @@ test('forging materials have 4 rarities, craft guarantees, and enhancement escal
   const after = consumeMaterials(stash, r1.materials);
   assert.equal(after.iron_sand, 1);
 });
+
+test('silver drops follow strict gradient: Diff 1 Ch1 mobs 1-2 and bosses <= 10, rising per map and difficulty', () => {
+  // Difficulty 1, Map 1 (华山论剑台): regular mobs drop 1-2 when dropping, 0 when miss
+  for (const r of [0.0, 0.2, 0.49, 0.67]) {
+    const amt = rollEnemySilverDrop({ isBoss: false, arenaChapter: 1, difficulty: 1, rng: () => r });
+    assert.ok(amt === 1 || amt === 2, `Expected Ch1 Diff1 mob silver 1-2, got ${amt}`);
+  }
+  assert.equal(rollEnemySilverDrop({ isBoss: false, arenaChapter: 1, difficulty: 1, rng: () => 0.9 }), 0);
+
+  // Difficulty 1, Map 1 bosses: mini-boss 6-8, final boss 8-10 (never > 10)
+  for (const r of [0.0, 0.5, 0.99]) {
+    const mini = rollEnemySilverDrop({ isBoss: true, isFinalBoss: false, arenaChapter: 1, difficulty: 1, rng: () => r });
+    const fin = rollEnemySilverDrop({ isBoss: true, isFinalBoss: true, arenaChapter: 1, difficulty: 1, rng: () => r });
+    assert.ok(mini >= 6 && mini <= 8, `Expected Ch1 Diff1 mini-boss 6-8, got ${mini}`);
+    assert.ok(fin >= 8 && fin <= 10, `Expected Ch1 Diff1 final boss 8-10, got ${fin}`);
+  }
+
+  // Subsequent maps (Ch1 -> Ch6) increase monotonically for both mobs and bosses
+  let prevMobMax = 0;
+  let prevBossMax = 0;
+  for (let ch = 1; ch <= 6; ch++) {
+    const mobMin = rollEnemySilverDrop({ isBoss: false, arenaChapter: ch, difficulty: 1, rng: () => 0.0 });
+    const mobMax = rollEnemySilverDrop({ isBoss: false, arenaChapter: ch, difficulty: 1, rng: () => 0.67 });
+    const bossMax = rollEnemySilverDrop({ isBoss: true, isFinalBoss: true, arenaChapter: ch, difficulty: 1, rng: () => 0.99 });
+    assert.ok(mobMax > prevMobMax, `Map ${ch} mob max (${mobMax}) should exceed previous (${prevMobMax})`);
+    assert.ok(mobMin >= 1 && mobMax >= mobMin);
+    assert.ok(bossMax > prevBossMax, `Map ${ch} final boss max (${bossMax}) should exceed previous (${prevBossMax})`);
+    prevMobMax = mobMax;
+    prevBossMax = bossMax;
+  }
+
+  // Higher difficulty tiers scale silver rewards upward
+  const d1 = rollEnemySilverDrop({ isBoss: true, isFinalBoss: true, arenaChapter: 1, difficulty: 1, rng: () => 0.5 });
+  const d2 = rollEnemySilverDrop({ isBoss: true, isFinalBoss: true, arenaChapter: 1, difficulty: 2, rng: () => 0.5 });
+  const d3 = rollEnemySilverDrop({ isBoss: true, isFinalBoss: true, arenaChapter: 1, difficulty: 3, rng: () => 0.5 });
+  assert.ok(d2 > d1 && d3 > d2);
+});
+

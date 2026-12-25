@@ -66,6 +66,7 @@ import {
 } from '../types';
 import { WuxiaAudio } from './audio';
 import { applyDeathPenalty } from './deathPenalty';
+import { createEmptyEndlessMaterials } from './endlessEquipment';
 import {
   hasUsedArenaQiyu,
   markArenaQiyuUsed,
@@ -84,6 +85,7 @@ import {
   getEndlessBossIndex,
   getEndlessWaveMultiplier,
   getNextComboStep,
+  rollEnemySilverDrop,
 } from './combat';
 import { EngineEventBus, compileEffectiveStats } from './modEngine';
 import { JianghuNetworkClient } from './network';
@@ -359,9 +361,18 @@ export class JianghuGameLoop {
   private width = 1440;
   private height = 900;
 
-  // Endless mode equipment isolation: story gear cannot be brought in; endless gear cannot be brought out
+  // Endless mode resource isolation: story gear, silver, and materials cannot be brought in or out
   private endlessEquipped: EquippedSlots = createEmptyEquipped();
   private endlessInventory: EquipmentItem[] = [];
+  private endlessSilver = 0;
+  private endlessMaterials: Record<string, number> = createEmptyEndlessMaterials();
+
+  private resetEndlessState(): void {
+    this.endlessEquipped = createEmptyEquipped();
+    this.endlessInventory = [];
+    this.endlessSilver = 0;
+    this.endlessMaterials = createEmptyEndlessMaterials();
+  }
 
   private isEndlessActive(): boolean {
     return this.save.gameMode === 'endless' && this.gameState !== 'title';
@@ -375,9 +386,19 @@ export class JianghuGameLoop {
     return this.isEndlessActive() ? this.endlessInventory : this.save.inventory;
   }
 
+  private getActiveSilver(): number {
+    return this.isEndlessActive() ? this.endlessSilver : this.save.silver;
+  }
+
+  private getActiveMaterials(): Record<string, number> {
+    return this.isEndlessActive() ? this.endlessMaterials : this.save.materials;
+  }
+
   private getEffectiveSaveForCombat(): SaveProgress {
     return {
       ...this.save,
+      silver: this.getActiveSilver(),
+      materials: this.getActiveMaterials(),
       equipped: this.getActiveEquipped(),
       inventory: this.getActiveInventory(),
     };
@@ -564,9 +585,8 @@ export class JianghuGameLoop {
       this.save.gameMode = mode;
     }
     if (this.save.gameMode === 'endless') {
-      // Endless mode equipment isolation: cannot bring story equipment in
-      this.endlessEquipped = createEmptyEquipped();
-      this.endlessInventory = [];
+      // Endless mode isolation: cannot bring story gear, silver, or materials in
+      this.resetEndlessState();
     }
     persistSave(this.save);
     this.arena = ARENAS[clamp(this.save.arenaIndex, 0, ARENAS.length - 1)];
@@ -691,9 +711,8 @@ export class JianghuGameLoop {
     this.heldKeys.clear();
     this.touchMoveX = 0;
     this.touchMoveY = 0;
-    // Clear temporary endless equipment when returning to title
-    this.endlessEquipped = createEmptyEquipped();
-    this.endlessInventory = [];
+    // Clear temporary endless gear, silver, and materials when returning to title
+    this.resetEndlessState();
     this.syncBodyDataset();
     this.emitHud(true);
   }
@@ -810,7 +829,11 @@ export class JianghuGameLoop {
     this.save.usedQiyuArenas = markArenaQiyuUsed(this.save.usedQiyuArenas, this.arena.id);
     this.save.qiyuCount += 1;
     this.save.xp += choice.xpGain;
-    this.save.silver += choice.silverGain;
+    if (this.isEndlessActive()) {
+      this.endlessSilver += choice.silverGain;
+    } else {
+      this.save.silver += choice.silverGain;
+    }
     if (choice.permanentBonus) {
       this.save.qiyuBonuses = mergeStatModifiers(
         { ...EMPTY_MODIFIERS, ...this.save.qiyuBonuses },
@@ -1164,8 +1187,10 @@ export class JianghuGameLoop {
     const xpGain = isWhite ? 0 : item.sellXp;
     if (this.isEndlessActive()) {
       this.endlessInventory = nextInv;
-      this.save.silver += item.sellSilver;
-      this.save.xp += xpGain;
+      this.endlessSilver += item.sellSilver;
+      if (matId) {
+        this.endlessMaterials = addMaterial(this.endlessMaterials, matId, 1);
+      }
     } else {
       this.save.inventory = nextInv;
       this.save.silver += item.sellSilver;
@@ -1177,12 +1202,18 @@ export class JianghuGameLoop {
     }
     this.audio.playHit(false);
     if (isWhite) {
-      this.showNotice(`分解「${item.name}」：碎银 +${item.sellSilver}`);
+      this.showNotice(
+        this.isEndlessActive()
+          ? `分解「${item.name}」：本局碎银 +${item.sellSilver}`
+          : `分解「${item.name}」：碎银 +${item.sellSilver}`
+      );
     } else {
       this.showNotice(
-        this.isEndlessActive() || !matDef
-          ? `分解「${item.name}」：碎银 +${item.sellSilver} · 修为 +${xpGain}`
-          : `分解「${item.name}」：碎银 +${item.sellSilver} · 修为 +${xpGain} · ${matDef.name}×1`
+        this.isEndlessActive()
+          ? `分解「${item.name}」：本局碎银 +${item.sellSilver}${matDef ? ` · ${matDef.name}×1` : ''}（仅限本局使用）`
+          : !matDef
+            ? `分解「${item.name}」：碎银 +${item.sellSilver} · 修为 +${xpGain}`
+            : `分解「${item.name}」：碎银 +${item.sellSilver} · 修为 +${xpGain} · ${matDef.name}×1`
       );
     }
     this.emitHud(true);
@@ -1208,8 +1239,16 @@ export class JianghuGameLoop {
 
     if (this.isEndlessActive()) {
       this.endlessInventory = nextInv;
-      this.save.silver += totalSilver;
-      this.save.xp += totalXp;
+      this.endlessSilver += totalSilver;
+      let mats = this.endlessMaterials;
+      for (const item of targets) {
+        const matId = getSalvageMaterialId(item.rarity);
+        if (matId) {
+          mats = addMaterial(mats, matId, 1);
+          matGainCount += 1;
+        }
+      }
+      this.endlessMaterials = mats;
     } else {
       this.save.inventory = nextInv;
       this.save.silver += totalSilver;
@@ -1228,12 +1267,18 @@ export class JianghuGameLoop {
     this.audio.playChime(true);
     const label = maxRarity === 'common' ? '凡品' : '良品及以下';
     if (maxRarity === 'common') {
-      this.showNotice(`分解 ${targets.length} 件${label}：碎银 +${totalSilver}`);
+      this.showNotice(
+        this.isEndlessActive()
+          ? `分解 ${targets.length} 件${label}：本局碎银 +${totalSilver}`
+          : `分解 ${targets.length} 件${label}：碎银 +${totalSilver}`
+      );
     } else {
       this.showNotice(
-        this.isEndlessActive() || matGainCount === 0
-          ? `分解 ${targets.length} 件${label}：碎银 +${totalSilver} · 修为 +${totalXp}`
-          : `分解 ${targets.length} 件${label}：碎银 +${totalSilver} · 修为 +${totalXp} · 低一阶材料×${matGainCount}`
+        this.isEndlessActive()
+          ? `分解 ${targets.length} 件${label}：本局碎银 +${totalSilver}${matGainCount > 0 ? ` · 低一阶材料×${matGainCount}` : ''}（仅限本局使用）`
+          : matGainCount === 0
+            ? `分解 ${targets.length} 件${label}：碎银 +${totalSilver} · 修为 +${totalXp}`
+            : `分解 ${targets.length} 件${label}：碎银 +${totalSilver} · 修为 +${totalXp} · 低一阶材料×${matGainCount}`
       );
     }
     this.emitHud(true);
@@ -1245,15 +1290,15 @@ export class JianghuGameLoop {
     slot: EquipSlot | 'random' = 'random'
   ): { ok: boolean; item?: EquipmentItem; reason?: string } {
     const recipe = getCraftRecipe(tier);
-    if (this.save.silver < recipe.silverCost) {
-      return { ok: false, reason: `碎银不足（${this.save.silver}/${recipe.silverCost}）` };
+    const activeSilver = this.getActiveSilver();
+    const activeMaterials = this.getActiveMaterials();
+    if (activeSilver < recipe.silverCost) {
+      return { ok: false, reason: `碎银不足（${activeSilver}/${recipe.silverCost}）` };
     }
-    const matCheck = canAffordMaterials(this.save.materials, recipe.materials);
+    const matCheck = canAffordMaterials(activeMaterials, recipe.materials);
     if (!matCheck.ok) {
       return { ok: false, reason: matCheck.missingLabel ?? '材料不足' };
     }
-    this.save.silver -= recipe.silverCost;
-    this.save.materials = consumeMaterials(this.save.materials, recipe.materials);
     const rolledRarity = rollCraftedRarity(tier);
     const item = rollEquipmentDrop({
       isForge: true,
@@ -1264,8 +1309,12 @@ export class JianghuGameLoop {
       slot: slot === 'random' ? undefined : slot,
     });
     if (this.isEndlessActive()) {
+      this.endlessSilver -= recipe.silverCost;
+      this.endlessMaterials = consumeMaterials(this.endlessMaterials, recipe.materials);
       this.endlessInventory = [item, ...this.endlessInventory];
     } else {
+      this.save.silver -= recipe.silverCost;
+      this.save.materials = consumeMaterials(this.save.materials, recipe.materials);
       this.save.inventory = [item, ...this.save.inventory];
       persistSave(this.save);
     }
@@ -1297,16 +1346,23 @@ export class JianghuGameLoop {
     if (!recipe) {
       return { ok: false, reason: '已达最高强化等级 +5' };
     }
-    if (this.save.silver < recipe.silverCost) {
-      return { ok: false, reason: `碎银不足（${this.save.silver}/${recipe.silverCost}）` };
+    const activeSilver = this.getActiveSilver();
+    const activeMaterials = this.getActiveMaterials();
+    if (activeSilver < recipe.silverCost) {
+      return { ok: false, reason: `碎银不足（${activeSilver}/${recipe.silverCost}）` };
     }
-    const matCheck = canAffordMaterials(this.save.materials, recipe.materials);
+    const matCheck = canAffordMaterials(activeMaterials, recipe.materials);
     if (!matCheck.ok) {
       return { ok: false, reason: matCheck.missingLabel ?? '材料不足' };
     }
 
-    this.save.silver -= recipe.silverCost;
-    this.save.materials = consumeMaterials(this.save.materials, recipe.materials);
+    if (this.isEndlessActive()) {
+      this.endlessSilver -= recipe.silverCost;
+      this.endlessMaterials = consumeMaterials(this.endlessMaterials, recipe.materials);
+    } else {
+      this.save.silver -= recipe.silverCost;
+      this.save.materials = consumeMaterials(this.save.materials, recipe.materials);
+    }
     const upgraded = applyEnhancementToItem(target, recipe.toLevel);
 
     if (foundSlot) {
@@ -2454,18 +2510,16 @@ export class JianghuGameLoop {
     const tierCfg = getDifficultyTierConfig(this.save.difficulty);
     const chapterXpScale = 1 + (this.arena.chapter - 1) * 0.5;
     const xpGain = Math.round(def.xpReward * chapterXpScale * tierCfg.rewardMult);
-    const silverGain = Math.round(def.silverReward * (1 + (this.arena.chapter - 1) * 0.25) * tierCfg.rewardMult);
     this.killCount += 1;
     this.save.totalKills += 1;
     this.save.xp += xpGain;
-    this.save.silver += silverGain;
     this.score += Math.round((def.scoreReward + this.combo * 12) * tierCfg.rewardMult);
     this.save.bestScore = Math.max(this.save.bestScore, this.score);
 
     this.incrementQuestProgress('kills', 1);
     if (isBoss) {
       this.incrementQuestProgress('boss', 1);
-      this.showNotice(`击破「${e.name}」！修为 +${xpGain} · 碎银 +${silverGain}`);
+      this.showNotice(`击破「${e.name}」！修为 +${xpGain}`);
     }
 
     this.hitstopTimer = Math.max(this.hitstopTimer, (isBoss ? 0.1 : 0.055) * this.stats.hitstopMult);
@@ -2545,6 +2599,10 @@ export class JianghuGameLoop {
     };
 
     const tierCfg = getDifficultyTierConfig(this.save.difficulty);
+    const effectiveChapter = this.isEndlessActive()
+      ? Math.min(6, 1 + Math.floor((this.wave - 1) / 3))
+      : this.arena.chapter;
+
     if (isBoss) {
       // Drastically lowered boss drop rates while keeping final boss rewarding
       const bossGearChance = isFinalWaveBoss ? 0.72 : 0.42;
@@ -2568,28 +2626,27 @@ export class JianghuGameLoop {
           pop('manual_fragment', undefined, undefined, bonusFrag);
         }
       }
-      if (Math.random() < (isFinalWaveBoss ? 0.9 : 0.65)) {
-        pop(
-          'silver',
-          undefined,
-          Math.round(
-            (isFinalWaveBoss ? 38 : 24) *
-              (1 + (this.arena.chapter - 1) * 0.2) *
-              tierCfg.rewardMult
-          )
-        );
+      const bossSilver = rollEnemySilverDrop({
+        isBoss: true,
+        isFinalBoss: isFinalWaveBoss || (this.isEndlessActive() && this.wave % 9 === 0),
+        arenaChapter: effectiveChapter,
+        difficulty: this.save.difficulty,
+      });
+      if (bossSilver > 0) {
+        pop('silver', undefined, bossSilver);
       }
       pop('elixir', undefined, 45);
       return;
     }
 
-    // Regular enemies: substantially lowered silver (34%), material (12%), and equipment (6%) drop rates
-    if (Math.random() < 0.34) {
-      pop(
-        'silver',
-        undefined,
-        Math.round((6 + Math.floor(Math.random() * 8)) * (1 + (this.arena.chapter - 1) * 0.16) * tierCfg.rewardMult)
-      );
+    // Regular enemies: tiered silver drop (1-2 on Ch1 Diff1, scaling by map & difficulty)
+    const mobSilver = rollEnemySilverDrop({
+      isBoss: false,
+      arenaChapter: effectiveChapter,
+      difficulty: this.save.difficulty,
+    });
+    if (mobSilver > 0) {
+      pop('silver', undefined, mobSilver);
     }
     popMaterial(false, false);
     const r = Math.random();
@@ -2667,8 +2724,12 @@ export class JianghuGameLoop {
   private collectLootDrop(d: LootDrop): void {
     const p = this.player;
     if (d.kind === 'silver') {
-      const amt = d.amount ?? 15;
-      this.save.silver += amt;
+      const amt = d.amount ?? 1;
+      if (this.isEndlessActive()) {
+        this.endlessSilver += amt;
+      } else {
+        this.save.silver += amt;
+      }
       this.spawnFloatingText(p.x, p.y - 34, `+${amt} 碎银`, '#e8bd63', 0.96);
       this.audio.playChime(true);
     } else if (d.kind === 'elixir') {
@@ -2696,12 +2757,20 @@ export class JianghuGameLoop {
       this.audio.playChime(true);
     } else if (d.kind === 'material' && d.materialInfo) {
       const m = d.materialInfo;
-      this.save.materials = addMaterial(
-        this.save.materials,
-        m.materialId as Parameters<typeof addMaterial>[1],
-        m.count
-      );
-      persistSave(this.save);
+      if (this.isEndlessActive()) {
+        this.endlessMaterials = addMaterial(
+          this.endlessMaterials,
+          m.materialId as Parameters<typeof addMaterial>[1],
+          m.count
+        );
+      } else {
+        this.save.materials = addMaterial(
+          this.save.materials,
+          m.materialId as Parameters<typeof addMaterial>[1],
+          m.count
+        );
+        persistSave(this.save);
+      }
       this.spawnFloatingText(
         p.x,
         p.y - 46,
@@ -2811,17 +2880,16 @@ export class JianghuGameLoop {
       this.save.bestCombo = Math.max(this.save.bestCombo, this.combo);
       if (this.save.gameMode === 'endless') {
         this.save.bestEndlessWave = Math.max(this.save.bestEndlessWave, this.wave);
-        // In Endless Mode, equipment cannot be brought in nor brought out.
-        // Permanent story equipment is completely protected and untouched.
+        // In Endless Mode, gear, materials, and silver cannot be brought in nor brought out.
+        // Permanent story resources are completely protected and untouched.
         this.lastDeathPenalty = {
           silverLost: 0,
           droppedItem: null,
           droppedFrom: null,
         };
-        this.endlessEquipped = createEmptyEquipped();
-        this.endlessInventory = [];
+        this.resetEndlessState();
         persistSave(this.save);
-        this.showNotice(`无尽试炼力竭！止步第 ${this.wave} 阵，主线装备完好无损`);
+        this.showNotice(`无尽试炼力竭！止步第 ${this.wave} 阵，主线装备、材料与碎银完好无损`);
       } else {
         const penalty = applyDeathPenalty(this.save);
         this.save.silver = penalty.nextSilver;
@@ -3679,7 +3747,7 @@ export class JianghuGameLoop {
       neili: Math.round(this.player.neili),
       maxNeili: Math.round(this.player.maxNeili),
       xp: Math.round(this.save.xp),
-      silver: Math.round(this.save.silver),
+      silver: Math.round(this.getActiveSilver()),
       sectRep: Math.round(this.save.sectRep),
       realmLabel: getRealmLabel(this.save.xp, this.save.unlockedMeridians.length),
       combo: this.combo,
@@ -3740,6 +3808,8 @@ export class JianghuGameLoop {
       aiSparringActive: this.aiSparringActive,
       saveProgress: {
         ...this.save,
+        silver: Math.round(this.getActiveSilver()),
+        materials: { ...this.getActiveMaterials() },
         equipped: this.getActiveEquipped(),
         inventory: this.getActiveInventory(),
       },

@@ -84,3 +84,50 @@ export function addDropToInventory(
 ): EquipmentItem[] {
   return [item, ...inventory];
 }
+
+export interface EndlessResourcesState {
+  equipped: EquippedSlots;
+  inventory: EquipmentItem[];
+  silver: number;
+  materials: Record<string, number>;
+}
+
+export function createEmptyEndlessMaterials(): Record<string, number> {
+  return {
+    iron_sand: 0,
+    cold_steel: 0,
+    xuantie: 0,
+    shenbing_sui: 0,
+  };
+}
+
+export function createEmptyEndlessResources(): EndlessResourcesState {
+  return {
+    equipped: createEmptyEquipped(),
+    inventory: [],
+    silver: 0,
+    materials: createEmptyEndlessMaterials(),
+  };
+}
+
+export function resolveActiveResources(
+  save: Pick<SaveProgress, 'equipped' | 'inventory' | 'silver' | 'materials' | 'gameMode'>,
+  isEndlessActive: boolean,
+  endlessState: EndlessResourcesState
+): EndlessResourcesState {
+  if (isEndlessActive && save.gameMode === 'endless') {
+    return {
+      equipped: endlessState.equipped,
+      inventory: endlessState.inventory,
+      silver: endlessState.silver,
+      materials: endlessState.materials,
+    };
+  }
+  return {
+    equipped: save.equipped,
+    inventory: save.inventory,
+    silver: save.silver,
+    materials: save.materials,
+  };
+}
+

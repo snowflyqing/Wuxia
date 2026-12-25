@@ -235,22 +235,30 @@ export function EquipmentModal({
           </button>
         </div>
 
-        {/* Endless Mode Equipment Isolation Notice */}
-        {modalTab === 'gear' && hud.gameMode === 'endless' && hud.gameState !== 'title' ? (
+        {/* Endless Mode Resource Isolation Notice */}
+        {(modalTab === 'gear' || modalTab === 'forge') &&
+        hud.gameMode === 'endless' &&
+        hud.gameState !== 'title' ? (
           <div
             data-testid="endless-bag-banner"
             className="flex shrink-0 items-center gap-2 border-b border-[#79b8e6]/40 bg-[#162734] px-4 py-2 text-xs text-[#b8e1ff]"
           >
             <ShieldAlert className="h-4 w-4 shrink-0 text-[#79b8e6]" />
-            <span>【无尽试炼·本局专属装备】试炼中获取的装备仅限本局使用，离场后不带出；主线装备亦不可带入，全凭本局摸索破阵！</span>
+            <span>
+              【无尽试炼·本局独立】本局拾取或分解所得的装备、材料与碎银仅限当前无尽模式使用与合成，离场后不带出；主线资源亦不可带入！
+            </span>
           </div>
-        ) : modalTab === 'gear' && hud.gameState === 'title' && hud.gameMode === 'endless' ? (
+        ) : (modalTab === 'gear' || modalTab === 'forge') &&
+          hud.gameState === 'title' &&
+          hud.gameMode === 'endless' ? (
           <div
             data-testid="title-endless-bag-banner"
             className="flex shrink-0 items-center gap-2 border-b border-[#e8bd63]/40 bg-[#292215] px-4 py-2 text-xs text-[#f4dfab]"
           >
             <ShieldAlert className="h-4 w-4 shrink-0 text-[#e8bd63]" />
-            <span>【主线永久行囊】当前选定为「无限模式」：进入无尽试炼时将无法带入此处的装备（开局自零起步），局内所获装备亦不会带出。</span>
+            <span>
+              【主线永久行囊】当前选定为「无限模式」：进入无尽试炼时主线装备、材料与碎银均不带入（自零起步），局内所获与分解所得亦不会带出。
+            </span>
           </div>
         ) : null}
 

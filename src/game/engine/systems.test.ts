@@ -462,7 +462,9 @@ test('sects match requested archetypes: balanced Huashan, ranged fragile high-ne
 import { EquipmentItem } from '../types';
 import {
   createEmptyEndlessEquipment,
+  createEmptyEndlessResources,
   resolveActiveEquipment,
+  resolveActiveResources,
   equipItemInState,
   unequipSlotInState,
   addDropToInventory,
@@ -578,6 +580,45 @@ test('sect skills are ordinary techniques and supreme manuals require fragments 
   assert.equal(okRes.fragments[getFragmentKey('zixia_shengong', 5)], undefined);
   assert.equal(canSynthesizeManual(okRes.fragments, okRes.ownedIds, 'zixia_shengong').ok, false);
 });
+
+test('endless mode strictly isolates silver and salvaged/dropped materials from story save', () => {
+  const storySave = createDefaultSave();
+  storySave.silver = 500;
+  storySave.materials = {
+    iron_sand: 12,
+    cold_steel: 6,
+    xuantie: 3,
+    shenbing_sui: 1,
+  };
+
+  // In story mode / title screen, active resources reflect story save
+  const storyActive = resolveActiveResources(storySave, false, createEmptyEndlessResources());
+  assert.equal(storyActive.silver, 500);
+  assert.equal(storyActive.materials.iron_sand, 12);
+
+  // Entering Endless Mode starts with 0 silver and 0 materials regardless of story wealth
+  storySave.gameMode = 'endless';
+  const endlessRun = createEmptyEndlessResources();
+  const endlessActive = resolveActiveResources(storySave, true, endlessRun);
+  assert.equal(endlessActive.silver, 0, 'Story silver must NOT enter endless mode');
+  assert.equal(endlessActive.materials.iron_sand, 0, 'Story materials must NOT enter endless mode');
+  assert.equal(endlessActive.materials.cold_steel, 0);
+  assert.equal(endlessActive.materials.xuantie, 0);
+  assert.equal(endlessActive.materials.shenbing_sui, 0);
+
+  // Acquiring silver/materials or salvaging inside endless mode stays scoped to endlessRun
+  endlessRun.silver += 45;
+  endlessRun.materials.iron_sand += 2;
+  assert.equal(resolveActiveResources(storySave, true, endlessRun).silver, 45);
+  assert.equal(resolveActiveResources(storySave, true, endlessRun).materials.iron_sand, 2);
+
+  // Exiting endless mode resets temporary resources and leaves story save completely untouched
+  const afterExit = resolveActiveResources(storySave, false, createEmptyEndlessResources());
+  assert.equal(afterExit.silver, 500);
+  assert.equal(afterExit.materials.iron_sand, 12);
+  assert.equal(afterExit.materials.shenbing_sui, 1);
+});
+
 
 
 
