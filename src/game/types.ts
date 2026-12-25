@@ -182,6 +182,8 @@ export interface EquipmentItem {
   slot: EquipSlot;
   rarity: ItemRarity;
   level?: number;
+  enhanceLevel?: number;
+  baseBonuses?: Partial<StatModifiers>;
   desc: string;
   bladeColor?: string;
   sellSilver: number;
@@ -204,7 +206,7 @@ export interface LootDrop {
   vx: number;
   vy: number;
   vz: number;
-  kind: 'equipment' | 'elixir' | 'silver' | 'manual_fragment';
+  kind: 'equipment' | 'elixir' | 'silver' | 'manual_fragment' | 'material';
   item?: EquipmentItem;
   amount?: number;
   fragmentInfo?: {
@@ -212,6 +214,16 @@ export interface LootDrop {
     manualName: string;
     fragmentIndex: 1 | 2 | 3 | 4 | 5;
     key: string;
+  };
+  materialInfo?: {
+    materialId: string;
+    name: string;
+    short: string;
+    rarity: ItemRarity;
+    count: number;
+    color: string;
+    bg: string;
+    border: string;
   };
   life: number;
   bobPhase: number;
@@ -452,6 +464,7 @@ export interface SaveProgress {
   manualFragments: Record<string, number>;
   ownedManualIds: string[];
   equippedManualId: string | null;
+  materials: Record<string, number>;
 }
 
 export interface DeathPenaltyReport {

@@ -12,6 +12,18 @@ import {
   rebalanceEquipmentItem,
   rollEquipmentDrop,
 } from '../data/equipment';
+import {
+  CRAFT_RECIPES,
+  MATERIALS,
+  MAX_ENHANCE_LEVEL,
+  applyEnhancementToItem,
+  canAffordMaterials,
+  consumeMaterials,
+  getEnhanceRecipe,
+  getSalvageMaterialId,
+  rollCraftedRarity,
+  rollMaterialDrop,
+} from '../data/materials';
 import { BUILT_IN_MODS } from '../data/mods';
 import {
   ARENA_LEVEL_RANGES,
@@ -72,7 +84,7 @@ test('rebalanceEquipmentItem downgrades legacy overpowered saved items', () => {
 });
 
 test('equipment drop rate and rarity odds are lowered appropriately', () => {
-  assert.ok(ENEMY_EQUIPMENT_DROP_CHANCE <= 0.25);
+  assert.ok(ENEMY_EQUIPMENT_DROP_CHANCE <= 0.1);
 
   const bossLow = rollEquipmentDrop({ isBoss: true, rng: () => 0.99 });
   const bossMid = rollEquipmentDrop({ isBoss: true, rng: () => 0.25 });
@@ -201,8 +213,15 @@ test('expanded equipment pool covers all 6 map level brackets with 74 weapon/arm
   assert.equal(LEVEL_EXP_TABLE.length, MAX_PLAYER_LEVEL);
   assert.equal(MAX_PLAYER_LEVEL, 60);
   assert.equal(getPlayerLevel(0), 1);
+  assert.ok(LEVEL_EXP_TABLE[1] >= 450, 'Lv.2 should require at least 450 XP');
+  assert.ok(LEVEL_EXP_TABLE[5] >= 3500, 'Lv.6 should require at least 3,500 XP');
+  assert.ok(LEVEL_EXP_TABLE[59] >= 500000, 'Lv.60 should require at least 500,000 XP');
   assert.equal(getPlayerLevel(LEVEL_EXP_TABLE[5]), 6);
   assert.equal(getPlayerLevel(LEVEL_EXP_TABLE[59]), 60);
+  for (let i = 0; i < ARENAS.length; i++) {
+    const startLvl = ARENAS[i].levelRange[0];
+    assert.equal(ARENAS[i].recommendedXp, LEVEL_EXP_TABLE[startLvl - 1]);
+  }
 
   assert.deepEqual(ARENAS[0].levelRange, [1, 5]);
   assert.deepEqual(ARENAS[1].levelRange, [6, 15]);
@@ -246,4 +265,69 @@ test('expanded equipment pool covers all 6 map level brackets with 74 weapon/arm
   const lowCommon = rollEquipmentDrop({ arenaChapter: 1, levelRange: [1, 5], rng: () => 0.9 });
   const highCommon = rollEquipmentDrop({ arenaChapter: 6, levelRange: [46, 60], rng: () => 0.9 });
   assert.ok(highCommon.sellSilver > lowCommon.sellSilver * 2);
+});
+
+test('forging materials have 4 rarities, craft guarantees, and enhancement escalates up to +5', () => {
+  assert.equal(MATERIALS.length, 4);
+  assert.equal(CRAFT_RECIPES.length, 4);
+  assert.equal(MAX_ENHANCE_LEVEL, 5);
+
+  // Crafting rarity floors
+  assert.equal(rollCraftedRarity('legendary', () => 0.99), 'legendary');
+  assert.ok(['epic', 'legendary'].includes(rollCraftedRarity('epic', () => 0.99)));
+  assert.ok(['rare', 'epic', 'legendary'].includes(rollCraftedRarity('rare', () => 0.99)));
+
+  // Material drops: drastically lowered rates; high roll returns null even for final boss
+  assert.equal(rollMaterialDrop({ arenaChapter: 1, rng: () => 0.9 }), null);
+  assert.equal(rollMaterialDrop({ arenaChapter: 1, rng: () => 0.3 }), null);
+  assert.equal(rollMaterialDrop({ isFinalBoss: true, arenaChapter: 1, rng: () => 0.9 }), null);
+
+  // When material does drop on final/mini boss, quality matches high tier
+  const finalDrop = rollMaterialDrop({ isFinalBoss: true, arenaChapter: 1, rng: () => 0.2 });
+  assert.ok(finalDrop);
+  assert.ok(finalDrop.materialId === 'shenbing_sui' || finalDrop.materialId === 'xuantie');
+
+  const bossDrop = rollMaterialDrop({ isBoss: true, arenaChapter: 6, rng: () => 0.1 });
+  assert.ok(bossDrop);
+  assert.equal(bossDrop.materialId, 'shenbing_sui');
+
+  // Salvage material yields strictly one tier lower; white/common yields null (silver only)
+  assert.equal(getSalvageMaterialId('common'), null);
+  assert.equal(getSalvageMaterialId('rare'), 'iron_sand');
+  assert.equal(getSalvageMaterialId('epic'), 'cold_steel');
+  assert.equal(getSalvageMaterialId('legendary'), 'xuantie');
+
+  // Enhancement recipe escalation: +1 uses iron_sand, +2 uses cold_steel, +3 uses cold_steel+xuantie, +4 uses xuantie, +5 uses xuantie+shenbing_sui
+  const r1 = getEnhanceRecipe(0, 10)!;
+  const r2 = getEnhanceRecipe(1, 10)!;
+  const r3 = getEnhanceRecipe(2, 10)!;
+  const r4 = getEnhanceRecipe(3, 10)!;
+  const r5 = getEnhanceRecipe(4, 10)!;
+  const r6 = getEnhanceRecipe(5, 10);
+
+  assert.equal(r1.materials[0].materialId, 'iron_sand');
+  assert.equal(r2.materials[0].materialId, 'cold_steel');
+  assert.ok(r3.materials.some((m) => m.materialId === 'xuantie'));
+  assert.ok(r4.materials.some((m) => m.materialId === 'xuantie'));
+  assert.ok(r5.materials.some((m) => m.materialId === 'shenbing_sui'));
+  assert.equal(r6, null, 'Cannot enhance past +5');
+
+  assert.ok(r5.silverCost > r4.silverCost && r4.silverCost > r3.silverCost);
+
+  // Applying enhancement scales stats deterministically and caps at +5 (and keeps critChanceFlat fractional)
+  const baseSword = rollEquipmentDrop({ arenaChapter: 1, levelRange: [1, 5], slot: 'weapon', forcedRarity: 'rare', rng: () => 0.5 });
+  const baseDmg = baseSword.bonuses.damagePct ?? 0;
+  const plus5 = applyEnhancementToItem(baseSword, 5);
+  assert.equal(plus5.enhanceLevel, 5);
+  assert.ok((plus5.bonuses.damagePct ?? 0) > baseDmg * 1.5);
+  assert.ok((plus5.bonuses.critChanceFlat ?? 0) < 0.2, `critChanceFlat should stay fractional, got ${plus5.bonuses.critChanceFlat}`);
+  const capped = applyEnhancementToItem(plus5, 9);
+  assert.equal(capped.enhanceLevel, 5);
+
+  // Material afford & consume
+  const stash = { iron_sand: 3, cold_steel: 0, xuantie: 0, shenbing_sui: 0 };
+  assert.equal(canAffordMaterials(stash, r1.materials).ok, true);
+  assert.equal(canAffordMaterials(stash, r2.materials).ok, false);
+  const after = consumeMaterials(stash, r1.materials);
+  assert.equal(after.iron_sand, 1);
 });

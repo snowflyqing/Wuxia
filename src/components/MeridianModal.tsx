@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { MERIDIAN_NODES, canUnlockMeridian } from '../game/data/meridians';
+import { MERIDIAN_NODES, canUnlockMeridian, getEffectiveMeridianCost } from '../game/data/meridians';
 import { getRealmLabel } from '../game/data/sects';
 import { HudSnapshot } from '../game/types';
 
@@ -26,6 +26,8 @@ export function MeridianModal({ hud, onUnlock, onClose }: MeridianModalProps) {
   const [feedback, setFeedback] = useState<string>('');
   const unlocked = hud.saveProgress.unlockedMeridians;
   const selectedNode = MERIDIAN_NODES.find((n) => n.id === selectedId) ?? MERIDIAN_NODES[0];
+  const currentCost = getEffectiveMeridianCost(selectedNode, unlocked.length);
+  const costMultiplier = Math.pow(2, unlocked.length);
   const check = canUnlockMeridian(selectedNode.id, unlocked, hud.xp);
 
   const handleBreakthrough = () => {
@@ -148,7 +150,14 @@ export function MeridianModal({ hud, onUnlock, onClose }: MeridianModalProps) {
               </p>
 
               <div className="tabular-nums space-y-1 text-xs text-[#c2ccc8]">
-                <div>冲穴消耗：修为 {selectedNode.cost}</div>
+                <div>
+                  冲穴消耗：修为 <span className="font-bold text-[#e8bd63]">{currentCost}</span>
+                  {!unlocked.includes(selectedNode.id) && (
+                    <span className="ml-1.5 text-[11px] text-[#9eb0aa]">
+                      （基础 {selectedNode.cost} ×{costMultiplier} · 第 {unlocked.length + 1} 穴）
+                    </span>
+                  )}
+                </div>
                 {selectedNode.requires && (
                   <div>
                     前置穴位：{MERIDIAN_NODES.find((n) => n.id === selectedNode.requires)?.name}
@@ -181,7 +190,7 @@ export function MeridianModal({ hud, onUnlock, onClose }: MeridianModalProps) {
                     : check.reason}
               </button>
               <p className="text-[11px] text-[#9aa8a3]">
-                提示：击敌、招架弹反、完成任务与奇遇皆可获得修为。
+                提示：每贯通一穴，后续所有穴位所需修为翻倍；击敌、招架弹反、任务与奇遇皆可获得修为。
               </p>
             </div>
           </div>

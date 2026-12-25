@@ -9,9 +9,9 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '任脉',
     x: 150,
     y: 255,
-    cost: 40,
-    effectLabel: '真气上限 +20',
-    bonuses: { maxNeiliFlat: 20 },
+    cost: 400,
+    effectLabel: '真气上限 +6',
+    bonuses: { maxNeiliFlat: 6 },
   },
   {
     id: 'ren_dantian',
@@ -20,10 +20,10 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '任脉',
     x: 150,
     y: 215,
-    cost: 70,
+    cost: 700,
     requires: 'ren_huiyin',
-    effectLabel: '回气速度 +3.5/秒 · 生命 +20',
-    bonuses: { neiliRegenFlat: 3.5, maxHpFlat: 20 },
+    effectLabel: '回气基础 +0.4/秒 · 生命 +6',
+    bonuses: { neiliRegenFlat: 0.4, maxHpFlat: 6 },
   },
   {
     id: 'ren_shanzhong',
@@ -32,10 +32,10 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '任脉',
     x: 150,
     y: 162,
-    cost: 110,
+    cost: 1100,
     requires: 'ren_dantian',
-    effectLabel: '生命 +35 · 内力 +25',
-    bonuses: { maxHpFlat: 35, maxNeiliFlat: 25 },
+    effectLabel: '生命 +10 · 内力 +8',
+    bonuses: { maxHpFlat: 10, maxNeiliFlat: 8 },
   },
   {
     id: 'ren_baihui',
@@ -44,10 +44,10 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '任脉',
     x: 150,
     y: 66,
-    cost: 180,
+    cost: 1800,
     requires: 'ren_shanzhong',
-    effectLabel: '暴击率 +10% · 吸血 +6%',
-    bonuses: { critChanceFlat: 0.1, lifestealPct: 0.06 },
+    effectLabel: '暴击率 +2% · 吸血 +1.5%',
+    bonuses: { critChanceFlat: 0.02, lifestealPct: 0.015 },
   },
 
   // 督脉 (Du Mai — Power & Knockback)
@@ -58,9 +58,9 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '督脉',
     x: 198,
     y: 225,
-    cost: 50,
-    effectLabel: '招式威力 +12%',
-    bonuses: { damagePct: 0.12 },
+    cost: 500,
+    effectLabel: '招式威力 +3%',
+    bonuses: { damagePct: 0.03 },
   },
   {
     id: 'du_dazhui',
@@ -69,10 +69,10 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '督脉',
     x: 208,
     y: 145,
-    cost: 90,
+    cost: 900,
     requires: 'du_mingmen',
-    effectLabel: '击退力道 +25% · 威力 +10%',
-    bonuses: { knockbackPct: 0.25, damagePct: 0.1 },
+    effectLabel: '击退力道 +6% · 威力 +3%',
+    bonuses: { knockbackPct: 0.06, damagePct: 0.03 },
   },
   {
     id: 'du_fengfu',
@@ -81,10 +81,10 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '督脉',
     x: 188,
     y: 92,
-    cost: 150,
+    cost: 1500,
     requires: 'du_dazhui',
-    effectLabel: '招架判定 +0.08秒 · 威力 +14%',
-    bonuses: { parryWindowFlat: 0.08, damagePct: 0.14 },
+    effectLabel: '招架判定 +0.02秒 · 威力 +4%',
+    bonuses: { parryWindowFlat: 0.02, damagePct: 0.04 },
   },
 
   // 冲脉 (Chong Mai — Speed & Blade Flow)
@@ -95,9 +95,9 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '冲脉',
     x: 84,
     y: 175,
-    cost: 45,
-    effectLabel: '出招攻速 +12%',
-    bonuses: { attackSpeedPct: 0.12 },
+    cost: 450,
+    effectLabel: '出招攻速 +3%',
+    bonuses: { attackSpeedPct: 0.03 },
   },
   {
     id: 'chong_hegu',
@@ -106,10 +106,10 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '冲脉',
     x: 62,
     y: 235,
-    cost: 85,
+    cost: 850,
     requires: 'chong_quchi',
-    effectLabel: '暴击率 +8% · 攻速 +10%',
-    bonuses: { critChanceFlat: 0.08, attackSpeedPct: 0.1 },
+    effectLabel: '暴击率 +2% · 攻速 +3%',
+    bonuses: { critChanceFlat: 0.02, attackSpeedPct: 0.03 },
   },
   {
     id: 'chong_laogong',
@@ -118,10 +118,10 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '冲脉',
     x: 236,
     y: 205,
-    cost: 120,
+    cost: 1200,
     requires: 'du_mingmen',
-    effectLabel: '生命吸取 +8% · 回气 +2.5/秒',
-    bonuses: { lifestealPct: 0.08, neiliRegenFlat: 2.5 },
+    effectLabel: '生命吸取 +2% · 回气基础 +0.3/秒',
+    bonuses: { lifestealPct: 0.02, neiliRegenFlat: 0.3 },
   },
 
   // 带脉 (Dai Mai — Qinggong & Footwork)
@@ -132,9 +132,9 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '带脉',
     x: 118,
     y: 315,
-    cost: 45,
-    effectLabel: '轻功身法 +10%',
-    bonuses: { moveSpeedPct: 0.1 },
+    cost: 450,
+    effectLabel: '轻功身法 +3%',
+    bonuses: { moveSpeedPct: 0.03 },
   },
   {
     id: 'dai_yongquan',
@@ -143,10 +143,10 @@ export const MERIDIAN_NODES: MeridianNode[] = [
     meridianLabel: '带脉',
     x: 184,
     y: 345,
-    cost: 95,
+    cost: 950,
     requires: 'dai_zusanli',
-    effectLabel: '轻功冷却 -22% · 身法 +8%',
-    bonuses: { dashCooldownPct: 0.22, moveSpeedPct: 0.08 },
+    effectLabel: '轻功冷却 -5% · 身法 +2%',
+    bonuses: { dashCooldownPct: 0.05, moveSpeedPct: 0.02 },
   },
 ];
 
@@ -183,11 +183,28 @@ export function mergeStatModifiers(
   };
 }
 
+/**
+ * Each unlocked meridian doubles the XP cost required for the next breakthrough.
+ * Base node costs are already scaled 10x from original values.
+ */
+export function getEffectiveMeridianCost(
+  nodeOrId: MeridianNode | string,
+  unlockedCount: number
+): number {
+  const node =
+    typeof nodeOrId === 'string'
+      ? MERIDIAN_NODES.find((n) => n.id === nodeOrId)
+      : nodeOrId;
+  if (!node) return 0;
+  const mult = Math.pow(2, Math.max(0, Math.floor(unlockedCount)));
+  return Math.round(node.cost * mult);
+}
+
 export function canUnlockMeridian(
   nodeId: string,
   unlocked: string[],
   xp: number
-): { ok: boolean; reason?: string } {
+): { ok: boolean; reason?: string; cost?: number } {
   const node = MERIDIAN_NODES.find((n) => n.id === nodeId);
   if (!node) return { ok: false, reason: '未知穴位' };
   if (unlocked.includes(nodeId)) return { ok: false, reason: '已贯通' };
@@ -195,8 +212,9 @@ export function canUnlockMeridian(
     const req = MERIDIAN_NODES.find((n) => n.id === node.requires);
     return { ok: false, reason: `需先贯通「${req?.name ?? node.requires}」` };
   }
-  if (xp < node.cost) return { ok: false, reason: `修为不足（需 ${node.cost}）` };
-  return { ok: true };
+  const cost = getEffectiveMeridianCost(node, unlocked.length);
+  if (xp < cost) return { ok: false, reason: `修为不足（需 ${cost}）`, cost };
+  return { ok: true, cost };
 }
 
 export function aggregateMeridianBonuses(unlocked: string[]): StatModifiers {

@@ -114,11 +114,11 @@ export const SECTS: Record<SectId, SectConfig> = {
 export const SECT_LIST: SectConfig[] = Object.values(SECTS);
 
 export function getRealmLabel(xp: number, meridianCount: number): string {
-  const power = xp + meridianCount * 120;
-  if (power >= 2000) return '返璞归真 · 绝顶宗师';
-  if (power >= 1200) return '登峰造极 · 一代豪侠';
-  if (power >= 650) return '炉火纯青 · 江湖名宿';
-  if (power >= 300) return '小有所成 · 门派精英';
-  if (power >= 100) return '初窥门径 · 执剑少侠';
+  const power = xp + meridianCount * 900;
+  if (power >= 120000) return '返璞归真 · 绝顶宗师';
+  if (power >= 45000) return '登峰造极 · 一代豪侠';
+  if (power >= 15000) return '炉火纯青 · 江湖名宿';
+  if (power >= 3750) return '小有所成 · 门派精英';
+  if (power >= 450) return '初窥门径 · 执剑少侠';
   return '初入江湖 · 无名新秀';
 }

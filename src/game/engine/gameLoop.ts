@@ -2,7 +2,6 @@ import { ARENAS } from '../data/arenas';
 import {
   ENEMY_ELIXIR_DROP_THRESHOLD,
   ENEMY_EQUIPMENT_DROP_CHANCE,
-  FORGE_COST_SILVER,
   RARITY_META,
   createEmptyEquipped,
   rebalanceEquipmentItem,
@@ -14,7 +13,24 @@ import {
   rollFinalBossManualFragment,
   synthesizeManual as synthesizeManualPure,
 } from '../data/manuals';
-import { EMPTY_MODIFIERS, canUnlockMeridian, mergeStatModifiers } from '../data/meridians';
+import {
+  MATERIAL_BY_ID,
+  addMaterial,
+  applyEnhancementToItem,
+  canAffordMaterials,
+  consumeMaterials,
+  getCraftRecipe,
+  getEnhanceRecipe,
+  getSalvageMaterialId,
+  rollCraftedRarity,
+  rollMaterialDrop,
+} from '../data/materials';
+import {
+  EMPTY_MODIFIERS,
+  canUnlockMeridian,
+  getEffectiveMeridianCost,
+  mergeStatModifiers,
+} from '../data/meridians';
 import { BUILT_IN_MODS } from '../data/mods';
 import { QIYU_EVENTS, STORY_QUESTS } from '../data/quests';
 import { SECTS, getRealmLabel } from '../data/sects';
@@ -35,6 +51,7 @@ import {
   GameMode,
   GameState,
   HudSnapshot,
+  ItemRarity,
   LootDrop,
   Projectile,
   QiyuChoice,
@@ -146,6 +163,12 @@ export function createDefaultSave(): SaveProgress {
     manualFragments: {},
     ownedManualIds: [],
     equippedManualId: null,
+    materials: {
+      iron_sand: 4,
+      cold_steel: 2,
+      xuantie: 0,
+      shenbing_sui: 0,
+    },
   };
 }
 
@@ -219,6 +242,17 @@ function loadSave(): SaveProgress {
         typeof parsed.equippedManualId === 'string' && getManualById(parsed.equippedManualId)
           ? parsed.equippedManualId
           : null,
+      materials: (() => {
+        const raw =
+          parsed.materials && typeof parsed.materials === 'object' ? parsed.materials : {};
+        return {
+          iron_sand: typeof raw.iron_sand === 'number' ? Math.max(0, Math.floor(raw.iron_sand)) : 0,
+          cold_steel: typeof raw.cold_steel === 'number' ? Math.max(0, Math.floor(raw.cold_steel)) : 0,
+          xuantie: typeof raw.xuantie === 'number' ? Math.max(0, Math.floor(raw.xuantie)) : 0,
+          shenbing_sui:
+            typeof raw.shenbing_sui === 'number' ? Math.max(0, Math.floor(raw.shenbing_sui)) : 0,
+        };
+      })(),
     };
   } catch {
     return createDefaultSave();
@@ -717,34 +751,15 @@ export class JianghuGameLoop {
   unlockMeridian(nodeId: string): { ok: boolean; reason?: string } {
     const check = canUnlockMeridian(nodeId, this.save.unlockedMeridians, this.save.xp);
     if (!check.ok) return check;
-    const cost = (this.getMeridianCost(nodeId));
+    const cost = getEffectiveMeridianCost(nodeId, this.save.unlockedMeridians.length);
     this.save.xp -= cost;
     this.save.unlockedMeridians = [...this.save.unlockedMeridians, nodeId];
     persistSave(this.save);
     this.reapplyStats();
     this.audio.playChime(true);
-    this.showNotice('经脉贯通，内劲大进！');
+    this.showNotice(`经脉贯通（耗修为 ${cost}），内劲大进！`);
     this.emitHud(true);
     return { ok: true };
-  }
-
-  private getMeridianCost(nodeId: string): number {
-    // imported lazily via data array inside canUnlockMeridian flow
-    const costs: Record<string, number> = {
-      ren_huiyin: 40,
-      ren_dantian: 70,
-      ren_shanzhong: 110,
-      ren_baihui: 180,
-      du_mingmen: 50,
-      du_dazhui: 90,
-      du_fengfu: 150,
-      chong_quchi: 45,
-      chong_hegu: 85,
-      chong_laogong: 120,
-      dai_zusanli: 45,
-      dai_yongquan: 95,
-    };
-    return costs[nodeId] ?? 50;
   }
 
   claimQuest(questId: string): boolean {
@@ -1143,18 +1158,33 @@ export class JianghuGameLoop {
       return;
     }
     const nextInv = inv.filter((i) => i.id !== itemId);
+    const isWhite = item.rarity === 'common';
+    const matId = getSalvageMaterialId(item.rarity);
+    const matDef = matId ? MATERIAL_BY_ID[matId] : null;
+    const xpGain = isWhite ? 0 : item.sellXp;
     if (this.isEndlessActive()) {
       this.endlessInventory = nextInv;
       this.save.silver += item.sellSilver;
-      this.save.xp += item.sellXp;
+      this.save.xp += xpGain;
     } else {
       this.save.inventory = nextInv;
       this.save.silver += item.sellSilver;
-      this.save.xp += item.sellXp;
+      this.save.xp += xpGain;
+      if (matId) {
+        this.save.materials = addMaterial(this.save.materials, matId, 1);
+      }
       persistSave(this.save);
     }
     this.audio.playHit(false);
-    this.showNotice(`分解「${item.name}」：碎银 +${item.sellSilver} · 修为 +${item.sellXp}`);
+    if (isWhite) {
+      this.showNotice(`分解「${item.name}」：碎银 +${item.sellSilver}`);
+    } else {
+      this.showNotice(
+        this.isEndlessActive() || !matDef
+          ? `分解「${item.name}」：碎银 +${item.sellSilver} · 修为 +${xpGain}`
+          : `分解「${item.name}」：碎银 +${item.sellSilver} · 修为 +${xpGain} · ${matDef.name}×1`
+      );
+    }
     this.emitHud(true);
   }
 
@@ -1172,8 +1202,9 @@ export class JianghuGameLoop {
     const targets = inv.filter(canSalvage);
     if (targets.length === 0) return 0;
     const totalSilver = targets.reduce((s, i) => s + i.sellSilver, 0);
-    const totalXp = targets.reduce((s, i) => s + i.sellXp, 0);
+    const totalXp = targets.reduce((s, i) => s + (i.rarity === 'common' ? 0 : i.sellXp), 0);
     const nextInv = inv.filter((i) => !canSalvage(i));
+    let matGainCount = 0;
 
     if (this.isEndlessActive()) {
       this.endlessInventory = nextInv;
@@ -1183,25 +1214,54 @@ export class JianghuGameLoop {
       this.save.inventory = nextInv;
       this.save.silver += totalSilver;
       this.save.xp += totalXp;
+      let mats = this.save.materials;
+      for (const item of targets) {
+        const matId = getSalvageMaterialId(item.rarity);
+        if (matId) {
+          mats = addMaterial(mats, matId, 1);
+          matGainCount += 1;
+        }
+      }
+      this.save.materials = mats;
       persistSave(this.save);
     }
     this.audio.playChime(true);
     const label = maxRarity === 'common' ? '凡品' : '良品及以下';
-    this.showNotice(`分解 ${targets.length} 件${label}：碎银 +${totalSilver} · 修为 +${totalXp}`);
+    if (maxRarity === 'common') {
+      this.showNotice(`分解 ${targets.length} 件${label}：碎银 +${totalSilver}`);
+    } else {
+      this.showNotice(
+        this.isEndlessActive() || matGainCount === 0
+          ? `分解 ${targets.length} 件${label}：碎银 +${totalSilver} · 修为 +${totalXp}`
+          : `分解 ${targets.length} 件${label}：碎银 +${totalSilver} · 修为 +${totalXp} · 低一阶材料×${matGainCount}`
+      );
+    }
     this.emitHud(true);
     return targets.length;
   }
 
-  forgeEquipment(): { ok: boolean; item?: EquipmentItem; reason?: string } {
-    if (this.save.silver < FORGE_COST_SILVER) {
-      return { ok: false, reason: `碎银不足（需 ${FORGE_COST_SILVER}）` };
+  craftEquipment(
+    tier: ItemRarity,
+    slot: EquipSlot | 'random' = 'random'
+  ): { ok: boolean; item?: EquipmentItem; reason?: string } {
+    const recipe = getCraftRecipe(tier);
+    if (this.save.silver < recipe.silverCost) {
+      return { ok: false, reason: `碎银不足（${this.save.silver}/${recipe.silverCost}）` };
     }
-    this.save.silver -= FORGE_COST_SILVER;
+    const matCheck = canAffordMaterials(this.save.materials, recipe.materials);
+    if (!matCheck.ok) {
+      return { ok: false, reason: matCheck.missingLabel ?? '材料不足' };
+    }
+    this.save.silver -= recipe.silverCost;
+    this.save.materials = consumeMaterials(this.save.materials, recipe.materials);
+    const rolledRarity = rollCraftedRarity(tier);
     const item = rollEquipmentDrop({
       isForge: true,
       arenaChapter: this.arena.chapter,
       levelRange: this.arena.levelRange,
       rarityBonus: (this.save.difficulty - 1) * 0.03,
+      forcedRarity: rolledRarity,
+      slot: slot === 'random' ? undefined : slot,
     });
     if (this.isEndlessActive()) {
       this.endlessInventory = [item, ...this.endlessInventory];
@@ -1210,9 +1270,72 @@ export class JianghuGameLoop {
       persistSave(this.save);
     }
     this.audio.playParry();
-    this.showNotice(`锻成 Lv.${item.level ?? 1} ${RARITY_META[item.rarity].label}「${item.name}」！`);
+    this.showNotice(`打造成功：Lv.${item.level ?? 1} ${RARITY_META[item.rarity].label}「${item.name}」！`);
     this.emitHud(true);
     return { ok: true, item };
+  }
+
+  enhanceEquipment(itemId: string): { ok: boolean; item?: EquipmentItem; reason?: string } {
+    const equipped = this.getActiveEquipped();
+    const inv = this.getActiveInventory();
+
+    let foundSlot: EquipSlot | null = null;
+    for (const s of ['weapon', 'armor', 'jade'] as EquipSlot[]) {
+      if (equipped[s]?.id === itemId) {
+        foundSlot = s;
+        break;
+      }
+    }
+    const invIdx = foundSlot ? -1 : inv.findIndex((i) => i.id === itemId);
+    const target = foundSlot ? equipped[foundSlot]! : invIdx >= 0 ? inv[invIdx] : null;
+    if (!target) {
+      return { ok: false, reason: '未找到目标装备' };
+    }
+
+    const curEnhance = target.enhanceLevel ?? 0;
+    const recipe = getEnhanceRecipe(curEnhance, target.level ?? 1);
+    if (!recipe) {
+      return { ok: false, reason: '已达最高强化等级 +5' };
+    }
+    if (this.save.silver < recipe.silverCost) {
+      return { ok: false, reason: `碎银不足（${this.save.silver}/${recipe.silverCost}）` };
+    }
+    const matCheck = canAffordMaterials(this.save.materials, recipe.materials);
+    if (!matCheck.ok) {
+      return { ok: false, reason: matCheck.missingLabel ?? '材料不足' };
+    }
+
+    this.save.silver -= recipe.silverCost;
+    this.save.materials = consumeMaterials(this.save.materials, recipe.materials);
+    const upgraded = applyEnhancementToItem(target, recipe.toLevel);
+
+    if (foundSlot) {
+      const nextEquipped = { ...equipped, [foundSlot]: upgraded };
+      if (this.isEndlessActive()) {
+        this.endlessEquipped = nextEquipped;
+      } else {
+        this.save.equipped = nextEquipped;
+        persistSave(this.save);
+      }
+      this.reapplyStats();
+    } else {
+      const nextInv = inv.map((it, idx) => (idx === invIdx ? upgraded : it));
+      if (this.isEndlessActive()) {
+        this.endlessInventory = nextInv;
+      } else {
+        this.save.inventory = nextInv;
+        persistSave(this.save);
+      }
+    }
+
+    this.audio.playParry();
+    this.showNotice(`强化成功：「${upgraded.name}」已升至 +${upgraded.enhanceLevel}！`);
+    this.emitHud(true);
+    return { ok: true, item: upgraded };
+  }
+
+  forgeEquipment(): { ok: boolean; item?: EquipmentItem; reason?: string } {
+    return this.craftEquipment('common', 'random');
   }
 
   private reapplyStats(): void {
@@ -1568,7 +1691,7 @@ export class JianghuGameLoop {
 
           this.wave += 1;
           this.player.hp = Math.min(this.player.maxHp, this.player.hp + 28);
-          this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 40);
+          this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 15);
           this.spawnWave(this.wave);
           this.showNotice(
             this.wave % 3 === 0
@@ -1580,7 +1703,7 @@ export class JianghuGameLoop {
           this.collectAllRemainingLoot(false);
           this.wave += 1;
           this.player.hp = Math.min(this.player.maxHp, this.player.hp + 24);
-          this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 36);
+          this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 12);
           const nextWaveDef = this.arena.spawnWaves[this.wave - 1];
           const hasBoss = nextWaveDef?.some((g) => g.archetype === 'elder_boss');
           this.spawnWave(this.wave);
@@ -2280,8 +2403,8 @@ export class JianghuGameLoop {
       if (heal > 0) p.hp = Math.min(p.maxHp, p.hp + heal);
     }
 
-    // Neili regen on hit rewards aggressive combo flow!
-    p.neili = Math.min(p.maxNeili, p.neili + (isCrit ? 6 : 3.5));
+    // Greatly slowed neili regen on hit
+    p.neili = Math.min(p.maxNeili, p.neili + (isCrit ? 2.0 : 1.0));
 
     // Posture break stuns the enemy & opens a punish window
     if (e.posture <= 0 && e.phase !== 'stunned') {
@@ -2377,7 +2500,8 @@ export class JianghuGameLoop {
       kind: LootDrop['kind'],
       item?: EquipmentItem,
       amount?: number,
-      fragmentInfo?: LootDrop['fragmentInfo']
+      fragmentInfo?: LootDrop['fragmentInfo'],
+      materialInfo?: LootDrop['materialInfo']
     ) => {
       const ang = Math.random() * Math.PI * 2;
       const spd = 75 + Math.random() * 125;
@@ -2393,50 +2517,90 @@ export class JianghuGameLoop {
         item,
         amount,
         fragmentInfo,
+        materialInfo,
         life: 32,
         bobPhase: Math.random() * Math.PI * 2,
       });
     };
 
+    const popMaterial = (isBossDrop: boolean, isFinalBossDrop: boolean) => {
+      const drop = rollMaterialDrop({
+        isBoss: isBossDrop,
+        isFinalBoss: isFinalBossDrop,
+        arenaChapter: this.arena.chapter,
+        difficulty: this.save.difficulty,
+      });
+      if (!drop) return;
+      const def = MATERIAL_BY_ID[drop.materialId];
+      pop('material', undefined, undefined, undefined, {
+        materialId: def.id,
+        name: def.name,
+        short: def.short,
+        rarity: def.rarity,
+        count: drop.count,
+        color: def.color,
+        bg: def.bg,
+        border: def.border,
+      });
+    };
+
+    const tierCfg = getDifficultyTierConfig(this.save.difficulty);
     if (isBoss) {
-      pop(
-        'equipment',
-        rollEquipmentDrop({
-          isBoss: true,
-          arenaChapter: this.arena.chapter,
-          levelRange: this.arena.levelRange,
-          rarityBonus: (this.save.difficulty - 1) * 0.04,
-        })
-      );
+      // Drastically lowered boss drop rates while keeping final boss rewarding
+      const bossGearChance = isFinalWaveBoss ? 0.72 : 0.42;
+      if (Math.random() < bossGearChance) {
+        pop(
+          'equipment',
+          rollEquipmentDrop({
+            isBoss: true,
+            arenaChapter: this.arena.chapter,
+            levelRange: this.arena.levelRange,
+            rarityBonus: (this.save.difficulty - 1) * 0.04,
+          })
+        );
+      }
+      popMaterial(true, isFinalWaveBoss);
       if (isFinalWaveBoss) {
         const frag = rollFinalBossManualFragment(this.arena.id);
         pop('manual_fragment', undefined, undefined, frag);
-        if (this.save.difficulty >= 2 && Math.random() < 0.35 * (this.save.difficulty - 1)) {
+        if (this.save.difficulty >= 2 && Math.random() < 0.30 * (this.save.difficulty - 1)) {
           const bonusFrag = rollFinalBossManualFragment(this.arena.id);
           pop('manual_fragment', undefined, undefined, bonusFrag);
         }
       }
-      pop('elixir', undefined, 50);
-      pop('silver', undefined, Math.round(60 * (1 + (this.arena.chapter - 1) * 0.25)));
+      if (Math.random() < (isFinalWaveBoss ? 0.9 : 0.65)) {
+        pop(
+          'silver',
+          undefined,
+          Math.round(
+            (isFinalWaveBoss ? 38 : 24) *
+              (1 + (this.arena.chapter - 1) * 0.2) *
+              tierCfg.rewardMult
+          )
+        );
+      }
+      pop('elixir', undefined, 45);
       return;
     }
 
-    // Regular enemies: guaranteed silver drop + modest chance of gear strictly within map's level range
-    const tierCfg = getDifficultyTierConfig(this.save.difficulty);
-    pop(
-      'silver',
-      undefined,
-      Math.round((14 + Math.floor(Math.random() * 16)) * (1 + (this.arena.chapter - 1) * 0.2) * tierCfg.rewardMult)
-    );
+    // Regular enemies: substantially lowered silver (34%), material (12%), and equipment (6%) drop rates
+    if (Math.random() < 0.34) {
+      pop(
+        'silver',
+        undefined,
+        Math.round((6 + Math.floor(Math.random() * 8)) * (1 + (this.arena.chapter - 1) * 0.16) * tierCfg.rewardMult)
+      );
+    }
+    popMaterial(false, false);
     const r = Math.random();
-    const gearChance = ENEMY_EQUIPMENT_DROP_CHANCE + tierCfg.dropBonus;
+    const gearChance = ENEMY_EQUIPMENT_DROP_CHANCE + tierCfg.dropBonus * 0.5;
     if (r < gearChance) {
       pop(
         'equipment',
         rollEquipmentDrop({
           arenaChapter: this.arena.chapter,
           levelRange: this.arena.levelRange,
-          rarityBonus: (this.save.difficulty - 1) * 0.04,
+          rarityBonus: (this.save.difficulty - 1) * 0.03,
         })
       );
     } else if (r < gearChance + (ENEMY_ELIXIR_DROP_THRESHOLD - ENEMY_EQUIPMENT_DROP_CHANCE)) {
@@ -2529,6 +2693,31 @@ export class JianghuGameLoop {
           : `拾获${meta.label}「${d.item.name}」（按 B 打开行囊）`
       );
       this.particles.burstSparks(p.x, p.y, -Math.PI * 0.5, d.item.rarity === 'legendary' ? 20 : 12, meta.color, 260);
+      this.audio.playChime(true);
+    } else if (d.kind === 'material' && d.materialInfo) {
+      const m = d.materialInfo;
+      this.save.materials = addMaterial(
+        this.save.materials,
+        m.materialId as Parameters<typeof addMaterial>[1],
+        m.count
+      );
+      persistSave(this.save);
+      this.spawnFloatingText(
+        p.x,
+        p.y - 46,
+        `+${m.count} ${m.name}`,
+        m.color,
+        m.rarity === 'legendary' ? 1.2 : 1.05,
+        m.rarity === 'legendary'
+      );
+      this.particles.burstSparks(
+        p.x,
+        p.y,
+        -Math.PI * 0.5,
+        m.rarity === 'legendary' ? 16 : 9,
+        m.color,
+        220
+      );
       this.audio.playChime(true);
     } else if (d.kind === 'manual_fragment' && d.fragmentInfo) {
       const f = d.fragmentInfo;
@@ -3322,7 +3511,7 @@ export class JianghuGameLoop {
               const heal = Math.round(hitDmg * this.stats.lifestealPct);
               if (heal > 0) p.hp = Math.min(p.maxHp, p.hp + heal);
             }
-            p.neili = Math.min(p.maxNeili, p.neili + (isCrit ? 5 : 2.5));
+            p.neili = Math.min(p.maxNeili, p.neili + (isCrit ? 1.5 : 0.8));
 
             if (e.posture <= 0 && e.phase !== 'stunned') {
               e.posture = e.maxPosture;

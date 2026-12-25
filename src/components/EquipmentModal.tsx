@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { ArrowLeft, BookOpen, Hammer, Lock, ShieldAlert, Sparkles, Trash2, Unlock, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Hammer, Lock, ShieldAlert, Sparkles, Unlock, X } from 'lucide-react';
 import { ARENAS } from '../game/data/arenas';
 import {
-  FORGE_COST_SILVER,
   RARITY_META,
   SLOT_META,
   aggregateEquipmentBonuses,
@@ -17,8 +16,19 @@ import {
   getManualById,
   getManualFragmentCounts,
 } from '../game/data/manuals';
+import {
+  CRAFT_RECIPES,
+  MATERIALS,
+  MATERIAL_BY_ID,
+  MAX_ENHANCE_LEVEL,
+  canAffordMaterials,
+  computeEnhancedBonuses,
+  formatSlotLabel,
+  getEnhanceRecipe,
+  getSalvageMaterialId,
+} from '../game/data/materials';
 import { ARENA_LEVEL_RANGES, getPlayerLevel } from '../game/engine/levelSystem';
-import { EquipSlot, EquipmentItem, HudSnapshot } from '../game/types';
+import { EquipSlot, EquipmentItem, HudSnapshot, ItemRarity } from '../game/types';
 
 interface EquipmentModalProps {
   hud: HudSnapshot;
@@ -29,6 +39,8 @@ interface EquipmentModalProps {
   onSalvageCommon: () => number;
   onSalvageRareAndBelow: () => number;
   onForge: () => { ok: boolean; item?: EquipmentItem; reason?: string };
+  onCraft: (tier: ItemRarity, slot: EquipSlot | 'random') => { ok: boolean; item?: EquipmentItem; reason?: string };
+  onEnhance: (itemId: string) => { ok: boolean; item?: EquipmentItem; reason?: string };
   onSynthesizeManual: (manualId: string) => { ok: boolean; manual?: UltimateManualDef; reason?: string };
   onEquipManual: (manualId: string | null) => void;
   onClose: () => void;
@@ -44,17 +56,24 @@ export function EquipmentModal({
   onSalvage,
   onSalvageCommon,
   onSalvageRareAndBelow,
-  onForge,
+  onForge: _onForge,
+  onCraft,
+  onEnhance,
   onSynthesizeManual,
   onEquipManual,
   onClose,
 }: EquipmentModalProps) {
-  const [modalTab, setModalTab] = useState<'gear' | 'manuals'>('gear');
+  const [modalTab, setModalTab] = useState<'gear' | 'forge' | 'manuals'>('gear');
+  const [forgeMode, setForgeMode] = useState<'craft' | 'enhance'>('craft');
+  const [craftSlot, setCraftSlot] = useState<EquipSlot | 'random'>('random');
+  const [lastCrafted, setLastCrafted] = useState<EquipmentItem | null>(null);
+  const [selectedEnhanceId, setSelectedEnhanceId] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | EquipSlot>('all');
   const [feedback, setFeedback] = useState('');
 
   const equipped = hud.saveProgress.equipped;
   const inventory = hud.saveProgress.inventory;
+  const materials = hud.saveProgress.materials ?? {};
   const manualFragments = hud.saveProgress.manualFragments ?? {};
   const ownedManualIds = hud.saveProgress.ownedManualIds ?? [];
   const equippedManualId = hud.saveProgress.equippedManualId ?? null;
@@ -71,23 +90,42 @@ export function EquipmentModal({
     (i) => (i.rarity === 'common' || i.rarity === 'rare') && !i.locked
   ).length;
 
-  const handleForge = () => {
-    const res = onForge();
+  const enhanceableEntries: Array<{ item: EquipmentItem; isEquipped: boolean }> = [
+    ...(equipped.weapon ? [{ item: equipped.weapon, isEquipped: true }] : []),
+    ...(equipped.armor ? [{ item: equipped.armor, isEquipped: true }] : []),
+    ...(equipped.jade ? [{ item: equipped.jade, isEquipped: true }] : []),
+    ...inventory.map((item) => ({ item, isEquipped: false })),
+  ];
+  const activeEnhanceEntry =
+    enhanceableEntries.find((e) => e.item.id === selectedEnhanceId) ?? enhanceableEntries[0] ?? null;
+
+  const handleCraft = (tier: ItemRarity) => {
+    const res = onCraft(tier, craftSlot);
     if (res.ok && res.item) {
-      setFeedback(`锻成${RARITY_META[res.item.rarity].label}「${res.item.name}」！`);
+      setLastCrafted(res.item);
+      setFeedback(`打造成功：Lv.${res.item.level ?? 1} ${RARITY_META[res.item.rarity].label}「${res.item.name}」！`);
     } else {
-      setFeedback(res.reason ?? '碎银不足');
+      setFeedback(res.reason ?? '材料或碎银不足');
+    }
+  };
+
+  const handleEnhance = (itemId: string) => {
+    const res = onEnhance(itemId);
+    if (res.ok && res.item) {
+      setFeedback(`强化成功：「${res.item.name}」已升至 +${res.item.enhanceLevel}！`);
+    } else {
+      setFeedback(res.reason ?? '强化失败');
     }
   };
 
   const handleSalvageCommon = () => {
     const n = onSalvageCommon();
-    setFeedback(n > 0 ? `已分解 ${n} 件未锁定凡品装备` : '行囊中暂无可分解凡品');
+    setFeedback(n > 0 ? `已分解 ${n} 件未锁定白色凡品装备（仅获碎银）` : '行囊中暂无可分解凡品');
   };
 
   const handleSalvageRareBelow = () => {
     const n = onSalvageRareAndBelow();
-    setFeedback(n > 0 ? `已分解 ${n} 件未锁定良品及以下装备` : '暂无可分解的良品及以下装备');
+    setFeedback(n > 0 ? `已分解 ${n} 件未锁定良品及以下装备（获碎银与低一阶材料）` : '暂无可分解的良品及以下装备');
   };
 
   const handleSynthesize = (manualId: string) => {
@@ -132,19 +170,14 @@ export function EquipmentModal({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {modalTab === 'gear' && (
+            {modalTab !== 'forge' && (
               <button
                 type="button"
-                onClick={handleForge}
-                disabled={hud.silver < FORGE_COST_SILVER}
-                className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors sm:px-3 ${
-                  hud.silver >= FORGE_COST_SILVER
-                    ? 'border-[#cfa041] bg-[#2f2514] text-[#f2d892] hover:bg-[#3f321b]'
-                    : 'cursor-not-allowed border-[#3e4e4a] bg-[#1b2523] text-[#7e8d89]'
-                }`}
+                onClick={() => setModalTab('forge')}
+                className="flex cursor-pointer items-center gap-1.5 border border-[#cfa041] bg-[#2f2514] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#f2d892] transition-colors hover:bg-[#3f321b] sm:px-3"
               >
                 <Hammer className="h-3.5 w-3.5" />
-                锻造 Lv.{arenaRange.minLevel}-{arenaRange.maxLevel} ({FORGE_COST_SILVER}银)
+                锻造/强化
               </button>
             )}
             <button
@@ -158,8 +191,8 @@ export function EquipmentModal({
           </div>
         </div>
 
-        {/* Mode Tabs: 神兵装备 / 武林秘笈 */}
-        <div className="flex shrink-0 items-center gap-1 border-b border-[#cfa041]/25 bg-[#121918] px-3.5 py-2 sm:px-5">
+        {/* Mode Tabs: 神兵装备 / 锻造工坊 / 武林秘笈 */}
+        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[#cfa041]/25 bg-[#121918] px-3.5 py-2 sm:px-5">
           <button
             type="button"
             onClick={() => setModalTab('gear')}
@@ -170,6 +203,18 @@ export function EquipmentModal({
             }`}
           >
             神兵装备（{inventory.length}）
+          </button>
+          <button
+            type="button"
+            onClick={() => setModalTab('forge')}
+            className={`flex cursor-pointer items-center gap-1.5 border px-3 py-1.5 text-xs font-bold transition-colors ${
+              modalTab === 'forge'
+                ? 'border-[#e8bd63] bg-[#2f2514] text-[#f2d892]'
+                : 'border-transparent text-[#9eb0aa] hover:text-[#f2ebdc]'
+            }`}
+          >
+            <Hammer className="h-3.5 w-3.5" />
+            <span>锻造工坊 · 强化</span>
           </button>
           <button
             type="button"
@@ -209,8 +254,435 @@ export function EquipmentModal({
           </div>
         ) : null}
 
-        {/* Manuals & Fragments Synthesis Tab */}
-        {modalTab === 'manuals' ? (
+        {/* Forge Workshop Tab: Materials + Crafting + Enhancement (+1 to +5) */}
+        {modalTab === 'forge' ? (
+          <div className="wuxia-scroll flex-1 space-y-4 overflow-y-auto p-3.5 sm:p-5">
+            {/* Material Pouch Header Bar */}
+            <div className="border border-[#cfa041]/30 bg-[#121918] p-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-serif-wuxia font-bold text-[#e8bd63]">锻造材料库</span>
+                <span className="tabular-nums text-[#b8c6c2]">
+                  当前碎银 <strong className="text-[#f2d892]">{hud.silver}</strong> · 打造范围 Lv.{arenaRange.minLevel}-{arenaRange.maxLevel}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {MATERIALS.map((mat) => {
+                  const count = materials[mat.id] ?? 0;
+                  return (
+                    <div
+                      key={mat.id}
+                      className="flex items-center gap-2 border px-2.5 py-2"
+                      style={{
+                        backgroundColor: mat.bg,
+                        borderColor: count > 0 ? mat.border : 'rgba(255,255,255,0.1)',
+                      }}
+                    >
+                      <span
+                        className="flex h-7 w-7 shrink-0 items-center justify-center border text-xs font-bold"
+                        style={{ color: mat.color, borderColor: mat.border, backgroundColor: '#0f1614' }}
+                      >
+                        {mat.short}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-bold" style={{ color: mat.color }}>
+                          {mat.name}
+                        </div>
+                        <div className="tabular-nums text-[11px] text-[#cfd9d6]">
+                          {RARITY_META[mat.rarity].label} · ×{count}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Forge Sub-Tabs */}
+            <div className="flex items-center justify-between gap-2 border-b border-[#cfa041]/20 pb-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setForgeMode('craft')}
+                  className={`cursor-pointer border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                    forgeMode === 'craft'
+                      ? 'border-[#e8bd63] bg-[#2f2514] text-[#f2d892]'
+                      : 'border-[#cfa041]/25 bg-[#121918] text-[#9eb0aa] hover:text-[#f2ebdc]'
+                  }`}
+                >
+                  装备打造
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setForgeMode('enhance')}
+                  className={`cursor-pointer border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                    forgeMode === 'enhance'
+                      ? 'border-[#e8bd63] bg-[#2f2514] text-[#f2d892]'
+                      : 'border-[#cfa041]/25 bg-[#121918] text-[#9eb0aa] hover:text-[#f2ebdc]'
+                  }`}
+                >
+                  装备强化（最高 +{MAX_ENHANCE_LEVEL}）
+                </button>
+              </div>
+              {feedback && (
+                <div className="truncate border border-[#53b597]/45 bg-[#193029] px-2.5 py-1 text-xs text-[#a8f0dc]">
+                  {feedback}
+                </div>
+              )}
+            </div>
+
+            {forgeMode === 'craft' ? (
+              <div className="space-y-4">
+                {/* Target Slot Selector */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-[#9eb0aa]">打造部位：</span>
+                  {(['random', 'weapon', 'armor', 'jade'] as const).map((slotOpt) => (
+                    <button
+                      key={slotOpt}
+                      type="button"
+                      onClick={() => setCraftSlot(slotOpt)}
+                      className={`cursor-pointer border px-3 py-1 transition-colors ${
+                        craftSlot === slotOpt
+                          ? 'border-[#e8bd63] bg-[#2a3b37] font-bold text-[#f2d892]'
+                          : 'border-[#cfa041]/20 bg-[#121918] text-[#9eb0aa] hover:text-[#f2ebdc]'
+                      }`}
+                    >
+                      {formatSlotLabel(slotOpt)}
+                    </button>
+                  ))}
+                </div>
+
+                {/* 4 Rarity Craft Recipes */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {CRAFT_RECIPES.map((recipe) => {
+                    const rMeta = RARITY_META[recipe.tier];
+                    const matCheck = canAffordMaterials(materials, recipe.materials);
+                    const affordable = hud.silver >= recipe.silverCost && matCheck.ok;
+                    return (
+                      <div
+                        key={recipe.tier}
+                        className="flex flex-col justify-between gap-3 border p-3.5"
+                        style={{ backgroundColor: rMeta.bg, borderColor: rMeta.border }}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className="font-serif-wuxia text-sm font-bold"
+                              style={{ color: rMeta.color }}
+                            >
+                              {recipe.label}
+                            </span>
+                            <span className="border border-white/15 bg-black/25 px-1.5 py-0.5 text-[10px] text-[#d8e0dd]">
+                              {formatSlotLabel(craftSlot)} · Lv.{arenaRange.minLevel}-{arenaRange.maxLevel}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] text-[#c2ccc8]">{recipe.guaranteeDesc}</p>
+                          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span
+                              className={`border px-2 py-0.5 tabular-nums ${
+                                hud.silver >= recipe.silverCost
+                                  ? 'border-[#cfa041]/40 bg-[#121918] text-[#f2d892]'
+                                  : 'border-[#df4d3f]/50 bg-[#2d1817] text-[#ff968a]'
+                              }`}
+                            >
+                              碎银 {recipe.silverCost}
+                            </span>
+                            {recipe.materials.map((req) => {
+                              const def = MATERIAL_BY_ID[req.materialId];
+                              const owned = materials[req.materialId] ?? 0;
+                              const ok = owned >= req.count;
+                              return (
+                                <span
+                                  key={req.materialId}
+                                  className={`border px-2 py-0.5 tabular-nums ${
+                                    ok
+                                      ? 'border-[#53b597]/45 bg-[#121f1b] text-[#b4e8d8]'
+                                      : 'border-[#df4d3f]/50 bg-[#2d1817] text-[#ff968a]'
+                                  }`}
+                                >
+                                  {def.name} {owned}/{req.count}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!affordable}
+                          onClick={() => handleCraft(recipe.tier)}
+                          className={`w-full border py-1.5 text-xs font-bold transition-colors ${
+                            affordable
+                              ? 'cursor-pointer border-[#e8bd63] bg-[#8e281f] text-[#fff2d0] hover:bg-[#a63026]'
+                              : 'cursor-not-allowed border-[#3e4e4a] bg-[#1a2220] text-[#73827e]'
+                          }`}
+                        >
+                          {affordable
+                            ? `打造${rMeta.label}${formatSlotLabel(craftSlot)}`
+                            : hud.silver < recipe.silverCost
+                              ? '碎银不足'
+                              : matCheck.missingLabel ?? '材料不足'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Freshly Crafted Result */}
+                {lastCrafted && (
+                  <div
+                    className="flex flex-wrap items-center justify-between gap-3 border p-3.5"
+                    style={{
+                      backgroundColor: RARITY_META[lastCrafted.rarity].bg,
+                      borderColor: RARITY_META[lastCrafted.rarity].color,
+                    }}
+                  >
+                    <div>
+                      <div className="text-[11px] text-[#e8bd63]">最新打造出品</div>
+                      <div
+                        className="font-serif-wuxia text-sm font-bold"
+                        style={{ color: RARITY_META[lastCrafted.rarity].color }}
+                      >
+                        {lastCrafted.name} · Lv.{lastCrafted.level ?? 1} · {RARITY_META[lastCrafted.rarity].label}
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-2.5 text-[11px] text-[#dce4e1]">
+                        {formatBonusesList(lastCrafted.bonuses).map((b) => (
+                          <span key={b}>{b}</span>
+                        ))}
+                      </div>
+                    </div>
+                    {inventory.some((i) => i.id === lastCrafted.id) && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedEnhanceId(lastCrafted.id);
+                            setForgeMode('enhance');
+                          }}
+                          className="cursor-pointer border border-[#cfa041]/60 bg-[#2f2514] px-3 py-1.5 text-xs font-bold text-[#f2d892] hover:bg-[#41331c]"
+                        >
+                          去强化
+                        </button>
+                        <button
+                          type="button"
+                          disabled={playerLvl < (lastCrafted.level ?? 1)}
+                          onClick={() => onEquip(lastCrafted.id)}
+                          className={`border px-3 py-1.5 text-xs font-bold ${
+                            playerLvl < (lastCrafted.level ?? 1)
+                              ? 'cursor-not-allowed border-[#4a5552] bg-[#1e2624] text-[#85918e]'
+                              : 'cursor-pointer border-[#8e281f] bg-[#b9382c] text-[#f2ebdc] hover:bg-[#9f2e24]'
+                          }`}
+                        >
+                          {playerLvl < (lastCrafted.level ?? 1) ? `需Lv.${lastCrafted.level}` : '穿戴'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* Enhancement Sub-View */
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
+                {/* Item Selector List */}
+                <div className="wuxia-scroll max-h-[48vh] space-y-1.5 overflow-y-auto pr-1 md:col-span-2">
+                  {enhanceableEntries.length === 0 ? (
+                    <div className="border border-[#cfa041]/15 bg-[#121918] py-10 text-center text-xs text-[#889893]">
+                      暂无可强化装备
+                    </div>
+                  ) : (
+                    enhanceableEntries.map(({ item, isEquipped }) => {
+                      const meta = RARITY_META[item.rarity];
+                      const enh = item.enhanceLevel ?? 0;
+                      const isSel = activeEnhanceEntry?.item.id === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setSelectedEnhanceId(item.id)}
+                          className={`flex w-full cursor-pointer items-center justify-between gap-2 border p-2.5 text-left transition-colors ${
+                            isSel ? 'ring-1 ring-[#e8bd63]' : 'opacity-90 hover:opacity-100'
+                          }`}
+                          style={{
+                            backgroundColor: isSel ? '#26332f' : meta.bg,
+                            borderColor: isSel ? '#e8bd63' : meta.border,
+                          }}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className="truncate font-serif-wuxia text-xs font-bold"
+                                style={{ color: meta.color }}
+                              >
+                                {item.name}
+                              </span>
+                              {enh > 0 && (
+                                <span className="shrink-0 text-[11px] font-bold text-[#f5d061]">
+                                  +{enh}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-[#a7b7b2]">
+                              {SLOT_META[item.slot].label} · Lv.{item.level ?? 1} · {meta.label}
+                            </div>
+                          </div>
+                          {isEquipped && (
+                            <span className="shrink-0 border border-[#53b597]/50 bg-[#142a23] px-1.5 py-0.5 text-[10px] text-[#9de6cd]">
+                              已穿戴
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Selected Item Enhancement Altar */}
+                <div className="md:col-span-3">
+                  {!activeEnhanceEntry ? (
+                    <div className="border border-[#cfa041]/20 bg-[#121918] py-16 text-center text-xs text-[#889893]">
+                      请从左侧选择一件装备进行强化
+                    </div>
+                  ) : (() => {
+                    const item = activeEnhanceEntry.item;
+                    const meta = RARITY_META[item.rarity];
+                    const curEnh = item.enhanceLevel ?? 0;
+                    const recipe = getEnhanceRecipe(curEnh, item.level ?? 1);
+                    const baseBonuses = item.baseBonuses ?? item.bonuses;
+                    const nextBonuses = recipe
+                      ? computeEnhancedBonuses(baseBonuses, recipe.toLevel)
+                      : null;
+                    const matCheck = recipe
+                      ? canAffordMaterials(materials, recipe.materials)
+                      : { ok: false };
+                    const affordable =
+                      recipe !== null && hud.silver >= recipe.silverCost && matCheck.ok;
+
+                    return (
+                      <div
+                        className="space-y-4 border p-4"
+                        style={{ backgroundColor: meta.bg, borderColor: meta.border }}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="font-serif-wuxia text-base font-bold"
+                                style={{ color: meta.color }}
+                              >
+                                {item.name}
+                              </span>
+                              <span className="border border-[#e8bd63]/60 bg-[#2c2211] px-2 py-0.5 text-xs font-bold text-[#f5d061]">
+                                +{curEnh} / +{MAX_ENHANCE_LEVEL}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-[#b4c2be]">
+                              {SLOT_META[item.slot].label} · {meta.label} · Lv.{item.level ?? 1}
+                              {activeEnhanceEntry.isEquipped ? ' · 当前穿戴中' : ''}
+                            </div>
+                          </div>
+                          {/* 5 Enhancement Pips */}
+                          <div className="flex items-center gap-1.5" aria-label={`强化等级 ${curEnh}`}>
+                            {Array.from({ length: MAX_ENHANCE_LEVEL }).map((_, idx) => (
+                              <span
+                                key={idx}
+                                className={`h-3 w-3 rotate-45 border ${
+                                  idx < curEnh
+                                    ? 'border-[#fff0c2] bg-[#e8bd63]'
+                                    : 'border-[#6d7c77] bg-[#121918]'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Current vs Next Stats */}
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <div className="border border-white/10 bg-[#121918]/80 p-3">
+                            <div className="mb-1 text-[11px] font-bold text-[#b8c4c0]">
+                              当前属性（+{curEnh}）
+                            </div>
+                            <div className="tabular-nums space-y-0.5 text-xs text-[#e5edea]">
+                              {formatBonusesList(item.bonuses).map((b) => (
+                                <div key={b}>{b}</div>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="border border-[#53b597]/35 bg-[#12241f]/80 p-3">
+                            <div className="mb-1 text-[11px] font-bold text-[#8be8c9]">
+                              {recipe ? `强化后属性（+${recipe.toLevel}，基础+${recipe.toLevel * 12}%）` : '已达巅峰属性'}
+                            </div>
+                            {nextBonuses ? (
+                              <div className="tabular-nums space-y-0.5 text-xs text-[#b8f5e0]">
+                                {formatBonusesList(nextBonuses).map((b) => (
+                                  <div key={b}>{b}</div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="text-xs text-[#f2d892]">此装备已臻最高强化 +5！</div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Material Cost & Enhance Action */}
+                        {recipe ? (
+                          <div className="space-y-3 border-t border-white/10 pt-3">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              <span className="text-[#b8c4c0]">消耗：</span>
+                              <span
+                                className={`border px-2 py-0.5 tabular-nums ${
+                                  hud.silver >= recipe.silverCost
+                                    ? 'border-[#cfa041]/45 bg-[#121918] text-[#f2d892]'
+                                    : 'border-[#df4d3f]/55 bg-[#2d1817] text-[#ff968a]'
+                                }`}
+                              >
+                                碎银 {hud.silver}/{recipe.silverCost}
+                              </span>
+                              {recipe.materials.map((req) => {
+                                const def = MATERIAL_BY_ID[req.materialId];
+                                const owned = materials[req.materialId] ?? 0;
+                                const ok = owned >= req.count;
+                                return (
+                                  <span
+                                    key={req.materialId}
+                                    className={`border px-2 py-0.5 tabular-nums ${
+                                      ok
+                                        ? 'border-[#53b597]/45 bg-[#121f1b] text-[#b4e8d8]'
+                                        : 'border-[#df4d3f]/55 bg-[#2d1817] text-[#ff968a]'
+                                    }`}
+                                  >
+                                    {def.name}({RARITY_META[def.rarity].label}) {owned}/{req.count}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!affordable}
+                              onClick={() => handleEnhance(item.id)}
+                              className={`w-full border py-2 text-xs font-bold tracking-wider transition-colors ${
+                                affordable
+                                  ? 'cursor-pointer border-[#e8bd63] bg-[#8e281f] text-[#fff2d0] hover:bg-[#a63026]'
+                                  : 'cursor-not-allowed border-[#3e4e4a] bg-[#1a2220] text-[#73827e]'
+                              }`}
+                            >
+                              {affordable
+                                ? `强化至 +${recipe.toLevel}`
+                                : hud.silver < recipe.silverCost
+                                  ? '碎银不足'
+                                  : matCheck.missingLabel ?? '材料不足'}
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="border border-[#e8bd63]/45 bg-[#2b2212] py-2.5 text-center text-xs font-bold text-[#f2d892]">
+                            已达最高强化等级（+5）
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : modalTab === 'manuals' ? (
           <div className="wuxia-scroll flex-1 space-y-4 overflow-y-auto p-3.5 sm:p-5">
             {/* Active Equipped Ultimate Banner */}
             <div className="flex flex-wrap items-center justify-between gap-3 border border-[#e8bd63]/55 bg-[#241f14] p-3.5">
@@ -425,10 +897,15 @@ export function EquipmentModal({
                           )}
                         </div>
                         <div
-                          className="font-serif-wuxia text-sm font-bold"
+                          className="font-serif-wuxia flex items-center gap-1.5 text-sm font-bold"
                           style={{ color: meta ? meta.color : '#6e7e7a' }}
                         >
-                          {item ? item.name : '未穿戴'}
+                          <span>{item ? item.name : '未穿戴'}</span>
+                          {item && (item.enhanceLevel ?? 0) > 0 && (
+                            <span className="text-xs font-bold text-[#f5d061]">
+                              +{item.enhanceLevel}
+                            </span>
+                          )}
                         </div>
                         {item && (
                           <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-[#dce4e1]">
@@ -530,6 +1007,8 @@ export function EquipmentModal({
                   const levelTooHigh = playerLvl < itemLevel;
                   const worn = equipped[item.slot];
                   const diffs = worn ? computeEquipmentDiff(item, worn) : [];
+                  const salvageMatId = getSalvageMaterialId(item.rarity);
+                  const salvageMatName = salvageMatId ? MATERIAL_BY_ID[salvageMatId].name : null;
                   return (
                     <div
                       key={item.id}
@@ -547,6 +1026,11 @@ export function EquipmentModal({
                           >
                             {item.name}
                           </span>
+                          {(item.enhanceLevel ?? 0) > 0 && (
+                            <span className="border border-[#e8bd63]/55 bg-[#2c2211] px-1 py-0.5 text-[10px] font-bold text-[#f5d061]">
+                              +{item.enhanceLevel}
+                            </span>
+                          )}
                           <span
                             className={`border px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                               levelTooHigh
@@ -627,16 +1111,18 @@ export function EquipmentModal({
                           title={
                             item.locked
                               ? '已锁定，无法分解'
-                              : `分解：+${item.sellSilver}碎银 +${item.sellXp}修为`
+                              : salvageMatName
+                                ? `分解：碎银 +${item.sellSilver} · 修为 +${item.sellXp} · ${salvageMatName}×1`
+                                : `分解：仅得碎银 +${item.sellSilver}（白色装备无材料与修为）`
                           }
                           onClick={() => onSalvage(item.id)}
-                          className={`border p-1.5 ${
+                          className={`border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                             item.locked
-                              ? 'cursor-not-allowed border-[#f2ebdc]/10 text-[#5d6c68]'
-                              : 'cursor-pointer border-[#f2ebdc]/20 text-[#c8cfc9] hover:border-[#df4d3f] hover:text-[#ff968a]'
+                              ? 'cursor-not-allowed border-[#f2ebdc]/10 bg-[#18201e] text-[#5d6c68]'
+                              : 'cursor-pointer border-[#df4d3f]/45 bg-[#2a1c1a] text-[#ffafa6] hover:border-[#df4d3f] hover:bg-[#3a221f] hover:text-[#ffd6d1]'
                           }`}
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          分解
                         </button>
                       </div>
                     </div>

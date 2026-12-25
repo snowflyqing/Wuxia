@@ -857,6 +857,7 @@ function drawLootDrops(
     const bob = d.z + Math.sin(time * 4.5 + d.bobPhase) * 3.5;
     const isEquip = d.kind === 'equipment' && d.item;
     const isFrag = d.kind === 'manual_fragment' && d.fragmentInfo;
+    const isMat = d.kind === 'material' && d.materialInfo;
     const rarity = isEquip ? RARITY_META[d.item!.rarity] : null;
     const mainColor =
       d.kind === 'elixir'
@@ -865,7 +866,9 @@ function drawLootDrops(
           ? '#e8bd63'
           : isFrag
             ? '#f5d061'
-            : rarity!.color;
+            : isMat
+              ? d.materialInfo!.color
+              : rarity!.color;
 
     ctx.save();
     ctx.translate(d.x, d.y);
@@ -876,20 +879,30 @@ function drawLootDrops(
     ctx.ellipse(0, 6, 12, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Vertical rarity glow beam for rare/epic/legendary equipment or manual fragments
-    if ((isEquip && d.item!.rarity !== 'common') || isFrag) {
+    // Vertical rarity glow beam for rare/epic/legendary equipment, materials, or manual fragments
+    if (
+      (isEquip && d.item!.rarity !== 'common') ||
+      (isMat && d.materialInfo!.rarity !== 'common') ||
+      isFrag
+    ) {
+      const matRarity = isMat ? d.materialInfo!.rarity : null;
       const beamH = isFrag
         ? 78
-        : d.item!.rarity === 'legendary'
+        : (isEquip && d.item!.rarity === 'legendary') || matRarity === 'legendary'
           ? 68
-          : d.item!.rarity === 'epic'
+          : (isEquip && d.item!.rarity === 'epic') || matRarity === 'epic'
             ? 48
             : 32;
       const grad = ctx.createLinearGradient(0, -bob, 0, -bob - beamH);
       grad.addColorStop(0, mainColor);
       grad.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.save();
-      ctx.globalAlpha = isFrag || d.item!.rarity === 'legendary' ? 0.62 : 0.36;
+      ctx.globalAlpha =
+        isFrag ||
+        (isEquip && d.item!.rarity === 'legendary') ||
+        matRarity === 'legendary'
+          ? 0.62
+          : 0.36;
       ctx.fillStyle = grad;
       ctx.fillRect(isFrag ? -9 : -7, -bob - beamH, isFrag ? 18 : 14, beamH);
       ctx.restore();
@@ -951,6 +964,23 @@ function drawLootDrops(
       ctx.font = 'bold 12px "Noto Serif SC", serif';
       ctx.textAlign = 'center';
       ctx.fillText(`卷${d.fragmentInfo!.fragmentIndex}`, 0, 4);
+    } else if (isMat) {
+      // Forging ore diamond emblem
+      ctx.fillStyle = d.materialInfo!.bg;
+      ctx.strokeStyle = mainColor;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, -12);
+      ctx.lineTo(12, 0);
+      ctx.lineTo(0, 12);
+      ctx.lineTo(-12, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = mainColor;
+      ctx.font = 'bold 10px "Noto Serif SC", serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(d.materialInfo!.short, 0, 3.5);
     } else {
       // Equipment bundle / scroll emblem
       ctx.fillStyle = rarity!.bg;
@@ -970,15 +1000,18 @@ function drawLootDrops(
       );
     }
 
-    // Floating crisp name tag above equipment drops
-    if (isEquip) {
+    // Floating crisp name tag above equipment and material drops
+    if (isEquip || isMat) {
+      const label = isMat
+        ? `${d.materialInfo!.name}${d.materialInfo!.count > 1 ? `×${d.materialInfo!.count}` : ''}`
+        : d.item!.name;
       ctx.font = 'bold 11px "Noto Sans SC", sans-serif';
       ctx.textAlign = 'center';
       ctx.strokeStyle = 'rgba(12, 18, 17, 0.92)';
       ctx.lineWidth = 3;
-      ctx.strokeText(d.item!.name, 0, -16);
+      ctx.strokeText(label, 0, -16);
       ctx.fillStyle = mainColor;
-      ctx.fillText(d.item!.name, 0, -16);
+      ctx.fillText(label, 0, -16);
     }
 
     ctx.restore();

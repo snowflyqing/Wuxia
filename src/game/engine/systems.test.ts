@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENAS } from '../data/arenas';
-import { aggregateMeridianBonuses, canUnlockMeridian } from '../data/meridians';
+import { aggregateMeridianBonuses, canUnlockMeridian, getEffectiveMeridianCost } from '../data/meridians';
 import { BUILT_IN_MODS, CUSTOM_MOD_TEMPLATE, validateModJson } from '../data/mods';
 import { SECTS } from '../data/sects';
 import {
@@ -128,15 +128,35 @@ test('difficulty tiers scale hp, damage, and speed monotonically and start locke
   assert.deepEqual(def.clearedArenaDifficulties, {});
 });
 
-test('meridian unlock checks prerequisites and XP cost accurately', () => {
-  assert.equal(canUnlockMeridian('ren_dantian', [], 500).ok, false);
-  assert.equal(canUnlockMeridian('ren_huiyin', [], 10).ok, false);
-  assert.equal(canUnlockMeridian('ren_huiyin', [], 60).ok, true);
-  assert.equal(canUnlockMeridian('ren_dantian', ['ren_huiyin'], 80).ok, true);
+test('meridian unlock checks prerequisites, 10x base XP cost, and 2x growth per unlocked node', () => {
+  assert.equal(canUnlockMeridian('ren_dantian', [], 5000).ok, false);
+  assert.equal(getEffectiveMeridianCost('ren_huiyin', 0), 400);
+  assert.equal(canUnlockMeridian('ren_huiyin', [], 399).ok, false);
+  assert.equal(canUnlockMeridian('ren_huiyin', [], 400).ok, true);
+
+  // After 1 node unlocked, cost doubles (700 * 2 = 1400)
+  assert.equal(getEffectiveMeridianCost('ren_dantian', 1), 1400);
+  assert.equal(canUnlockMeridian('ren_dantian', ['ren_huiyin'], 1399).ok, false);
+  assert.equal(canUnlockMeridian('ren_dantian', ['ren_huiyin'], 1400).ok, true);
+
+  // After 2 nodes unlocked, cost quadruples (500 * 4 = 2000)
+  assert.equal(getEffectiveMeridianCost('du_mingmen', 2), 2000);
+  assert.equal(canUnlockMeridian('du_mingmen', ['ren_huiyin', 'ren_dantian'], 1999).ok, false);
+  assert.equal(canUnlockMeridian('du_mingmen', ['ren_huiyin', 'ren_dantian'], 2000).ok, true);
 
   const bonus = aggregateMeridianBonuses(['ren_huiyin', 'du_mingmen']);
-  assert.equal(bonus.maxNeiliFlat, 20);
-  assert.equal(bonus.damagePct, 0.12);
+  assert.equal(bonus.maxNeiliFlat, 6);
+  assert.equal(bonus.damagePct, 0.03);
+
+  const allBonus = aggregateMeridianBonuses([
+    'ren_huiyin', 'ren_dantian', 'ren_shanzhong', 'ren_baihui',
+    'du_mingmen', 'du_dazhui', 'du_fengfu',
+    'chong_quchi', 'chong_hegu', 'chong_laogong',
+    'dai_zusanli', 'dai_yongquan',
+  ]);
+  assert.ok(allBonus.maxHpFlat <= 20);
+  assert.ok(allBonus.damagePct <= 0.12);
+  assert.ok(allBonus.neiliRegenFlat <= 1.0);
 });
 
 test('validateModJson rejects malformed JSON and clamps safe numeric ranges', () => {
@@ -234,9 +254,9 @@ test('pixel sprite grids have uniform dimensions, valid palette tokens, and dist
   }
 });
 
-test('neili regen is halved, ultimate skill costs are doubled, and dash consumes neili', () => {
+test('neili regen is greatly slowed, ultimate skill costs are doubled, and dash consumes neili', () => {
   const stats = compileEffectiveStats(createDefaultSave(), BUILT_IN_MODS);
-  assert.equal(stats.neiliRegen, 3.25);
+  assert.equal(stats.neiliRegen, 0.9);
   assert.equal(SECTS.huashan.neiliCost, 60);
   assert.equal(SECTS.wudang.neiliCost, 52);
   assert.equal(SECTS.gaibang.neiliCost, 70);

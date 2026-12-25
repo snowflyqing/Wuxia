@@ -186,6 +186,7 @@ export default function App() {
           onSelectDifficulty={(tier) => loopRef.current?.selectDifficulty(tier)}
           onSelectGameMode={(mode) => loopRef.current?.setGameMode(mode)}
           onStart={handleStart}
+          onOpenMeridian={() => openModal('meridian')}
           onOpenLeaderboard={() => openModal('leaderboard')}
           onOpenMultiplayer={() => openModal('multiplayer')}
           onOpenMods={() => openModal('mod')}
@@ -298,6 +299,8 @@ export default function App() {
           onSalvageCommon={() => loopRef.current?.salvageCommonItems() ?? 0}
           onSalvageRareAndBelow={() => loopRef.current?.salvageUpToRarity('rare') ?? 0}
           onForge={() => loopRef.current?.forgeEquipment() ?? { ok: false }}
+          onCraft={(tier, slot) => loopRef.current?.craftEquipment(tier, slot) ?? { ok: false }}
+          onEnhance={(id) => loopRef.current?.enhanceEquipment(id) ?? { ok: false }}
           onSynthesizeManual={(id) => loopRef.current?.synthesizeManual(id) ?? { ok: false }}
           onEquipManual={(id) => loopRef.current?.equipManual(id)}
           onClose={() => openModal(null)}

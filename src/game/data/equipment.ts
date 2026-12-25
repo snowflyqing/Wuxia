@@ -10,6 +10,7 @@ import {
   getArenaLevelRangeByChapter,
   getLevelStatScale,
 } from '../engine/levelSystem';
+import { computeEnhancedBonuses } from './materials';
 
 export const RARITY_META: Record<
   ItemRarity,
@@ -64,8 +65,8 @@ export const RARITY_AFFIX_COUNT: Record<ItemRarity, number> = {
   legendary: 4,
 };
 
-export const ENEMY_EQUIPMENT_DROP_CHANCE = 0.22;
-export const ENEMY_ELIXIR_DROP_THRESHOLD = 0.5;
+export const ENEMY_EQUIPMENT_DROP_CHANCE = 0.06;
+export const ENEMY_ELIXIR_DROP_THRESHOLD = 0.24;
 
 export interface ItemTemplate {
   name: string;
@@ -732,16 +733,29 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
 
 export function rebalanceEquipmentItem(item: EquipmentItem): EquipmentItem {
   const tpl = ITEM_TEMPLATES.find((t) => t.name === item.name);
-  if (!tpl) return { ...item, level: item.level ?? 1 };
+  const enhanceLevel = Math.max(0, Math.min(5, Math.floor(item.enhanceLevel ?? 0)));
+  if (!tpl) {
+    const base = item.baseBonuses ? { ...item.baseBonuses } : { ...item.bonuses };
+    return {
+      ...item,
+      level: item.level ?? 1,
+      enhanceLevel,
+      baseBonuses: base,
+      bonuses: enhanceLevel > 0 ? computeEnhancedBonuses(base, enhanceLevel) : { ...item.bonuses },
+    };
+  }
   const lvl = item.level ?? tpl.levelRange[0];
+  const base = item.baseBonuses ? { ...item.baseBonuses } : { ...tpl.bonuses };
   return {
     ...item,
     slot: tpl.slot,
     rarity: tpl.rarity,
     level: lvl,
+    enhanceLevel,
+    baseBonuses: base,
     desc: tpl.desc,
     bladeColor: tpl.bladeColor,
-    bonuses: { ...tpl.bonuses },
+    bonuses: enhanceLevel > 0 ? computeEnhancedBonuses(base, enhanceLevel) : { ...base },
   };
 }
 
@@ -767,7 +781,7 @@ export function createEquipmentFromTemplate(
   for (const k of Object.keys(tpl.bonuses) as (keyof StatModifiers)[]) {
     const v = tpl.bonuses[k];
     if (typeof v !== 'number') continue;
-    if (k.endsWith('Flat') && k !== 'parryWindowFlat' && k !== 'neiliRegenFlat') {
+    if (k === 'maxHpFlat' || k === 'maxNeiliFlat') {
       scaledBonuses[k] = Math.max(1, Math.round(v * levelScale));
     } else if (k === 'parryWindowFlat' || k === 'neiliRegenFlat') {
       scaledBonuses[k] = Number((v * (1 + (levelScale - 1) * 0.45)).toFixed(2));
@@ -782,6 +796,8 @@ export function createEquipmentFromTemplate(
     slot: tpl.slot,
     rarity: tpl.rarity,
     level,
+    enhanceLevel: 0,
+    baseBonuses: { ...scaledBonuses },
     desc: tpl.desc,
     bladeColor: tpl.bladeColor,
     sellSilver: Math.round(meta.sellBase * (1 + (level - 1) * 0.08)),
@@ -800,6 +816,8 @@ export function rollEquipmentDrop(opts?: {
   arenaChapter?: number;
   levelRange?: [number, number];
   rarityBonus?: number;
+  forcedRarity?: ItemRarity;
+  slot?: EquipSlot;
   rng?: () => number;
 }): EquipmentItem {
   const rand = opts?.rng ?? Math.random;
@@ -808,25 +826,31 @@ export function rollEquipmentDrop(opts?: {
   const [minLvl, maxLvl] = opts?.levelRange ?? getArenaLevelRangeByChapter(chapter);
   const chapterBonus = Math.max(0, (chapter - 1) * 0.03) + (opts?.rarityBonus ?? 0);
 
-  let rarity: ItemRarity = 'common';
-  if (opts?.isBoss) {
-    rarity = r < 0.25 + chapterBonus ? 'legendary' : r < 0.65 ? 'epic' : 'rare';
-  } else if (opts?.isForge) {
-    if (r < 0.08 + chapterBonus * 0.6) rarity = 'legendary';
-    else if (r < 0.28 + chapterBonus) rarity = 'epic';
-    else if (r < 0.65) rarity = 'rare';
-    else rarity = 'common';
-  } else {
-    if (r < 0.03 + chapterBonus * 0.45) rarity = 'legendary';
-    else if (r < 0.12 + chapterBonus * 0.85) rarity = 'epic';
-    else if (r < 0.40 + chapterBonus) rarity = 'rare';
-    else rarity = 'common';
+  let rarity: ItemRarity = opts?.forcedRarity ?? 'common';
+  if (!opts?.forcedRarity) {
+    if (opts?.isBoss) {
+      rarity = r < 0.25 + chapterBonus ? 'legendary' : r < 0.65 ? 'epic' : 'rare';
+    } else if (opts?.isForge) {
+      if (r < 0.08 + chapterBonus * 0.6) rarity = 'legendary';
+      else if (r < 0.28 + chapterBonus) rarity = 'epic';
+      else if (r < 0.65) rarity = 'rare';
+      else rarity = 'common';
+    } else {
+      if (r < 0.03 + chapterBonus * 0.45) rarity = 'legendary';
+      else if (r < 0.12 + chapterBonus * 0.85) rarity = 'epic';
+      else if (r < 0.40 + chapterBonus) rarity = 'rare';
+      else rarity = 'common';
+    }
   }
 
-  // Strictly match templates belonging to the map's level bracket
-  const inRangePool = ITEM_TEMPLATES.filter(
+  // Strictly match templates belonging to the map's level bracket (and optional slot)
+  const inRangeAll = ITEM_TEMPLATES.filter(
     (t) => t.levelRange[0] <= maxLvl && t.levelRange[1] >= minLvl
   );
+  const inRangeSlot = opts?.slot
+    ? inRangeAll.filter((t) => t.slot === opts.slot)
+    : inRangeAll;
+  const inRangePool = inRangeSlot.length > 0 ? inRangeSlot : inRangeAll;
   const rarityPool = inRangePool.filter((t) => t.rarity === rarity);
   const finalPool = rarityPool.length > 0 ? rarityPool : inRangePool.length > 0 ? inRangePool : ITEM_TEMPLATES;
   const chosen = finalPool[Math.floor(rand() * finalPool.length)] ?? ITEM_TEMPLATES[0];

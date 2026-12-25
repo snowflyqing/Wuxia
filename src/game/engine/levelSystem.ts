@@ -4,11 +4,13 @@ export const MAX_PLAYER_LEVEL = 60;
 
 /**
  * Generates the monotonic cumulative XP threshold table for Lv.1 .. Lv.60.
- * - Lv.1: 0, Lv.2: 80, Lv.5: 440, Lv.6: 600 (enters 桃花林 6-15)
- * - Lv.16: ~2600 (enters 聚贤庄 16-25)
- * - Lv.26: ~6000 (enters 光明顶 26-35)
- * - Lv.36: ~10600 (enters 黑木崖 36-45)
- * - Lv.46: ~16400 (enters 少林藏经阁 46-60)
+ * Greatly increased cultivation requirements for a deliberate, rewarding progression curve:
+ * - Lv.1: 0, Lv.2: 450, Lv.5: 2,700, Lv.6: 3,750 (enters 桃花林 6-15)
+ * - Lv.16: 25,650 (enters 聚贤庄 16-25)
+ * - Lv.26: 71,950 (enters 光明顶 26-35)
+ * - Lv.36: 153,850 (enters 黑木崖 36-45)
+ * - Lv.46: 285,450 (enters 少林藏经阁 46-60)
+ * - Lv.60: 588,200
  */
 function buildLevelExpTable(): number[] {
   const table: number[] = [0]; // Lv.1
@@ -16,16 +18,16 @@ function buildLevelExpTable(): number[] {
   for (let lvl = 2; lvl <= MAX_PLAYER_LEVEL; lvl++) {
     const step =
       lvl <= 6
-        ? 80 + (lvl - 2) * 20
+        ? 450 + (lvl - 2) * 150
         : lvl <= 16
-          ? 160 + (lvl - 6) * 10
+          ? 1200 + (lvl - 6) * 180
           : lvl <= 26
-            ? 280 + (lvl - 16) * 14
+            ? 3200 + (lvl - 16) * 260
             : lvl <= 36
-              ? 420 + (lvl - 26) * 18
+              ? 6100 + (lvl - 26) * 380
               : lvl <= 46
-                ? 580 + (lvl - 36) * 20
-                : 780 + (lvl - 46) * 24;
+                ? 10300 + (lvl - 36) * 520
+                : 16000 + (lvl - 46) * 750;
     total += Math.round(step / 10) * 10;
     table.push(total);
   }

@@ -94,9 +94,10 @@ export function HudOverlay({
       {/* TOP BAR — Compact perimeter clusters */}
       <div className="flex flex-col gap-1.5">
         <div className="flex items-start justify-between gap-2 sm:gap-4">
-          {/* Top-Left: Sect Seal, HP (with trailing ghost damage bar), Neili & Cultivation */}
+          {/* Top-Left: Sect Seal, HP (with trailing ghost damage bar), Neili & Cultivation + Standalone Meridian Button */}
+          <div className="flex min-w-[162px] max-w-[238px] flex-1 flex-col items-start gap-1.5 sm:min-w-[244px] sm:max-w-[290px] sm:flex-none">
           <div
-            className="flex min-w-[162px] max-w-[238px] flex-1 items-center gap-2 border border-[#cfa041]/45 px-2.5 py-1.5 text-[#f2ebdc] sm:min-w-[238px] sm:flex-none sm:gap-3 sm:px-3 sm:py-2.5"
+            className="flex w-full items-center gap-2 border border-[#cfa041]/45 px-2.5 py-1.5 text-[#f2ebdc] sm:gap-3 sm:px-3 sm:py-2.5"
             style={{ backgroundColor: 'rgba(20, 29, 27, 0.88)' }}
           >
             {/* Level badge in the box before HP bar */}
@@ -186,6 +187,28 @@ export function HudOverlay({
             </div>
           </div>
 
+          <button
+            type="button"
+            tabIndex={-1}
+            data-open-meridian="true"
+            aria-label="经脉修炼 (M)"
+            title="经脉修炼 (M)"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onOpenMeridian();
+            }}
+            className="pointer-events-auto flex cursor-pointer items-center gap-1.5 border border-[#cfa041]/55 px-2.5 py-1 text-xs font-bold text-[#e8bd63] shadow-sm transition-colors hover:border-[#e8bd63] hover:bg-[#243330]"
+            style={{ backgroundColor: 'rgba(20, 29, 27, 0.90)' }}
+          >
+            <Activity className="h-3.5 w-3.5 text-[#53b597]" />
+            <span className="font-serif-wuxia tracking-wider">经脉</span>
+            <span className="hidden text-[10px] font-normal text-[#f2ebdc]/70 sm:inline">(M)</span>
+            <span className="tabular-nums text-[10px] text-[#a8f0dc]">
+              {hud.saveProgress.unlockedMeridians.length}/12
+            </span>
+          </button>
+          </div>
+
           {/* Top-Center (Desktop/Wide Tablet): Quiet Region / Wave + Boss Bar */}
           <div className="hidden flex-col items-center gap-2 text-center lg:flex">
             <div
@@ -267,12 +290,6 @@ export function HudOverlay({
               short={hud.bagCount > 0 ? `${hud.bagCount}` : '装'}
               onClick={onOpenBag}
               icon={<Backpack className="h-4 w-4" />}
-            />
-            <HudUtilButton
-              label="经脉修炼 (M)"
-              short="脉"
-              onClick={onOpenMeridian}
-              icon={<Activity className="h-4 w-4" />}
             />
             <HudUtilButton
               label="剧情任务 (Q)"

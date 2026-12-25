@@ -1,4 +1,4 @@
-import { Lock } from 'lucide-react';
+import { Activity, Lock } from 'lucide-react';
 import { ARENAS } from '../game/data/arenas';
 import { SECT_LIST } from '../game/data/sects';
 import {
@@ -34,6 +34,7 @@ interface TitleScreenProps {
   onSelectDifficulty: (tier: DifficultyTier) => void;
   onSelectGameMode: (mode: GameMode) => void;
   onStart: () => void;
+  onOpenMeridian: () => void;
   onOpenLeaderboard: () => void;
   onOpenMultiplayer: () => void;
   onOpenMods: () => void;
@@ -60,6 +61,7 @@ export function TitleScreen({
   onSelectDifficulty,
   onSelectGameMode,
   onStart,
+  onOpenMeridian,
   onOpenLeaderboard,
   onOpenMultiplayer,
   onOpenMods,
@@ -479,14 +481,25 @@ export function TitleScreen({
 
           {/* Primary Start CTA + Quiet Secondary Triggers */}
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
-            <button
-              type="button"
-              data-start="true"
-              onClick={onStart}
-              className="font-serif-wuxia w-full cursor-pointer border-2 border-[#8e281f] bg-[#b9382c] px-6 py-2.5 text-center text-base font-bold tracking-widest text-[#f2ebdc] shadow-md transition-colors duration-150 hover:bg-[#9f2e24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17201e] sm:w-auto sm:px-7 sm:py-3 sm:text-lg whitespace-nowrap"
-            >
-              {gameMode === 'endless' ? '开启无尽试炼' : '踏入江湖'}
-            </button>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2.5">
+              <button
+                type="button"
+                data-start="true"
+                onClick={onStart}
+                className="font-serif-wuxia w-full cursor-pointer border-2 border-[#8e281f] bg-[#b9382c] px-6 py-2.5 text-center text-base font-bold tracking-widest text-[#f2ebdc] shadow-md transition-colors duration-150 hover:bg-[#9f2e24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17201e] sm:w-auto sm:px-7 sm:py-3 sm:text-lg whitespace-nowrap"
+              >
+                {gameMode === 'endless' ? '开启无尽试炼' : '踏入江湖'}
+              </button>
+              <button
+                type="button"
+                data-open-meridian="true"
+                onClick={onOpenMeridian}
+                className="font-serif-wuxia flex w-full cursor-pointer items-center justify-center gap-1.5 border-2 border-[#cfa041] bg-[#172e29] px-5 py-2.5 text-center text-base font-bold tracking-wider text-[#e8bd63] shadow-md transition-colors duration-150 hover:border-[#e8bd63] hover:bg-[#204039] sm:w-auto sm:py-3 sm:text-base whitespace-nowrap"
+              >
+                <Activity className="h-4 w-4 text-[#53b597]" />
+                经脉修炼
+              </button>
+            </div>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2">
               <button
                 type="button"
