@@ -6,7 +6,7 @@ import { HudSnapshot } from '../game/types';
 interface MobileControlsProps {
   hud: HudSnapshot;
   onMoveVector: (vx: number, vy: number) => void;
-  onAction: (action: 'attack' | 'skill' | 'parry' | 'dash') => void;
+  onAction: (action: 'attack' | 'skill' | 'ultimate' | 'parry' | 'dash') => void;
   onTriggerQiyu: () => void;
 }
 
@@ -31,7 +31,11 @@ export function MobileControls({
   const [knob, setKnob] = useState({ x: 0, y: 0, active: false });
 
   const canCastSkill = hud.skillCooldown <= 0.05 && hud.neili >= hud.neiliCost;
-  const dashReady = hud.dashCooldown <= 0.05;
+  const canCastUltimate =
+    Boolean(hud.ultimateName) &&
+    hud.ultimateCooldown <= 0.05 &&
+    hud.neili >= hud.ultimateNeiliCost;
+  const dashReady = hud.dashCooldown <= 0.05 && hud.neili >= hud.dashNeiliCost;
 
   const updateStickFromPointer = (clientX: number, clientY: number) => {
     const el = baseRef.current;
@@ -86,7 +90,7 @@ export function MobileControls({
   };
 
   const handleBtnDown =
-    (action: 'attack' | 'skill' | 'parry' | 'dash') =>
+    (action: 'attack' | 'skill' | 'ultimate' | 'parry' | 'dash') =>
     (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();
@@ -192,9 +196,38 @@ export function MobileControls({
           )}
           <Sparkles className="relative z-10 h-4 w-4" style={{ color: sect.accentColor }} />
           <span className="relative z-10 text-[10px] font-bold">
-            {hud.skillCooldown > 0.05 ? `${hud.skillCooldown.toFixed(1)}` : '绝学'}
+            {hud.skillCooldown > 0.05 ? `${hud.skillCooldown.toFixed(1)}` : '技能'}
           </span>
         </button>
+
+        {/* Equipped Supreme Manual Ultimate Button (only rendered when equipped) */}
+        {hud.ultimateName && (
+          <button
+            type="button"
+            tabIndex={-1}
+            data-testid="mobile-btn-ultimate"
+            aria-label={`绝学 ${hud.ultimateName}`}
+            onPointerDown={handleBtnDown('ultimate')}
+            className={`absolute -top-10 left-0 flex h-[54px] w-[54px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 ${
+              canCastUltimate
+                ? 'border-[#f5d061] bg-[#362612]/95'
+                : 'border-[#5c5033] bg-[#1a1610]/85 text-[#a89e85]'
+            }`}
+          >
+            {hud.ultimateCooldown > 0.05 && (
+              <div
+                className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/60"
+                style={{
+                  height: `${Math.min(100, (hud.ultimateCooldown / Math.max(0.1, hud.ultimateMaxCooldown)) * 100)}%`,
+                }}
+              />
+            )}
+            <Sparkles className="relative z-10 h-4 w-4 text-[#f5d061]" />
+            <span className="relative z-10 text-[10px] font-bold">
+              {hud.ultimateCooldown > 0.05 ? `${hud.ultimateCooldown.toFixed(1)}` : '绝学'}
+            </span>
+          </button>
+        )}
 
         {/* Parry Button (upper-left arc) */}
         <button
@@ -236,7 +269,7 @@ export function MobileControls({
           )}
           <Wind className="relative z-10 h-4 w-4 text-[#53b597]" />
           <span className="relative z-10 text-[10px] font-bold">
-            {hud.dashCooldown > 0.05 ? `${hud.dashCooldown.toFixed(1)}` : '轻功'}
+            {hud.dashCooldown > 0.05 ? `${hud.dashCooldown.toFixed(1)}` : `${hud.dashNeiliCost}气`}
           </span>
         </button>
       </div>

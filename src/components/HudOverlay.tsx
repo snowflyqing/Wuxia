@@ -1,5 +1,12 @@
 import { useState } from 'react';
 import { SECTS } from '../game/data/sects';
+import {
+  ARENA_LEVEL_RANGES,
+  MAX_PLAYER_LEVEL,
+  getLevelProgressPct,
+  getNextLevelXp,
+  getPlayerLevel,
+} from '../game/engine/levelSystem';
 import { HudSnapshot } from '../game/types';
 import {
   Activity,
@@ -31,7 +38,7 @@ interface HudOverlayProps {
   onToggleMute: () => void;
   onTogglePause: () => void;
   onTriggerQiyu: () => void;
-  onSkillAction: (action: 'attack' | 'skill' | 'parry' | 'dash') => void;
+  onSkillAction: (action: 'attack' | 'skill' | 'ultimate' | 'parry' | 'dash') => void;
 }
 
 export function HudOverlay({
@@ -56,7 +63,16 @@ export function HudOverlay({
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
   const ghostPct = Math.max(hpPct, Math.min(100, (hud.ghostHp / Math.max(1, hud.maxHp)) * 100));
   const neiliPct = Math.max(0, Math.min(100, (hud.neili / Math.max(1, hud.maxNeili)) * 100));
+  const playerLvl = getPlayerLevel(hud.xp);
+  const nextLvlXp = getNextLevelXp(hud.xp);
+  const xpPct = getLevelProgressPct(hud.xp);
+  const arenaRange = ARENA_LEVEL_RANGES[hud.arenaId];
   const canCastSkill = hud.skillCooldown <= 0.05 && hud.neili >= hud.neiliCost;
+  const canCastUltimate =
+    Boolean(hud.ultimateName) &&
+    hud.ultimateCooldown <= 0.05 &&
+    hud.neili >= hud.ultimateNeiliCost;
+  const dashReady = hud.dashCooldown <= 0.05 && hud.neili >= hud.dashNeiliCost;
   const unclaimedQuests = hud.saveProgress.questProgress.filter((p) => {
     return !p.claimed && p.progress > 0;
   }).length;
@@ -83,8 +99,8 @@ export function HudOverlay({
             className="flex min-w-[162px] max-w-[238px] flex-1 items-center gap-2 border border-[#cfa041]/45 px-2.5 py-1.5 text-[#f2ebdc] sm:min-w-[238px] sm:flex-none sm:gap-3 sm:px-3 sm:py-2.5"
             style={{ backgroundColor: 'rgba(20, 29, 27, 0.88)' }}
           >
-            {/* Custom inline SVG sect seal */}
-            <svg viewBox="0 0 36 36" className="h-7 w-7 shrink-0 sm:h-9 sm:w-9" aria-hidden="true">
+            {/* Level badge in the box before HP bar */}
+            <svg viewBox="0 0 36 36" className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" aria-label={`等级 Lv.${playerLvl}`}>
               <rect
                 x="2"
                 y="2"
@@ -97,13 +113,25 @@ export function HudOverlay({
               />
               <text
                 x="18"
-                y="23"
+                y="13"
+                textAnchor="middle"
+                fontFamily="system-ui, sans-serif"
+                fontSize="8"
+                fontWeight="700"
+                fill="#e8bd63"
+              >
+                Lv.
+              </text>
+              <text
+                x="18"
+                y="28"
                 textAnchor="middle"
                 fontFamily="'Ma Shan Zheng', 'Noto Serif SC', serif"
                 fontSize="16"
+                fontWeight="700"
                 fill="#f2ebdc"
               >
-                {sect.name[0]}
+                {playerLvl}
               </text>
             </svg>
 
@@ -113,7 +141,10 @@ export function HudOverlay({
                   {sect.name}
                 </span>
                 <span className="tabular-nums shrink-0 text-[10px] text-[#f2ebdc]/80 sm:text-[11px]">
-                  <span className="hidden sm:inline">修为 {hud.xp} · </span>银 {hud.silver}
+                  <span className="hidden sm:inline">
+                    {playerLvl >= MAX_PLAYER_LEVEL ? `修为 满级` : `修为 ${hud.xp}/${nextLvlXp}`} ·{' '}
+                  </span>
+                  银 {hud.silver}
                 </span>
               </div>
 
@@ -137,6 +168,17 @@ export function HudOverlay({
                 />
               </div>
 
+              {/* XP bar directly underneath Neili bar */}
+              <div
+                className="relative h-1 w-full overflow-hidden border border-black/40 bg-[#101715]"
+                title={playerLvl >= MAX_PLAYER_LEVEL ? '已达最高等级' : `经验 ${hud.xp}/${nextLvlXp}`}
+              >
+                <div
+                  className="h-full bg-[#e8bd63] transition-[width] duration-200"
+                  style={{ width: `${xpPct}%` }}
+                />
+              </div>
+
               <div className="tabular-nums flex items-center justify-between text-[10px] text-[#f2ebdc]/85 sm:text-[11px]">
                 <span>气血 {hud.hp}/{hud.maxHp}</span>
                 <span>内力 {hud.neili}/{hud.maxNeili}</span>
@@ -154,7 +196,7 @@ export function HudOverlay({
                 {hud.arenaName}
               </span>
               <span className="mx-1.5 text-[11px] text-[#e8bd63]">
-                [{hud.difficultyLabel} · {hud.difficultyTierLabel}]
+                [Lv.{arenaRange.minLevel}-{arenaRange.maxLevel} · {hud.difficultyLabel} · {hud.difficultyTierLabel}]
               </span>
               <span className="mx-1.5 text-[#cfa041]/60">·</span>
               <span className="tabular-nums text-xs text-[#f2ebdc]/85">
@@ -453,13 +495,28 @@ export function HudOverlay({
             />
             <SkillSlot
               hotkey="K"
-              name={hud.skillName.split('·')[1] ?? hud.skillName}
+              name={hud.skillName}
               sub={hud.skillCooldown > 0.05 ? `${hud.skillCooldown.toFixed(1)}s` : `${hud.neiliCost}内力`}
               ready={canCastSkill}
               cooldownPct={hud.skillCooldown / Math.max(0.1, hud.skillMaxCooldown)}
               onClick={() => onSkillAction('skill')}
               accent={sect.accentColor}
             />
+            {hud.ultimateName && (
+              <SkillSlot
+                hotkey="I"
+                name={`绝学·${hud.ultimateName}`}
+                sub={
+                  hud.ultimateCooldown > 0.05
+                    ? `${hud.ultimateCooldown.toFixed(1)}s`
+                    : `${hud.ultimateNeiliCost}内力`
+                }
+                ready={canCastUltimate}
+                cooldownPct={hud.ultimateCooldown / Math.max(0.1, hud.ultimateMaxCooldown)}
+                onClick={() => onSkillAction('ultimate')}
+                accent={hud.ultimateColor ?? '#f5d061'}
+              />
+            )}
             <SkillSlot
               hotkey="L"
               name="招架弹反"
@@ -472,8 +529,8 @@ export function HudOverlay({
             <SkillSlot
               hotkey="空格"
               name="轻功身法"
-              sub={hud.dashCooldown > 0.05 ? `${hud.dashCooldown.toFixed(1)}s` : '闪避'}
-              ready={hud.dashCooldown <= 0.05}
+              sub={hud.dashCooldown > 0.05 ? `${hud.dashCooldown.toFixed(1)}s` : `${hud.dashNeiliCost}内力`}
+              ready={dashReady}
               cooldownPct={hud.dashCooldown / Math.max(0.1, hud.dashMaxCooldown)}
               onClick={() => onSkillAction('dash')}
               accent="#53b597"

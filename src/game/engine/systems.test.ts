@@ -3,7 +3,16 @@ import assert from 'node:assert/strict';
 import { ARENAS } from '../data/arenas';
 import { aggregateMeridianBonuses, canUnlockMeridian } from '../data/meridians';
 import { BUILT_IN_MODS, CUSTOM_MOD_TEMPLATE, validateModJson } from '../data/mods';
-import { computeDamage, getDifficultyMultiplier, getNextComboStep } from './combat';
+import { SECTS } from '../data/sects';
+import {
+  ULTIMATE_MANUALS,
+  canSynthesizeManual,
+  getFragmentKey,
+  getManualsForArena,
+  rollFinalBossManualFragment,
+  synthesizeManual,
+} from '../data/manuals';
+import { DASH_NEILI_COST, computeDamage, computeMitigatedDamage, getDifficultyMultiplier, getNextComboStep } from './combat';
 import { compileEffectiveStats } from './modEngine';
 import {
   PIXEL_SPRITES,
@@ -48,21 +57,55 @@ test('difficulty multiplier ramps across arenas and waves', () => {
   assert.ok(late.damage > ch3.damage);
 });
 
-test('every chapter has a unique boss profile with escalating hp and damage multipliers', () => {
+test('every chapter has 10 waves and 3 unique escalating bosses (18 distinct villains total)', () => {
   assert.equal(ARENAS.length, 6);
-  const names = new Set(ARENAS.map((a) => a.bossProfile.name));
+  const allBossNames = new Set<string>();
+  const allBossSprites = new Set<string>();
+  const allUltNames = new Set<string>();
+  const allUltCallouts = new Set<string>();
   const styles = new Set(ARENAS.map((a) => a.bossProfile.style));
-  const ultNames = new Set(ARENAS.map((a) => a.bossProfile.ultimateName));
-  const ultCallouts = new Set(ARENAS.map((a) => a.bossProfile.ultimateCallout));
-  assert.equal(names.size, 6);
   assert.ok(styles.size >= 4);
-  assert.equal(ultNames.size, 6);
-  assert.equal(ultCallouts.size, 6);
 
   for (const arena of ARENAS) {
-    assert.ok(arena.bossProfile.ultimateName.length > 0);
-    assert.ok(arena.bossProfile.ultimateCallout.length > 0);
+    assert.equal(arena.spawnWaves.length, 10, `${arena.name} should have 10 waves`);
+    const bosses = arena.bosses as
+      | (typeof arena.bossProfile & { wave: number })[]
+      | undefined;
+    if (!bosses || bosses.length !== 3) {
+      throw new Error(`${arena.name} should define exactly 3 bosses`);
+    }
+    const bossWaves = bosses.map((b) => b.wave);
+    assert.deepEqual(bossWaves, [4, 7, 10], `${arena.name} bosses should spawn on waves 4, 7, 10`);
+
+    for (const w of bossWaves) {
+      assert.ok(
+        arena.spawnWaves[w - 1].some((g) => g.archetype === 'elder_boss'),
+        `${arena.name} wave ${w} should include elder_boss`
+      );
+    }
+
+    for (let i = 0; i < bosses.length; i += 1) {
+      const b = bosses[i];
+      assert.ok(b.name.length > 0);
+      assert.ok(b.ultimateName.length > 0);
+      assert.ok(b.ultimateCallout.length > 0);
+      allBossNames.add(b.name);
+      if (b.spriteKey) allBossSprites.add(b.spriteKey);
+      allUltNames.add(b.ultimateName);
+      allUltCallouts.add(b.ultimateCallout);
+      if (i > 0) {
+        assert.ok(b.hpMult > bosses[i - 1].hpMult, `${arena.name} boss ${i + 1} hpMult should exceed previous`);
+        assert.ok(b.damageMult > bosses[i - 1].damageMult, `${arena.name} boss ${i + 1} damageMult should exceed previous`);
+        assert.ok(b.postureMult > bosses[i - 1].postureMult, `${arena.name} boss ${i + 1} postureMult should exceed previous`);
+      }
+    }
+    assert.equal(arena.bossProfile.name, bosses[2].name, `${arena.name} bossProfile should match final wave 10 boss`);
   }
+
+  assert.equal(allBossNames.size, 18, 'all 18 bosses across 6 maps should have distinct names');
+  assert.equal(allBossSprites.size, 18, 'all 18 bosses across 6 maps should have distinct sprites');
+  assert.equal(allUltNames.size, 18, 'all 18 bosses should have distinct ultimate names');
+  assert.equal(allUltCallouts.size, 18, 'all 18 bosses should have distinct ultimate callouts');
 
   for (let i = 1; i < ARENAS.length; i += 1) {
     assert.ok(ARENAS[i].bossProfile.hpMult > ARENAS[i - 1].bossProfile.hpMult);
@@ -133,13 +176,38 @@ test('pixel sprite grids have uniform dimensions, valid palette tokens, and dist
   ]);
   assert.equal(sectKeys.size, 4);
 
-  const bossKeys = new Set([
-    resolveActorSpriteKey({ isPlayer: false, archetype: 'elder_boss', bossStyle: 'heavy_slash' }),
-    resolveActorSpriteKey({ isPlayer: false, archetype: 'elder_boss', bossStyle: 'fan_darts' }),
-    resolveActorSpriteKey({ isPlayer: false, archetype: 'elder_boss', bossStyle: 'rush_slam' }),
-    resolveActorSpriteKey({ isPlayer: false, archetype: 'elder_boss', bossStyle: 'nova_burst' }),
-  ]);
-  assert.equal(bossKeys.size, 4);
+  const bossKeys = new Set(
+    ARENAS.map((arena) =>
+      resolveActorSpriteKey({
+        isPlayer: false,
+        archetype: 'elder_boss',
+        bossStyle: arena.bossProfile.style,
+        bossSpriteKey: arena.bossProfile.spriteKey,
+      })
+    )
+  );
+  assert.equal(bossKeys.size, 6, 'all 6 chapter bosses should use distinct sprite keys');
+
+  const regularEnemyKeys = new Set<string>();
+  for (const arena of ARENAS) {
+    const themes = arena.enemyThemes as
+      | Record<'bandit' | 'assassin' | 'charger', { spriteKey: string }>
+      | undefined;
+    if (!themes) {
+      throw new Error(`${arena.name} should define enemyThemes`);
+    }
+    for (const arch of ['bandit', 'assassin', 'charger'] as const) {
+      const spriteKey: string = themes[arch].spriteKey;
+      const resolved = resolveActorSpriteKey({
+        isPlayer: false,
+        archetype: arch,
+        enemySpriteKey: spriteKey,
+      });
+      assert.equal(resolved, spriteKey);
+      regularEnemyKeys.add(resolved);
+    }
+  }
+  assert.equal(regularEnemyKeys.size, 18, 'all 6 maps should have 3 distinct enemy models each (18 total)');
 
   for (const tpl of Object.values(PIXEL_SPRITES)) {
     for (const frame of tpl.frames) {
@@ -164,6 +232,16 @@ test('pixel sprite grids have uniform dimensions, valid palette tokens, and dist
     assert.ok(asset.crop.x + asset.crop.w <= 1.0001);
     assert.ok(asset.crop.y + asset.crop.h <= 1.0001);
   }
+});
+
+test('neili regen is halved, ultimate skill costs are doubled, and dash consumes neili', () => {
+  const stats = compileEffectiveStats(createDefaultSave(), BUILT_IN_MODS);
+  assert.equal(stats.neiliRegen, 3.25);
+  assert.equal(SECTS.huashan.neiliCost, 60);
+  assert.equal(SECTS.wudang.neiliCost, 52);
+  assert.equal(SECTS.gaibang.neiliCost, 70);
+  assert.equal(SECTS.emei.neiliCost, 56);
+  assert.equal(DASH_NEILI_COST, 15);
 });
 
 test('per-map Qiyu usage tracks arenas independently and prevents duplicate marks', () => {
@@ -338,9 +416,6 @@ test('leaderboard payload validation clamps lengths/bounds and sorts entries acc
   assert.equal(sortedByScore[0].uid, 'a');
 });
 
-import { SECTS } from '../data/sects';
-import { computeMitigatedDamage } from './combat';
-
 test('sects match requested archetypes: balanced Huashan, ranged fragile high-neili Wudang, high-HP high-def Gaibang', () => {
   const huashan = SECTS.huashan;
   const wudang = SECTS.wudang;
@@ -434,6 +509,54 @@ test('endless mode strictly isolates equipment: cannot bring in story gear, cann
   const finalStoryEquip = resolveActiveEquipment(storySave, false, createEmptyEndlessEquipment());
   assert.equal(finalStoryEquip.equipped.weapon?.name, '玄铁重剑', 'Story weapon intact');
   assert.equal(finalStoryEquip.inventory.length, storyInventoryCount, 'Endless drops did not leak into story inventory');
+});
+
+test('sect skills are ordinary techniques and supreme manuals require fragments 1-5 to synthesize', () => {
+  assert.equal(SECTS.huashan.skillName, '华山剑法');
+  assert.equal(SECTS.wudang.skillName, '武当剑法');
+  assert.equal(SECTS.gaibang.skillName, '丐帮掌法');
+  assert.equal(SECTS.emei.skillName, '峨眉剑法');
+
+  const def = createDefaultSave();
+  assert.deepEqual(def.manualFragments, {});
+  assert.deepEqual(def.ownedManualIds, []);
+  assert.equal(def.equippedManualId, null);
+
+  assert.equal(ULTIMATE_MANUALS.length, 12);
+  const allIds = new Set(ULTIMATE_MANUALS.map((m) => m.id));
+  assert.equal(allIds.size, 12);
+
+  for (const arena of ARENAS) {
+    const manuals = getManualsForArena(arena.id);
+    assert.equal(manuals.length, 2, `${arena.name} should have exactly 2 supreme manuals`);
+    for (let i = 0; i < 20; i += 1) {
+      const drop = rollFinalBossManualFragment(arena.id, () => (i * 0.17) % 1);
+      assert.ok(manuals.some((m) => m.id === drop.manualId));
+      assert.ok(drop.fragmentIndex >= 1 && drop.fragmentIndex <= 5);
+    }
+  }
+
+  const partial = {
+    [getFragmentKey('zixia_shengong', 1)]: 1,
+    [getFragmentKey('zixia_shengong', 2)]: 1,
+    [getFragmentKey('zixia_shengong', 3)]: 1,
+    [getFragmentKey('zixia_shengong', 4)]: 1,
+  };
+  assert.equal(canSynthesizeManual(partial, [], 'zixia_shengong').ok, false);
+  const failRes = synthesizeManual(partial, [], 'zixia_shengong');
+  assert.equal(failRes.ok, false);
+
+  const full = {
+    ...partial,
+    [getFragmentKey('zixia_shengong', 1)]: 2,
+    [getFragmentKey('zixia_shengong', 5)]: 1,
+  };
+  const okRes = synthesizeManual(full, [], 'zixia_shengong');
+  assert.equal(okRes.ok, true);
+  assert.deepEqual(okRes.ownedIds, ['zixia_shengong']);
+  assert.equal(okRes.fragments[getFragmentKey('zixia_shengong', 1)], 1);
+  assert.equal(okRes.fragments[getFragmentKey('zixia_shengong', 5)], undefined);
+  assert.equal(canSynthesizeManual(okRes.fragments, okRes.ownedIds, 'zixia_shengong').ok, false);
 });
 
 

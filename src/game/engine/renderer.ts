@@ -856,9 +856,16 @@ function drawLootDrops(
     const d = drops[i];
     const bob = d.z + Math.sin(time * 4.5 + d.bobPhase) * 3.5;
     const isEquip = d.kind === 'equipment' && d.item;
+    const isFrag = d.kind === 'manual_fragment' && d.fragmentInfo;
     const rarity = isEquip ? RARITY_META[d.item!.rarity] : null;
     const mainColor =
-      d.kind === 'elixir' ? '#53b597' : d.kind === 'silver' ? '#e8bd63' : rarity!.color;
+      d.kind === 'elixir'
+        ? '#53b597'
+        : d.kind === 'silver'
+          ? '#e8bd63'
+          : isFrag
+            ? '#f5d061'
+            : rarity!.color;
 
     ctx.save();
     ctx.translate(d.x, d.y);
@@ -869,16 +876,22 @@ function drawLootDrops(
     ctx.ellipse(0, 6, 12, 5.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Vertical rarity glow beam for rare/epic/legendary equipment
-    if (isEquip && d.item!.rarity !== 'common') {
-      const beamH = d.item!.rarity === 'legendary' ? 68 : d.item!.rarity === 'epic' ? 48 : 32;
+    // Vertical rarity glow beam for rare/epic/legendary equipment or manual fragments
+    if ((isEquip && d.item!.rarity !== 'common') || isFrag) {
+      const beamH = isFrag
+        ? 78
+        : d.item!.rarity === 'legendary'
+          ? 68
+          : d.item!.rarity === 'epic'
+            ? 48
+            : 32;
       const grad = ctx.createLinearGradient(0, -bob, 0, -bob - beamH);
       grad.addColorStop(0, mainColor);
       grad.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.save();
-      ctx.globalAlpha = d.item!.rarity === 'legendary' ? 0.55 : 0.36;
+      ctx.globalAlpha = isFrag || d.item!.rarity === 'legendary' ? 0.62 : 0.36;
       ctx.fillStyle = grad;
-      ctx.fillRect(-7, -bob - beamH, 14, beamH);
+      ctx.fillRect(isFrag ? -9 : -7, -bob - beamH, isFrag ? 18 : 14, beamH);
       ctx.restore();
     }
 
@@ -925,6 +938,19 @@ function drawLootDrops(
       ctx.stroke();
       ctx.fillStyle = '#b9382c';
       ctx.fillRect(-3, -11, 6, 3);
+    } else if (isFrag) {
+      // Supreme manual fragment scroll emblem
+      ctx.fillStyle = '#2b2010';
+      ctx.strokeStyle = '#f5d061';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-12, -12, 24, 24, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffe699';
+      ctx.font = 'bold 12px "Noto Serif SC", serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`卷${d.fragmentInfo!.fragmentIndex}`, 0, 4);
     } else {
       // Equipment bundle / scroll emblem
       ctx.fillStyle = rarity!.bg;
@@ -938,7 +964,7 @@ function drawLootDrops(
       ctx.font = 'bold 11px "Noto Serif SC", serif';
       ctx.textAlign = 'center';
       ctx.fillText(
-        d.item!.slot === 'weapon' ? '兵' : d.item!.slot === 'armor' ? '甲' : d.item!.slot === 'jade' ? '佩' : '笈',
+        d.item!.slot === 'weapon' ? '兵' : d.item!.slot === 'armor' ? '甲' : '佩',
         0,
         4
       );

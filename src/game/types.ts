@@ -22,6 +22,7 @@ export interface BossProfile {
   name: string;
   title: string;
   style: BossStyle;
+  spriteKey?: string;
   colorPrimary: string;
   colorAccent: string;
   bladeColor: string;
@@ -72,9 +73,23 @@ export interface ArenaTheme {
   obstacles: Obstacle[];
   qiyuSpot: Vec2;
   difficultyLabel: string;
+  levelRange: [number, number];
   recommendedXp: number;
   recommendedNote: string;
   bossProfile: BossProfile;
+  bosses?: (BossProfile & { wave: number })[];
+  enemyThemes?: Partial<
+    Record<
+      Exclude<EnemyArchetype, 'elder_boss'>,
+      {
+        name: string;
+        spriteKey: string;
+        colorPrimary: string;
+        colorAccent: string;
+        bladeColor: string;
+      }
+    >
+  >;
   spawnWaves: { archetype: EnemyArchetype; count: number }[][];
 }
 
@@ -157,7 +172,7 @@ export interface EffectiveStats {
 
 export type QuestKind = 'kills' | 'parries' | 'combos' | 'qiyu' | 'boss';
 
-export type EquipSlot = 'weapon' | 'armor' | 'jade' | 'manual';
+export type EquipSlot = 'weapon' | 'armor' | 'jade';
 
 export type ItemRarity = 'common' | 'rare' | 'epic' | 'legendary';
 
@@ -166,6 +181,7 @@ export interface EquipmentItem {
   name: string;
   slot: EquipSlot;
   rarity: ItemRarity;
+  level?: number;
   desc: string;
   bladeColor?: string;
   sellSilver: number;
@@ -178,7 +194,6 @@ export interface EquippedSlots {
   weapon: EquipmentItem | null;
   armor: EquipmentItem | null;
   jade: EquipmentItem | null;
-  manual: EquipmentItem | null;
 }
 
 export interface LootDrop {
@@ -189,9 +204,15 @@ export interface LootDrop {
   vx: number;
   vy: number;
   vz: number;
-  kind: 'equipment' | 'elixir' | 'silver';
+  kind: 'equipment' | 'elixir' | 'silver' | 'manual_fragment';
   item?: EquipmentItem;
   amount?: number;
+  fragmentInfo?: {
+    manualId: string;
+    manualName: string;
+    fragmentIndex: 1 | 2 | 3 | 4 | 5;
+    key: string;
+  };
   life: number;
   bobPhase: number;
 }
@@ -363,6 +384,7 @@ export interface ActorEntity extends ActorPhysics {
   comboResetTimer: number;
   attackCooldown: number;
   skillCooldown: number;
+  ultimateCooldown?: number;
   dashCooldown: number;
   dashTimer: number;
   invulnTimer: number;
@@ -385,6 +407,8 @@ export interface ActorEntity extends ActorPhysics {
   telegraphLength?: number;
   telegraphRadius?: number;
   bossStyle?: BossStyle;
+  bossSpriteKey?: string;
+  enemySpriteKey?: string;
   bossPatternIndex?: number;
   bossEnraged?: boolean;
   bossDamageMult?: number;
@@ -394,6 +418,7 @@ export interface ActorEntity extends ActorPhysics {
   bossUltimateStepsLeft?: number;
   bossUltimateTimer?: number;
   bossUltimateName?: string;
+  bossTitle?: string;
   emoteText?: string;
   emoteTimer?: number;
 }
@@ -424,6 +449,9 @@ export interface SaveProgress {
   customMods: WuxiaModConfig[];
   equipped: EquippedSlots;
   inventory: EquipmentItem[];
+  manualFragments: Record<string, number>;
+  ownedManualIds: string[];
+  equippedManualId: string | null;
 }
 
 export interface DeathPenaltyReport {
@@ -462,8 +490,15 @@ export interface HudSnapshot {
   killCount: number;
   skillCooldown: number;
   skillMaxCooldown: number;
+  ultimateName: string | null;
+  ultimateDesc: string | null;
+  ultimateColor: string | null;
+  ultimateNeiliCost: number;
+  ultimateCooldown: number;
+  ultimateMaxCooldown: number;
   dashCooldown: number;
   dashMaxCooldown: number;
+  dashNeiliCost: number;
   parryActive: boolean;
   neiliCost: number;
   skillName: string;

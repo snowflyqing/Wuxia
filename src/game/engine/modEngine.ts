@@ -91,7 +91,7 @@ export function compileEffectiveStats(
     moveSpeed: Math.round(sect.baseSpeed * (1 + totalMods.moveSpeedPct)),
     critChance: Math.min(0.85, Math.max(0.05, sect.critChance + totalMods.critChanceFlat + critChanceBonus)),
     parryWindow: Math.min(0.55, Math.max(0.12, sect.parryWindow + totalMods.parryWindowFlat + parryWindowBonus)),
-    neiliRegen: 6.5 + totalMods.neiliRegenFlat,
+    neiliRegen: (6.5 + totalMods.neiliRegenFlat) * 0.5,
     knockbackMult: Math.min(3.5, Math.max(0.4, sect.knockbackMult * (1 + totalMods.knockbackPct) * knockbackMult)),
     dashSpeed: sect.dashSpeed,
     dashCooldown: Math.max(0.32, 0.72 * (1 - Math.min(0.55, totalMods.dashCooldownPct))),

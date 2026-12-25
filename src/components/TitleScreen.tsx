@@ -1,7 +1,13 @@
 import { Lock } from 'lucide-react';
 import { ARENAS } from '../game/data/arenas';
 import { SECT_LIST } from '../game/data/sects';
-import { getPlayerLevel, ARENA_LEVEL_REQUIREMENTS, LEVEL_EXP_TABLE, getNextLevelXp } from '../game/engine/levelSystem';
+import {
+  ARENA_LEVEL_REQUIREMENTS,
+  MAX_PLAYER_LEVEL,
+  getLevelProgressPct,
+  getNextLevelXp,
+  getPlayerLevel,
+} from '../game/engine/levelSystem';
 import {
   DIFFICULTY_TIER_LIST,
   DIFFICULTY_TIERS,
@@ -207,26 +213,14 @@ export function TitleScreen({
               </span>
               <span className="text-[#b7c2be]">
                 修为 <strong className="text-[#e8bd63]">{Math.round(currentXp)}</strong>
-                {playerLvl < 5 ? ` / 下级 ${getNextLevelXp(currentXp)}` : ' (已臻化境)'}
+                {playerLvl < MAX_PLAYER_LEVEL ? ` / 下级 ${getNextLevelXp(currentXp)}` : ' (已臻化境)'}
               </span>
             </div>
             <div className="w-24 overflow-hidden rounded-full bg-[#161f1d] sm:w-32">
               <div
                 className="h-2 bg-gradient-to-r from-[#cfa041] to-[#53b597] transition-all duration-300"
                 style={{
-                  width: `${
-                    playerLvl >= 5
-                      ? 100
-                      : Math.min(
-                          100,
-                          Math.max(
-                            6,
-                            ((currentXp - LEVEL_EXP_TABLE[playerLvl - 1]) /
-                              (LEVEL_EXP_TABLE[playerLvl] - LEVEL_EXP_TABLE[playerLvl - 1])) *
-                              100
-                          )
-                        )
-                  }%`,
+                  width: `${playerLvl >= MAX_PLAYER_LEVEL ? 100 : Math.max(4, getLevelProgressPct(currentXp))}%`,
                 }}
               />
             </div>
@@ -300,7 +294,9 @@ export function TitleScreen({
               <span>选择关卡</span>
               <span aria-hidden="true">·</span>
               <span className="font-serif-wuxia text-[#17201e]">
-                {activeArena.bossProfile.name}（{activeArena.difficultyLabel}）
+                {activeArena.bosses && activeArena.bosses.length > 0
+                  ? `${activeArena.bosses.map((b) => b.name.split('·').pop()).join(' → ')}（${activeArena.difficultyLabel}）`
+                  : `${activeArena.bossProfile.name}（${activeArena.difficultyLabel}）`}
               </span>
             </div>
             <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
@@ -345,7 +341,14 @@ export function TitleScreen({
                       {arena.name.slice(0, 2)}
                     </div>
                     <div
-                      className={`text-[10px] whitespace-nowrap ${
+                      className={`text-[9px] tabular-nums whitespace-nowrap ${
+                        isLockedByLevel ? 'text-[#7c8481]' : isSelected ? 'text-[#e8bd63]' : 'text-[#4a5c58]'
+                      }`}
+                    >
+                      Lv.{arena.levelRange[0]}-{arena.levelRange[1]}
+                    </div>
+                    <div
+                      className={`text-[9px] whitespace-nowrap ${
                         isLockedByLevel ? 'text-[#7c8481]' : isSelected ? 'text-[#ff9b8f]' : 'text-[#5a6c68]'
                       }`}
                     >
@@ -375,7 +378,7 @@ export function TitleScreen({
               <span>试炼模式</span>
               <span aria-hidden="true">·</span>
               <span className="font-serif-wuxia text-[#17201e]">
-                {gameMode === 'endless' ? '无尽阵法（每三阵战宗师 · 装备独立）' : '江湖闯关（三阵破境）'}
+                {gameMode === 'endless' ? '无尽阵法（每三阵战宗师 · 装备独立）' : '江湖闯关（十阵三帅）'}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -396,7 +399,7 @@ export function TitleScreen({
                     gameMode === 'story' ? 'text-[#f2ebdc]/80' : 'text-[#5a6c68]'
                   }`}
                 >
-                  三阵破关 · 解锁高阶难度
+                  十阵三帅 · 破关解锁高阶难度
                 </div>
               </button>
               <button
@@ -539,9 +542,9 @@ export function TitleScreen({
         className="relative z-10 px-5 pb-4 text-[11px] tracking-wide text-[#f2ebdc]/90 sm:px-14 sm:pb-5 sm:text-xs lg:px-20"
         style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}
       >
-        <span className="sm:hidden">触屏支持：左摇杆移动 · 右弧键出招/绝学/招架/轻功</span>
+        <span className="sm:hidden">触屏支持：左摇杆移动 · 右弧键出招/技能/绝学/招架/轻功</span>
         <span className="hidden sm:inline">
-          WASD 移动 · J/左键 连击 · K/右键 绝学 · L/Shift 招架 · 空格 轻功 · B 装备 · U 网盘 · E 奇遇 · Esc 暂停
+          WASD 移动 · J/左键 连击 · K/右键 技能 · I 绝学(需装备秘笈) · L/Shift 招架 · 空格 轻功 · B 装备/秘笈 · U 网盘 · E 奇遇 · Esc 暂停
         </span>
       </footer>
     </div>

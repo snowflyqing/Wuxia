@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ARENAS } from '../data/arenas';
 import {
   ENEMY_EQUIPMENT_DROP_CHANCE,
   ITEM_TEMPLATES,
@@ -12,6 +13,12 @@ import {
   rollEquipmentDrop,
 } from '../data/equipment';
 import { BUILT_IN_MODS } from '../data/mods';
+import {
+  ARENA_LEVEL_RANGES,
+  LEVEL_EXP_TABLE,
+  MAX_PLAYER_LEVEL,
+  getPlayerLevel,
+} from './levelSystem';
 import { compileEffectiveStats } from './modEngine';
 import { createDefaultSave } from './gameLoop';
 
@@ -87,7 +94,7 @@ test('forge roll respects tightened rarity tiers', () => {
   assert.equal(common.rarity, 'common');
 });
 
-test('aggregateEquipmentBonuses sums bonuses across all four slots', () => {
+test('aggregateEquipmentBonuses sums bonuses across all three slots', () => {
   const equipped = createEmptyEquipped();
   equipped.weapon = {
     id: 'w1',
@@ -182,4 +189,61 @@ test('computeEquipmentDiff reports up/down deltas accurately including cooldown 
 test('default save initializes empty clearedArenas list', () => {
   const save = createDefaultSave();
   assert.deepEqual(save.clearedArenas, []);
+});
+
+test('expanded equipment pool covers all 6 map level brackets with 74 weapon/armor/jade templates and no legacy manuals', () => {
+  assert.equal(ITEM_TEMPLATES.length, 74);
+  assert.equal(
+    ITEM_TEMPLATES.filter((t) => (t.slot as string) === 'manual').length,
+    0,
+    'Legacy manual equipment templates must be removed'
+  );
+  assert.equal(LEVEL_EXP_TABLE.length, MAX_PLAYER_LEVEL);
+  assert.equal(MAX_PLAYER_LEVEL, 60);
+  assert.equal(getPlayerLevel(0), 1);
+  assert.equal(getPlayerLevel(LEVEL_EXP_TABLE[5]), 6);
+  assert.equal(getPlayerLevel(LEVEL_EXP_TABLE[59]), 60);
+
+  assert.deepEqual(ARENAS[0].levelRange, [1, 5]);
+  assert.deepEqual(ARENAS[1].levelRange, [6, 15]);
+  assert.deepEqual(ARENAS[2].levelRange, [16, 25]);
+  assert.deepEqual(ARENAS[3].levelRange, [26, 35]);
+  assert.deepEqual(ARENAS[4].levelRange, [36, 45]);
+  assert.deepEqual(ARENAS[5].levelRange, [46, 60]);
+
+  for (const arena of ARENAS) {
+    const cfg = ARENA_LEVEL_RANGES[arena.id];
+    assert.equal(cfg.minLevel, arena.levelRange[0]);
+    assert.equal(cfg.maxLevel, arena.levelRange[1]);
+
+    // Check deterministic samples spanning rarity and level within each map
+    const samples = [0.005, 0.08, 0.25, 0.55, 0.99];
+    for (const r of samples) {
+      const drop = rollEquipmentDrop({
+        arenaChapter: arena.chapter,
+        levelRange: arena.levelRange,
+        rng: () => r,
+      });
+      assert.notEqual((drop.slot as string), 'manual', `${arena.name} must not drop legacy manual items`);
+      const lvl = drop.level ?? 0;
+      assert.ok(
+        lvl >= arena.levelRange[0] && lvl <= arena.levelRange[1],
+        `Map ${arena.name} dropped Lv.${lvl} outside [${arena.levelRange[0]}, ${arena.levelRange[1]}]`
+      );
+    }
+  }
+
+  // Low-level map (Lv.1-5) can still drop high rarity (legendary) items inside Lv.1-5
+  const ch1Leg = rollEquipmentDrop({
+    arenaChapter: 1,
+    levelRange: [1, 5],
+    rng: () => 0.005,
+  });
+  assert.equal(ch1Leg.rarity, 'legendary');
+  assert.ok((ch1Leg.level ?? 0) >= 1 && (ch1Leg.level ?? 0) <= 5);
+
+  // Higher-level gear of the same rarity scales stronger than low-level gear
+  const lowCommon = rollEquipmentDrop({ arenaChapter: 1, levelRange: [1, 5], rng: () => 0.9 });
+  const highCommon = rollEquipmentDrop({ arenaChapter: 6, levelRange: [46, 60], rng: () => 0.9 });
+  assert.ok(highCommon.sellSilver > lowCommon.sellSilver * 2);
 });

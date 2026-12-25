@@ -298,6 +298,8 @@ export default function App() {
           onSalvageCommon={() => loopRef.current?.salvageCommonItems() ?? 0}
           onSalvageRareAndBelow={() => loopRef.current?.salvageUpToRarity('rare') ?? 0}
           onForge={() => loopRef.current?.forgeEquipment() ?? { ok: false }}
+          onSynthesizeManual={(id) => loopRef.current?.synthesizeManual(id) ?? { ok: false }}
+          onEquipManual={(id) => loopRef.current?.equipManual(id)}
           onClose={() => openModal(null)}
         />
       )}

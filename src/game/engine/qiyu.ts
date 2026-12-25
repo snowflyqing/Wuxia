@@ -68,10 +68,11 @@ export function resolveQiyuOutcome(
   let droppedItem: EquipmentItem | null = null;
   if (choice.equipDropChance && choice.equipDropChance > 0) {
     if (rand() < choice.equipDropChance) {
-      const tierBonus = Math.max(0, (opts.difficultyTier ?? 1) - 1);
+      const rarityBonus = Math.max(0, (opts.difficultyTier ?? 1) - 1) * 0.04;
       droppedItem = rollEquipmentDrop({
         isForge: Boolean(choice.equipDropForgeBias),
-        arenaChapter: opts.arenaChapter + tierBonus,
+        arenaChapter: opts.arenaChapter,
+        rarityBonus,
         rng: rand,
       });
     }

@@ -42,7 +42,7 @@ export function applyDeathPenalty(
       droppedItem = chosen;
       droppedFrom = 'inventory';
     } else {
-      const slots: EquipSlot[] = ['weapon', 'armor', 'jade', 'manual'];
+      const slots: EquipSlot[] = ['weapon', 'armor', 'jade'];
       const unlockedSlots = slots.filter((slot) => {
         const eq = nextEquipped[slot];
         return eq !== null && !eq.locked;

@@ -1,5 +1,7 @@
 import { DifficultyTier, EnemyArchetype } from '../types';
 
+export const DASH_NEILI_COST = 15;
+
 export interface ComboStageDef {
   step: number;
   label: string;
@@ -275,9 +277,9 @@ export function getDifficultyMultiplier(
   const hpBase = 1 + c * 0.45 + c * c * 0.1;
   const dmgBase = 1 + c * 0.25 + c * c * 0.04;
   return {
-    hp: Number((hpBase * (1 + w * 0.18) * tc.hpMult).toFixed(2)),
-    damage: Number((dmgBase * (1 + w * 0.1) * tc.damageMult).toFixed(2)),
-    speed: Number(((1 + Math.min(0.45, c * 0.09 + w * 0.04)) * tc.speedMult).toFixed(2)),
+    hp: Number((hpBase * (1 + w * 0.08) * tc.hpMult).toFixed(2)),
+    damage: Number((dmgBase * (1 + w * 0.045) * tc.damageMult).toFixed(2)),
+    speed: Number(((1 + Math.min(0.45, c * 0.09 + w * 0.02)) * tc.speedMult).toFixed(2)),
   };
 }
 

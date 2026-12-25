@@ -8,6 +8,12 @@ import {
   rebalanceEquipmentItem,
   rollEquipmentDrop,
 } from '../data/equipment';
+import {
+  UltimateManualDef,
+  getManualById,
+  rollFinalBossManualFragment,
+  synthesizeManual as synthesizeManualPure,
+} from '../data/manuals';
 import { EMPTY_MODIFIERS, canUnlockMeridian, mergeStatModifiers } from '../data/meridians';
 import { BUILT_IN_MODS } from '../data/mods';
 import { QIYU_EVENTS, STORY_QUESTS } from '../data/quests';
@@ -51,6 +57,7 @@ import {
 } from './qiyu';
 import {
   COMBO_STAGES,
+  DASH_NEILI_COST,
   ENEMY_ARCHETYPES,
   buildEndlessWaveGroups,
   computeDamage,
@@ -117,6 +124,7 @@ export function createDefaultSave(): SaveProgress {
         name: '青钢长剑',
         slot: 'weapon',
         rarity: 'common',
+        level: 1,
         desc: '铸造精良的江湖制式长剑，轻便顺手。',
         bladeColor: '#dce2e6',
         sellSilver: 18,
@@ -128,12 +136,16 @@ export function createDefaultSave(): SaveProgress {
         name: '翡翠玲珑佩',
         slot: 'jade',
         rarity: 'rare',
+        level: 1,
         desc: '色泽澄澈，行功周天事半功倍。',
         sellSilver: 36,
         sellXp: 24,
         bonuses: { maxNeiliFlat: 15, neiliRegenFlat: 1.2 },
       },
     ],
+    manualFragments: {},
+    ownedManualIds: [],
+    equippedManualId: null,
   };
 }
 
@@ -189,12 +201,24 @@ function loadSave(): SaveProgress {
           weapon: merged.weapon ? rebalanceEquipmentItem(merged.weapon) : null,
           armor: merged.armor ? rebalanceEquipmentItem(merged.armor) : null,
           jade: merged.jade ? rebalanceEquipmentItem(merged.jade) : null,
-          manual: merged.manual ? rebalanceEquipmentItem(merged.manual) : null,
         };
       })(),
       inventory: Array.isArray(parsed.inventory)
-        ? parsed.inventory.map((it) => rebalanceEquipmentItem(it))
+        ? parsed.inventory
+            .filter((it) => (it?.slot as string) !== 'manual')
+            .map((it) => rebalanceEquipmentItem(it))
         : def.inventory,
+      manualFragments:
+        parsed.manualFragments && typeof parsed.manualFragments === 'object'
+          ? parsed.manualFragments
+          : {},
+      ownedManualIds: Array.isArray(parsed.ownedManualIds)
+        ? parsed.ownedManualIds.filter((id): id is string => typeof id === 'string')
+        : [],
+      equippedManualId:
+        typeof parsed.equippedManualId === 'string' && getManualById(parsed.equippedManualId)
+          ? parsed.equippedManualId
+          : null,
     };
   } catch {
     return createDefaultSave();
@@ -294,6 +318,7 @@ export class JianghuGameLoop {
   private pointerActive = false;
   private bufferedAttack = 0;
   private bufferedSkill = 0;
+  private bufferedUltimate = 0;
   private bufferedParry = 0;
   private bufferedDash = 0;
 
@@ -548,8 +573,10 @@ export class JianghuGameLoop {
     this.heldKeys.clear();
     this.bufferedAttack = 0;
     this.bufferedSkill = 0;
+    this.bufferedUltimate = 0;
     this.bufferedParry = 0;
     this.bufferedDash = 0;
+    this.player.ultimateCooldown = 0;
 
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -958,12 +985,12 @@ export class JianghuGameLoop {
     this.emitHud(true);
   }
 
-  triggerActionFromHud(action: 'attack' | 'skill' | 'parry' | 'dash'): void {
+  triggerActionFromHud(action: 'attack' | 'skill' | 'ultimate' | 'parry' | 'dash'): void {
     this.audio.unlock();
     if (this.gameState !== 'playing' || this.modalPaused) return;
 
     // Soft lock-on toward nearest enemy within range for smooth mobile touch combat
-    if (action === 'attack' || action === 'skill') {
+    if (action === 'attack' || action === 'skill' || action === 'ultimate') {
       const lockRadius = SECTS[this.save.sectId].attackStyle === 'ranged' ? 560 : 290;
       let nearest: ActorEntity | null = null;
       let bestDistSq = lockRadius * lockRadius;
@@ -982,8 +1009,56 @@ export class JianghuGameLoop {
 
     if (action === 'attack') this.bufferedAttack = 0.16;
     if (action === 'skill') this.bufferedSkill = 0.16;
+    if (action === 'ultimate') this.bufferedUltimate = 0.16;
     if (action === 'parry') this.bufferedParry = 0.16;
     if (action === 'dash') this.bufferedDash = 0.16;
+  }
+
+  synthesizeManual(manualId: string): {
+    ok: boolean;
+    manual?: UltimateManualDef;
+    reason?: string;
+  } {
+    const res = synthesizeManualPure(
+      this.save.manualFragments,
+      this.save.ownedManualIds,
+      manualId
+    );
+    if (!res.ok) {
+      return { ok: false, reason: res.reason };
+    }
+    this.save.manualFragments = res.fragments;
+    this.save.ownedManualIds = res.ownedIds;
+    if (!this.save.equippedManualId && res.manual) {
+      this.save.equippedManualId = res.manual.id;
+    }
+    persistSave(this.save);
+    this.audio.playChime(true);
+    if (res.manual) {
+      this.showNotice(`合成绝学秘笈「${res.manual.name}」！`);
+    }
+    this.emitHud(true);
+    return { ok: true, manual: res.manual };
+  }
+
+  equipManual(manualId: string | null): void {
+    if (manualId === null) {
+      this.save.equippedManualId = null;
+      this.player.ultimateCooldown = 0;
+      persistSave(this.save);
+      this.showNotice('已卸下秘笈绝学');
+      this.emitHud(true);
+      return;
+    }
+    if (!this.save.ownedManualIds.includes(manualId)) return;
+    const def = getManualById(manualId);
+    if (!def) return;
+    this.save.equippedManualId = def.id;
+    this.player.ultimateCooldown = 0;
+    persistSave(this.save);
+    this.audio.playChime(true);
+    this.showNotice(`已装备绝学「${def.name}」（按 I 施展）`);
+    this.emitHud(true);
   }
 
   equipItem(itemId: string): void {
@@ -991,6 +1066,13 @@ export class JianghuGameLoop {
     const idx = inv.findIndex((i) => i.id === itemId);
     if (idx === -1) return;
     const item = inv[idx];
+    const reqLevel = item.level ?? 1;
+    const playerLvl = getPlayerLevel(this.save.xp);
+    if (playerLvl < reqLevel) {
+      this.showNotice(`「${item.name}」需要等级 Lv.${reqLevel}（当前 Lv.${playerLvl}）方可穿戴`);
+      this.emitHud(true);
+      return;
+    }
     const equipped = this.getActiveEquipped();
     const prev = equipped[item.slot];
     const nextInv = inv.filter((_, i) => i !== idx);
@@ -1115,7 +1197,12 @@ export class JianghuGameLoop {
       return { ok: false, reason: `碎银不足（需 ${FORGE_COST_SILVER}）` };
     }
     this.save.silver -= FORGE_COST_SILVER;
-    const item = rollEquipmentDrop({ isForge: true, arenaChapter: this.arena.chapter });
+    const item = rollEquipmentDrop({
+      isForge: true,
+      arenaChapter: this.arena.chapter,
+      levelRange: this.arena.levelRange,
+      rarityBonus: (this.save.difficulty - 1) * 0.03,
+    });
     if (this.isEndlessActive()) {
       this.endlessInventory = [item, ...this.endlessInventory];
     } else {
@@ -1123,7 +1210,7 @@ export class JianghuGameLoop {
       persistSave(this.save);
     }
     this.audio.playParry();
-    this.showNotice(`锻成${RARITY_META[item.rarity].label}「${item.name}」！`);
+    this.showNotice(`锻成 Lv.${item.level ?? 1} ${RARITY_META[item.rarity].label}「${item.name}」！`);
     this.emitHud(true);
     return { ok: true, item };
   }
@@ -1196,14 +1283,15 @@ export class JianghuGameLoop {
       archetype === 'elder_boss' && !customName
         ? this.save.gameMode === 'endless'
           ? ARENAS[getEndlessBossIndex(this.wave)].bossProfile
-          : this.arena.bossProfile
+          : this.arena.bosses?.find((b) => b.wave === this.wave) ?? this.arena.bossProfile
         : null;
+    const et = archetype !== 'elder_boss' ? this.arena.enemyThemes?.[archetype] : undefined;
     const maxHp = Math.round(def.hp * (bp?.hpMult ?? 1) * diff.hp * this.stats.enemyHpMult);
     const maxPosture = Math.round(def.posture * (bp?.postureMult ?? 1));
-    const accentColor = bp?.colorAccent ?? def.colorAccent;
+    const accentColor = bp?.colorAccent ?? et?.colorAccent ?? def.colorAccent;
     const e: ActorEntity = {
       id: `enemy_${this.idCounter++}`,
-      name: customName ?? bp?.name ?? def.name,
+      name: customName ?? bp?.name ?? et?.name ?? def.name,
       isPlayer: false,
       archetype,
       x,
@@ -1238,11 +1326,13 @@ export class JianghuGameLoop {
       hasHitCurrentSwing: new Set(),
       dead: false,
       deathTimer: 0,
-      colorPrimary: bp?.colorPrimary ?? def.colorPrimary,
+      colorPrimary: bp?.colorPrimary ?? et?.colorPrimary ?? def.colorPrimary,
       colorAccent: accentColor,
-      bladeColor: bp?.bladeColor ?? def.bladeColor,
+      bladeColor: bp?.bladeColor ?? et?.bladeColor ?? def.bladeColor,
       silk: makeSilkChain(x, y, archetype === 'elder_boss' ? 8 : 5),
       bossStyle: bp?.style ?? (archetype === 'elder_boss' ? 'heavy_slash' : undefined),
+      bossSpriteKey: bp?.spriteKey,
+      enemySpriteKey: et?.spriteKey,
       bossPatternIndex: 0,
       bossEnraged: false,
       bossDamageMult: bp?.damageMult ?? 1,
@@ -1252,6 +1342,7 @@ export class JianghuGameLoop {
       bossUltimateStepsLeft: 0,
       bossUltimateTimer: 0,
       bossUltimateName: bp?.ultimateName,
+      bossTitle: bp?.title,
     };
     this.enemies.push(e);
     if (bp) {
@@ -1428,6 +1519,7 @@ export class JianghuGameLoop {
     // Input buffer decay
     if (this.bufferedAttack > 0) this.bufferedAttack -= dt;
     if (this.bufferedSkill > 0) this.bufferedSkill -= dt;
+    if (this.bufferedUltimate > 0) this.bufferedUltimate -= dt;
     if (this.bufferedParry > 0) this.bufferedParry -= dt;
     if (this.bufferedDash > 0) this.bufferedDash -= dt;
 
@@ -1487,10 +1579,16 @@ export class JianghuGameLoop {
         } else if (this.wave < this.arena.spawnWaves.length) {
           this.collectAllRemainingLoot(false);
           this.wave += 1;
-          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 20);
-          this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 30);
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 24);
+          this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 36);
+          const nextWaveDef = this.arena.spawnWaves[this.wave - 1];
+          const hasBoss = nextWaveDef?.some((g) => g.archetype === 'elder_boss');
           this.spawnWave(this.wave);
-          this.showNotice(`第 ${this.wave} 阵 · 强敌来袭`);
+          this.showNotice(
+            hasBoss
+              ? `第 ${this.wave}/${this.arena.spawnWaves.length} 阵 · 首领降临！`
+              : `第 ${this.wave}/${this.arena.spawnWaves.length} 阵 · 强敌来袭`
+          );
           this.audio.playChime(true);
         } else {
           this.collectAllRemainingLoot(true);
@@ -1555,6 +1653,9 @@ export class JianghuGameLoop {
     p.neili = Math.min(p.maxNeili, p.neili + this.stats.neiliRegen * dt);
     if (p.attackCooldown > 0) p.attackCooldown -= dt;
     if (p.skillCooldown > 0) p.skillCooldown -= dt;
+    if (p.ultimateCooldown && p.ultimateCooldown > 0) {
+      p.ultimateCooldown = Math.max(0, p.ultimateCooldown - dt);
+    }
     if (p.dashCooldown > 0) p.dashCooldown -= dt;
     if (p.invulnTimer > 0) p.invulnTimer -= dt;
     if (p.comboResetTimer > 0) p.comboResetTimer -= dt;
@@ -1590,23 +1691,28 @@ export class JianghuGameLoop {
       p.facing = Math.atan2(moveDir.y, moveDir.x);
     }
 
-    // Dash can cancel recovery frames!
+    // Dash can cancel recovery frames and consumes Neili!
     if (this.bufferedDash > 0 && p.dashCooldown <= 0 && (p.phase === 'idle' || p.phase === 'recovery')) {
       this.bufferedDash = 0;
-      const dashAngle =
-        moveDir.x !== 0 || moveDir.y !== 0 ? Math.atan2(moveDir.y, moveDir.x) : p.facing;
-      p.facing = dashAngle;
-      p.dashTimer = 0.16;
-      p.invulnTimer = 0.24;
-      p.dashCooldown = this.stats.dashCooldown;
-      p.phase = 'idle';
-      p.phaseTimer = 0;
-      p.vx = Math.cos(dashAngle) * this.stats.dashSpeed;
-      p.vy = Math.sin(dashAngle) * this.stats.dashSpeed;
-      p.squashX = 1.24;
-      p.squashY = 0.78;
-      this.particles.burstDust(p.x, p.y, 7);
-      this.audio.playDash();
+      if (p.neili < DASH_NEILI_COST) {
+        this.spawnFloatingText(p.x, p.y - 34, '内力不足', '#79b8e6', 0.95);
+      } else {
+        p.neili = Math.max(0, p.neili - DASH_NEILI_COST);
+        const dashAngle =
+          moveDir.x !== 0 || moveDir.y !== 0 ? Math.atan2(moveDir.y, moveDir.x) : p.facing;
+        p.facing = dashAngle;
+        p.dashTimer = 0.16;
+        p.invulnTimer = 0.24;
+        p.dashCooldown = this.stats.dashCooldown;
+        p.phase = 'idle';
+        p.phaseTimer = 0;
+        p.vx = Math.cos(dashAngle) * this.stats.dashSpeed;
+        p.vy = Math.sin(dashAngle) * this.stats.dashSpeed;
+        p.squashX = 1.24;
+        p.squashY = 0.78;
+        this.particles.burstDust(p.x, p.y, 7);
+        this.audio.playDash();
+      }
     }
 
     // Dash afterimages
@@ -1635,7 +1741,7 @@ export class JianghuGameLoop {
       if (this.mpConnected) this.network.sendAction('parry', p.facing, p.comboStep);
     }
 
-    // Sect Heavy Ultimate Skill
+    // Sect Normal Skill (KeyK)
     const sect = SECTS[this.save.sectId];
     if (
       this.bufferedSkill > 0 &&
@@ -1645,6 +1751,19 @@ export class JianghuGameLoop {
     ) {
       this.bufferedSkill = 0;
       this.executeSectSkill();
+    }
+
+    // Equipped Supreme Manual Ultimate Skill (KeyI) — only available when a manual is equipped
+    const equippedManual = getManualById(this.save.equippedManualId);
+    if (
+      equippedManual &&
+      this.bufferedUltimate > 0 &&
+      (p.ultimateCooldown ?? 0) <= 0 &&
+      p.neili >= equippedManual.neiliCost &&
+      (p.phase === 'idle' || p.phase === 'recovery')
+    ) {
+      this.bufferedUltimate = 0;
+      this.executeUltimateManual(equippedManual);
     }
 
     // Light 4-Stage Combo Attack
@@ -1880,6 +1999,222 @@ export class JianghuGameLoop {
     if (this.mpConnected) this.network.sendAction('skill', p.facing, 4);
   }
 
+  private executeUltimateManual(manual: UltimateManualDef): void {
+    const p = this.player;
+    p.neili = Math.max(0, p.neili - manual.neiliCost);
+    p.ultimateCooldown = manual.cooldown;
+    p.phase = 'recovery';
+    p.phaseTimer = 0.34;
+    p.invulnTimer = 0.5;
+    p.squashX = 1.32;
+    p.squashY = 0.72;
+    this.audio.playSkill();
+    this.trauma = Math.min(1, this.trauma + 0.78);
+    this.hitstopTimer = Math.max(this.hitstopTimer, 0.075 * this.stats.hitstopMult);
+
+    this.shockwaves.push({
+      x: p.x,
+      y: p.y,
+      radius: 26,
+      maxRadius: 270,
+      life: 0.58,
+      maxLife: 0.58,
+      color: manual.color,
+      lineWidth: 8,
+    });
+
+    switch (manual.effectType) {
+      case 'purple_aura': {
+        const heal = 28;
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        this.spawnFloatingText(p.x, p.y - 40, `+${heal} 紫霞`, '#f0b8ff', 1.15);
+        this.checkPlayerBladeHits(250, Math.PI, 2.8, 860, 0.07, 0.7, true);
+        break;
+      }
+      case 'nine_swords': {
+        applyImpulse(p, p.facing, 1180 * p.mass);
+        this.slashes.push({
+          x: p.x + Math.cos(p.facing) * 80,
+          y: p.y + Math.sin(p.facing) * 80,
+          angle: p.facing,
+          arcSpread: 1.5,
+          radius: 235,
+          life: 0.36,
+          maxLife: 0.36,
+          color: manual.accentColor,
+          isHeavy: true,
+          direction: 1,
+        });
+        this.checkPlayerBladeHits(265, 1.05, 3.3, 740, 0.08, 0.75, true);
+        break;
+      }
+      case 'finger_fan': {
+        for (let i = -2; i <= 2; i++) {
+          const ang = p.facing + i * 0.2;
+          this.projectiles.push({
+            id: `ult_${this.idCounter++}`,
+            ownerId: p.id,
+            isPlayer: true,
+            x: p.x + Math.cos(ang) * 28,
+            y: p.y + Math.sin(ang) * 28,
+            vx: Math.cos(ang) * 760,
+            vy: Math.sin(ang) * 760,
+            radius: 18,
+            damage: Math.round(this.stats.damage * 2.2),
+            life: 0.9,
+            color: manual.color,
+            kind: 'qi_wave',
+            hitIds: new Set<string>(),
+          });
+        }
+        break;
+      }
+      case 'petal_burst': {
+        this.slashes.push({
+          x: p.x,
+          y: p.y,
+          angle: p.facing,
+          arcSpread: Math.PI * 2,
+          radius: 220,
+          life: 0.42,
+          maxLife: 0.42,
+          color: manual.accentColor,
+          isHeavy: true,
+          direction: 1,
+        });
+        this.checkPlayerBladeHits(245, Math.PI, 2.95, 920, 0.075, 0.72, true);
+        break;
+      }
+      case 'dragon_burst': {
+        for (const offset of [-0.18, 0.18]) {
+          const ang = p.facing + offset;
+          this.projectiles.push({
+            id: `ult_${this.idCounter++}`,
+            ownerId: p.id,
+            isPlayer: true,
+            x: p.x + Math.cos(ang) * 34,
+            y: p.y + Math.sin(ang) * 34,
+            vx: Math.cos(ang) * 620,
+            vy: Math.sin(ang) * 620,
+            radius: 34,
+            damage: Math.round(this.stats.damage * 2.7),
+            life: 0.95,
+            color: manual.color,
+            kind: 'qi_wave',
+            hitIds: new Set<string>(),
+          });
+        }
+        this.checkPlayerBladeHits(250, 1.5, 3.1, 1080, 0.085, 0.85, true);
+        break;
+      }
+      case 'star_reflect': {
+        for (const proj of this.projectiles) {
+          if (!proj.isPlayer && distSq(proj.x, proj.y, p.x, p.y) < 320 * 320) {
+            proj.isPlayer = true;
+            proj.vx = -proj.vx * 1.6;
+            proj.vy = -proj.vy * 1.6;
+            proj.color = manual.accentColor;
+            this.audio.playParry();
+          }
+        }
+        this.checkPlayerBladeHits(265, Math.PI, 2.9, 980, 0.07, 0.78, true);
+        break;
+      }
+      case 'solar_nova': {
+        const heal = 40;
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        p.neili = Math.min(p.maxNeili, p.neili + 25);
+        this.spawnFloatingText(p.x, p.y - 40, `+${heal} 气血 +25 内力`, '#ffe0a3', 1.15);
+        this.checkPlayerBladeHits(275, Math.PI, 3.05, 920, 0.08, 0.8, true);
+        break;
+      }
+      case 'cosmos_vortex': {
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          const d2 = distSq(e.x, e.y, p.x, p.y);
+          if (d2 < 360 * 360) {
+            const ang = Math.atan2(p.y - e.y, p.x - e.x);
+            applyImpulse(e, ang, 760 * e.mass);
+          }
+        }
+        this.checkPlayerBladeHits(260, Math.PI, 3.15, 420, 0.08, 0.82, true);
+        break;
+      }
+      case 'sunflower_rush': {
+        applyImpulse(p, p.facing, 1280 * p.mass);
+        for (let i = -3; i <= 3; i++) {
+          const ang = p.facing + i * 0.16;
+          this.projectiles.push({
+            id: `ult_${this.idCounter++}`,
+            ownerId: p.id,
+            isPlayer: true,
+            x: p.x + Math.cos(ang) * 24,
+            y: p.y + Math.sin(ang) * 24,
+            vx: Math.cos(ang) * 860,
+            vy: Math.sin(ang) * 860,
+            radius: 14,
+            damage: Math.round(this.stats.damage * 2.1),
+            life: 0.85,
+            color: manual.color,
+            kind: 'dart',
+            hitIds: new Set<string>(),
+          });
+        }
+        this.checkPlayerBladeHits(240, 1.35, 3.2, 680, 0.08, 0.78, true);
+        break;
+      }
+      case 'star_absorb': {
+        let hitCount = 0;
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          if (distSq(e.x, e.y, p.x, p.y) < 300 * 300) {
+            const ang = Math.atan2(p.y - e.y, p.x - e.x);
+            applyImpulse(e, ang, 640 * e.mass);
+            hitCount += 1;
+          }
+        }
+        const heal = Math.min(72, 18 + hitCount * 14);
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        this.spawnFloatingText(p.x, p.y - 40, `+${heal} 吸星`, manual.accentColor, 1.15);
+        this.checkPlayerBladeHits(255, Math.PI, 2.95, 520, 0.075, 0.78, true);
+        break;
+      }
+      case 'diamond_shield': {
+        const heal = 65;
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        p.invulnTimer = 1.1;
+        this.spawnFloatingText(p.x, p.y - 40, `+${heal} 金刚`, manual.accentColor, 1.2);
+        this.checkPlayerBladeHits(280, Math.PI, 3.1, 1100, 0.085, 0.86, true);
+        break;
+      }
+      case 'six_veins': {
+        for (let i = 0; i < 6; i++) {
+          const ang = p.facing + (i - 2.5) * 0.16;
+          this.projectiles.push({
+            id: `ult_${this.idCounter++}`,
+            ownerId: p.id,
+            isPlayer: true,
+            x: p.x + Math.cos(ang) * 32,
+            y: p.y + Math.sin(ang) * 32,
+            vx: Math.cos(ang) * 820,
+            vy: Math.sin(ang) * 820,
+            radius: 20,
+            damage: Math.round(this.stats.damage * 2.55),
+            life: 1.0,
+            color: manual.accentColor,
+            kind: 'qi_wave',
+            hitIds: new Set<string>(),
+          });
+        }
+        break;
+      }
+    }
+
+    this.spawnFloatingText(p.x, p.y - 62, `绝学 · ${manual.name}`, manual.accentColor, 1.45, true);
+    this.particles.burstSparks(p.x, p.y, p.facing, 34, manual.color, 540);
+    if (this.mpConnected) this.network.sendAction('skill', p.facing, 4);
+  }
+
   private checkPlayerBladeHits(
     range: number,
     halfSpread: number,
@@ -1994,8 +2329,9 @@ export class JianghuGameLoop {
     const isBoss = e.archetype === 'elder_boss';
 
     const tierCfg = getDifficultyTierConfig(this.save.difficulty);
-    const xpGain = Math.round(def.xpReward * tierCfg.rewardMult);
-    const silverGain = Math.round(def.silverReward * tierCfg.rewardMult);
+    const chapterXpScale = 1 + (this.arena.chapter - 1) * 0.5;
+    const xpGain = Math.round(def.xpReward * chapterXpScale * tierCfg.rewardMult);
+    const silverGain = Math.round(def.silverReward * (1 + (this.arena.chapter - 1) * 0.25) * tierCfg.rewardMult);
     this.killCount += 1;
     this.save.totalKills += 1;
     this.save.xp += xpGain;
@@ -2023,12 +2359,26 @@ export class JianghuGameLoop {
       lineWidth: 4,
     });
     this.bus.emit('combat:kill', { targetId: e.id, isBoss });
-    this.spawnLootFromEnemy(e.x, e.y, isBoss);
+    const isFinalWaveBoss =
+      isBoss &&
+      this.save.gameMode === 'story' &&
+      this.wave >= this.arena.spawnWaves.length;
+    this.spawnLootFromEnemy(e.x, e.y, isBoss, isFinalWaveBoss);
     persistSave(this.save);
   }
 
-  private spawnLootFromEnemy(x: number, y: number, isBoss: boolean): void {
-    const pop = (kind: LootDrop['kind'], item?: EquipmentItem, amount?: number) => {
+  private spawnLootFromEnemy(
+    x: number,
+    y: number,
+    isBoss: boolean,
+    isFinalWaveBoss = false
+  ): void {
+    const pop = (
+      kind: LootDrop['kind'],
+      item?: EquipmentItem,
+      amount?: number,
+      fragmentInfo?: LootDrop['fragmentInfo']
+    ) => {
       const ang = Math.random() * Math.PI * 2;
       const spd = 75 + Math.random() * 125;
       this.lootDrops.push({
@@ -2042,25 +2392,53 @@ export class JianghuGameLoop {
         kind,
         item,
         amount,
+        fragmentInfo,
         life: 32,
         bobPhase: Math.random() * Math.PI * 2,
       });
     };
 
     if (isBoss) {
-      pop('equipment', rollEquipmentDrop({ isBoss: true, arenaChapter: this.arena.chapter }));
+      pop(
+        'equipment',
+        rollEquipmentDrop({
+          isBoss: true,
+          arenaChapter: this.arena.chapter,
+          levelRange: this.arena.levelRange,
+          rarityBonus: (this.save.difficulty - 1) * 0.04,
+        })
+      );
+      if (isFinalWaveBoss) {
+        const frag = rollFinalBossManualFragment(this.arena.id);
+        pop('manual_fragment', undefined, undefined, frag);
+        if (this.save.difficulty >= 2 && Math.random() < 0.35 * (this.save.difficulty - 1)) {
+          const bonusFrag = rollFinalBossManualFragment(this.arena.id);
+          pop('manual_fragment', undefined, undefined, bonusFrag);
+        }
+      }
       pop('elixir', undefined, 50);
-      pop('silver', undefined, 60);
+      pop('silver', undefined, Math.round(60 * (1 + (this.arena.chapter - 1) * 0.25)));
       return;
     }
 
-    // Regular enemies: guaranteed silver drop + modest chance of gear scaled by difficulty tier
+    // Regular enemies: guaranteed silver drop + modest chance of gear strictly within map's level range
     const tierCfg = getDifficultyTierConfig(this.save.difficulty);
-    pop('silver', undefined, Math.round((14 + Math.floor(Math.random() * 16)) * tierCfg.rewardMult));
+    pop(
+      'silver',
+      undefined,
+      Math.round((14 + Math.floor(Math.random() * 16)) * (1 + (this.arena.chapter - 1) * 0.2) * tierCfg.rewardMult)
+    );
     const r = Math.random();
     const gearChance = ENEMY_EQUIPMENT_DROP_CHANCE + tierCfg.dropBonus;
     if (r < gearChance) {
-      pop('equipment', rollEquipmentDrop({ arenaChapter: this.arena.chapter + (this.save.difficulty - 1) }));
+      pop(
+        'equipment',
+        rollEquipmentDrop({
+          arenaChapter: this.arena.chapter,
+          levelRange: this.arena.levelRange,
+          rarityBonus: (this.save.difficulty - 1) * 0.04,
+        })
+      );
     } else if (r < gearChance + (ENEMY_ELIXIR_DROP_THRESHOLD - ENEMY_EQUIPMENT_DROP_CHANCE)) {
       pop('elixir', undefined, 28);
     }
@@ -2151,6 +2529,26 @@ export class JianghuGameLoop {
           : `拾获${meta.label}「${d.item.name}」（按 B 打开行囊）`
       );
       this.particles.burstSparks(p.x, p.y, -Math.PI * 0.5, d.item.rarity === 'legendary' ? 20 : 12, meta.color, 260);
+      this.audio.playChime(true);
+    } else if (d.kind === 'manual_fragment' && d.fragmentInfo) {
+      const f = d.fragmentInfo;
+      this.save.manualFragments = {
+        ...this.save.manualFragments,
+        [f.key]: (this.save.manualFragments[f.key] ?? 0) + 1,
+      };
+      persistSave(this.save);
+      this.spawnFloatingText(
+        p.x,
+        p.y - 56,
+        `残卷 · ${f.manualName}(${f.fragmentIndex}/5)`,
+        '#f2d892',
+        1.25,
+        true
+      );
+      this.showNotice(
+        `获得秘笈残卷「${f.manualName}·残卷${f.fragmentIndex}」！集齐1-5可按 B 前往「武林秘笈」合成`
+      );
+      this.particles.burstSparks(p.x, p.y, -Math.PI * 0.5, 22, '#f2d892', 300);
       this.audio.playChime(true);
     }
     if (!this.isEndlessActive()) {
@@ -3106,8 +3504,20 @@ export class JianghuGameLoop {
       killCount: this.killCount,
       skillCooldown: Math.max(0, this.player.skillCooldown),
       skillMaxCooldown: sect.skillCooldown,
+      ...(() => {
+        const um = getManualById(this.save.equippedManualId);
+        return {
+          ultimateName: um ? um.name : null,
+          ultimateDesc: um ? um.desc : null,
+          ultimateColor: um ? um.color : null,
+          ultimateNeiliCost: um ? um.neiliCost : 0,
+          ultimateCooldown: um ? Math.max(0, this.player.ultimateCooldown ?? 0) : 0,
+          ultimateMaxCooldown: um ? um.cooldown : 1,
+        };
+      })(),
       dashCooldown: Math.max(0, this.player.dashCooldown),
       dashMaxCooldown: this.stats.dashCooldown,
+      dashNeiliCost: DASH_NEILI_COST,
       parryActive: this.player.phase === 'parry',
       neiliCost: sect.neiliCost,
       skillName: sect.skillName,
@@ -3119,9 +3529,10 @@ export class JianghuGameLoop {
       lastDeathPenalty: this.lastDeathPenalty,
       bossName: boss?.name,
       bossTitle: boss
-        ? this.save.gameMode === 'endless'
-          ? ARENAS[getEndlessBossIndex(this.wave)].bossProfile.title
-          : this.arena.bossProfile.title
+        ? boss.bossTitle ??
+          (this.save.gameMode === 'endless'
+            ? ARENAS[getEndlessBossIndex(this.wave)].bossProfile.title
+            : this.arena.bossProfile.title)
         : undefined,
       bossEnraged: boss?.bossEnraged,
       bossHp: boss ? Math.round(Math.max(0, boss.hp)) : undefined,
@@ -3237,6 +3648,7 @@ export class JianghuGameLoop {
     if (!isRepeat) {
       if (e.code === 'KeyJ') this.bufferedAttack = 0.14;
       if (e.code === 'KeyK') this.bufferedSkill = 0.14;
+      if (e.code === 'KeyI' && this.save.equippedManualId) this.bufferedUltimate = 0.14;
       if (e.code === 'KeyL' || e.code === 'KeyF' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
         this.bufferedParry = 0.14;
       }
