@@ -335,6 +335,30 @@ export interface ShockwaveRing {
   lineWidth: number;
 }
 
+export interface BreakableProp {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  kind: 'crate' | 'jar';
+  hp: number;
+  hitFlashTimer?: number;
+}
+
+export interface GroundWave {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  speed: number;
+  thickness: number;
+  damage: number;
+  color: string;
+  hitPlayer: boolean;
+  jumpedOver: boolean;
+}
+
 export interface FloatingText {
   x: number;
   y: number;
@@ -362,6 +386,22 @@ export interface Projectile {
   kind: 'dart' | 'qi_wave';
   knockback?: number;
   hitIds?: Set<string>;
+  slowDuration?: number;
+  postureMult?: number;
+  bonusVsStunned?: number;
+  isSkill?: boolean;
+}
+
+export interface BaguaArrayEffect {
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  pulseTimer: number;
+  pulsesLeft: number;
+  rotation: number;
+  color: string;
 }
 
 export interface Afterimage {
@@ -400,6 +440,8 @@ export interface ActorEntity extends ActorPhysics {
   comboResetTimer: number;
   attackCooldown: number;
   skillCooldown: number;
+  secondarySkillCooldown?: number;
+  heavySkillCooldown?: number;
   ultimateCooldown?: number;
   dashCooldown: number;
   dashTimer: number;
@@ -413,6 +455,13 @@ export interface ActorEntity extends ActorPhysics {
   z?: number;
   vz?: number;
   visualTilt?: number;
+  visualSkewX?: number;
+  visualOffsetX?: number;
+  visualOffsetY?: number;
+  visualPhaseTotal?: number;
+  visualPhaseName?: AttackPhase;
+  visualPoseArc?: 'none' | 'overhead' | 'cross' | 'rising' | 'spin' | 'parry';
+  isDiving?: boolean;
   visualBob?: number;
   moveBlend?: number;
   stepDustAccum?: number;
@@ -445,6 +494,12 @@ export interface ActorEntity extends ActorPhysics {
   bossTitle?: string;
   emoteText?: string;
   emoteTimer?: number;
+  burnTimer?: number;
+  burnTickTimer?: number;
+  counterFlashTimer?: number;
+  isPhantomClone?: boolean;
+  slowTimer?: number;
+  hasteTimer?: number;
 }
 
 export interface SaveProgress {
@@ -515,6 +570,16 @@ export interface HudSnapshot {
   killCount: number;
   skillCooldown: number;
   skillMaxCooldown: number;
+  secondarySkillName: string;
+  secondarySkillCooldown: number;
+  secondarySkillMaxCooldown: number;
+  secondarySkillNeiliCost: number;
+  secondarySkillColor: string;
+  heavySkillName: string;
+  heavySkillCooldown: number;
+  heavySkillMaxCooldown: number;
+  heavySkillNeiliCost: number;
+  heavySkillColor: string;
   ultimateName: string | null;
   ultimateDesc: string | null;
   ultimateColor: string | null;
@@ -552,6 +617,7 @@ export interface HudSnapshot {
   aiSparringActive: boolean;
   saveProgress: SaveProgress;
   bagCount: number;
+  endlessBoonIds?: string[];
 }
 
 export interface RemotePlayerMeta {

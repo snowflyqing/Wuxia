@@ -3,7 +3,10 @@ import {
   ActorEntity,
   Afterimage,
   ArenaTheme,
+  BaguaArrayEffect,
+  BreakableProp,
   FloatingText,
+  GroundWave,
   LootDrop,
   Projectile,
   ShockwaveRing,
@@ -23,6 +26,9 @@ export interface RenderFrameState {
   enemies: ActorEntity[];
   remotePlayers: ActorEntity[];
   obstacles: ArenaTheme['obstacles'];
+  breakableProps?: BreakableProp[];
+  groundWaves?: GroundWave[];
+  baguaArrays?: BaguaArrayEffect[];
   lootDrops: LootDrop[];
   projectiles: Projectile[];
   slashes: SlashArcEffect[];
@@ -57,6 +63,32 @@ function getOrCreateFloorCache(arena: ArenaTheme): HTMLCanvasElement {
   }
   floorCache.set(arena.id, off);
   return off;
+}
+
+const radialGlowCache = new Map<string, HTMLCanvasElement>();
+
+function getRadialGlowSprite(
+  cacheKey: string,
+  size: number,
+  stops: ReadonlyArray<readonly [number, string]>
+): HTMLCanvasElement {
+  const existing = radialGlowCache.get(cacheKey);
+  if (existing) return existing;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const gctx = c.getContext('2d');
+  if (gctx) {
+    const half = size * 0.5;
+    const grad = gctx.createRadialGradient(half, half, size * 0.04, half, half, half);
+    for (const [offset, color] of stops) {
+      grad.addColorStop(offset, color);
+    }
+    gctx.fillStyle = grad;
+    gctx.fillRect(0, 0, size, size);
+  }
+  radialGlowCache.set(cacheKey, c);
+  return c;
 }
 
 /**
@@ -97,11 +129,22 @@ export function renderGameFrame(
     }
   }
 
-  // 3. Qiyu glowing jade stele shrine + physical loot drops
+  // 3. Qiyu glowing jade stele shrine + destructible supply props + physical loot drops
   drawQiyuStele(ctx, s.arena.qiyuSpot.x, s.arena.qiyuSpot.y, s.time, s.qiyuAvailable, s.nearQiyu);
+  if (s.breakableProps && s.breakableProps.length > 0) {
+    drawBreakableProps(ctx, s.breakableProps);
+  }
   drawLootDrops(ctx, s.lootDrops, s.time);
 
-  // 4. Ground shockwave rings
+  // 3.5 Jumpable Boss ground shockwave rings & Wudang Bagua pulse arrays
+  if (s.baguaArrays && s.baguaArrays.length > 0) {
+    drawBaguaArrays(ctx, s.baguaArrays, s.time);
+  }
+  if (s.groundWaves && s.groundWaves.length > 0) {
+    drawGroundWaves(ctx, s.groundWaves);
+  }
+
+  // 4. Decorative shockwave rings
   for (let i = 0; i < s.shockwaves.length; i++) {
     const r = s.shockwaves[i];
     const t = 1 - r.life / r.maxLife;
@@ -124,22 +167,21 @@ export function renderGameFrame(
     }
   }
 
-  // 6. Qinggong dash ink silhouette afterimages
+  // 6. Qinggong dash sect-tinted ink silhouette afterimages
   for (let i = 0; i < s.afterimages.length; i++) {
     const a = s.afterimages[i];
     const ratio = Math.max(0, a.life / a.maxLife);
-    const alpha = ratio * 0.38;
+    const alpha = ratio * 0.48;
     const elev = a.z ?? 0;
     const facingRight = a.facingRight ?? Math.cos(a.facing) >= 0;
     const spriteScale = (a.scale ?? 1) * (0.94 + ratio * 0.06);
 
     ctx.save();
-    ctx.globalAlpha = alpha;
     // Soft ground wind trace under leaping silhouette
     ctx.fillStyle = a.color;
-    ctx.globalAlpha = alpha * 0.3;
+    ctx.globalAlpha = alpha * 0.28;
     ctx.beginPath();
-    ctx.ellipse(a.x, a.y + 8, 16 * ratio, 5 * ratio, 0, 0, Math.PI * 2);
+    ctx.ellipse(a.x, a.y + 8, 17 * ratio, 5.5 * ratio, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.globalAlpha = alpha;
@@ -149,7 +191,7 @@ export function renderGameFrame(
         x: a.x,
         y: a.y + 12 - elev,
         facingRight,
-        flashWhite: true,
+        tintColor: a.color,
         scaleMult: spriteScale,
       });
     }
@@ -610,14 +652,13 @@ function drawArenaCenterpiece(
   } else if (arena.id === 'bright_summit') {
     // Sacred Eternal Flame sun-wheel rotating on floor
     const pulse = 0.85 + Math.sin(time * 2.6) * 0.15;
-    const grad = ctx.createRadialGradient(0, 0, 12, 0, 0, 132 * pulse);
-    grad.addColorStop(0, 'rgba(248, 196, 86, 0.28)');
-    grad.addColorStop(0.6, 'rgba(218, 118, 42, 0.10)');
-    grad.addColorStop(1, 'rgba(218, 118, 42, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, 135, 0, Math.PI * 2);
-    ctx.fill();
+    const r = 132 * pulse;
+    const glow = getRadialGlowSprite('sun_wheel', 256, [
+      [0, 'rgba(248, 196, 86, 0.28)'],
+      [0.6, 'rgba(218, 118, 42, 0.10)'],
+      [1, 'rgba(218, 118, 42, 0)'],
+    ]);
+    ctx.drawImage(glow, -r, -r, r * 2, r * 2);
 
     ctx.rotate(time * 0.045);
     ctx.globalAlpha = 0.28;
@@ -811,14 +852,13 @@ function drawQiyuStele(
   // Soft golden aura beneath stele if available
   if (available) {
     const pulse = 0.72 + Math.sin(time * 3.1) * 0.28;
-    const grad = ctx.createRadialGradient(0, 0, 12, 0, 0, 68 * pulse);
-    grad.addColorStop(0, 'rgba(232, 189, 99, 0.48)');
-    grad.addColorStop(0.55, 'rgba(83, 181, 151, 0.18)');
-    grad.addColorStop(1, 'rgba(232, 189, 99, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, 0, 72, 0, Math.PI * 2);
-    ctx.fill();
+    const r = 68 * pulse;
+    const glow = getRadialGlowSprite('qiyu_stele', 160, [
+      [0, 'rgba(232, 189, 99, 0.48)'],
+      [0.55, 'rgba(83, 181, 151, 0.18)'],
+      [1, 'rgba(232, 189, 99, 0)'],
+    ]);
+    ctx.drawImage(glow, -r, -r, r * 2, r * 2);
   }
 
   // Shadow
@@ -1121,15 +1161,13 @@ function drawObstacle(
     ctx.fill();
   } else if (obs.kind === 'brazier') {
     const flicker = 0.88 + Math.sin(time * 9 + obs.x * 0.1) * 0.12;
-    // Warm firelight glow pool
-    const grad = ctx.createRadialGradient(0, -8, 6, 0, -8, 108 * flicker);
-    grad.addColorStop(0, 'rgba(255, 198, 92, 0.36)');
-    grad.addColorStop(0.55, 'rgba(224, 96, 38, 0.14)');
-    grad.addColorStop(1, 'rgba(224, 96, 38, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(0, -8, 108 * flicker, 0, Math.PI * 2);
-    ctx.fill();
+    const r = 108 * flicker;
+    const glow = getRadialGlowSprite('brazier_fire', 220, [
+      [0, 'rgba(255, 198, 92, 0.36)'],
+      [0.55, 'rgba(224, 96, 38, 0.14)'],
+      [1, 'rgba(224, 96, 38, 0)'],
+    ]);
+    ctx.drawImage(glow, -r, -8 - r, r * 2, r * 2);
 
     // Heavy tripod bronze bowl
     ctx.fillStyle = '#3b3022';
@@ -1343,7 +1381,7 @@ function drawActor(
   ctx.save();
 
   const deathAlpha = a.dead ? Math.max(0, a.deathTimer / 0.45) : 1;
-  ctx.globalAlpha = deathAlpha;
+  ctx.globalAlpha = a.isPhantomClone ? deathAlpha * 0.62 : deathAlpha;
 
   // Flowing silk sash trail (world-space Verlet ribbon)
   if (a.silk.length >= 2) {
@@ -1366,14 +1404,24 @@ function drawActor(
 
   ctx.translate(a.x, a.y);
 
-  // Subtle aura ring for self or enraged boss
+  // Subtle aura ring for self (plus pulsing golden riposte-ready ring after perfect parry!)
   if (isSelf) {
+    const riposteReady = a.parrySuccessTimer > 0;
     ctx.save();
     ctx.strokeStyle =
-      a.phase === 'parry' ? 'rgba(255, 224, 132, 0.95)' : 'rgba(83, 181, 151, 0.55)';
-    ctx.lineWidth = a.phase === 'parry' ? 4 : 2;
+      a.phase === 'parry' || riposteReady
+        ? 'rgba(255, 224, 132, 0.95)'
+        : 'rgba(83, 181, 151, 0.55)';
+    ctx.lineWidth = a.phase === 'parry' ? 4 : riposteReady ? 3.2 : 2;
+    const pulsePad = riposteReady ? Math.sin(time * 16) * 2.5 : 0;
     ctx.beginPath();
-    ctx.arc(0, 4, a.radius + (a.phase === 'parry' ? 12 : 7), 0, Math.PI * 2);
+    ctx.arc(
+      0,
+      4,
+      a.radius + (a.phase === 'parry' ? 12 : riposteReady ? 10.5 + pulsePad : 7),
+      0,
+      Math.PI * 2
+    );
     ctx.stroke();
     ctx.restore();
   } else if (a.archetype === 'elder_boss' && a.bossEnraged && !a.dead) {
@@ -1384,6 +1432,35 @@ function drawActor(
     ctx.beginPath();
     ctx.arc(0, 4, a.radius + 11 + Math.sin(time * 6) * 2.5, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
+  } else if ((a.counterFlashTimer ?? 0) > 0 && !a.dead) {
+    ctx.save();
+    ctx.strokeStyle = '#ffd978';
+    ctx.globalAlpha = 0.72 + Math.sin(time * 24) * 0.25;
+    ctx.lineWidth = 4;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 4, a.radius + 14, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  } else if ((a.burnTimer ?? 0) > 0 && !a.dead) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(244, 118, 42, 0.75)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 4, a.radius + 6 + Math.sin(time * 18) * 1.8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if ((a.slowTimer ?? 0) > 0 && !a.dead) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(103, 212, 179, 0.8)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 4, a.radius + 7, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
   }
 
@@ -1405,7 +1482,9 @@ function drawActor(
       : isMoving
         ? Math.abs(Math.sin(a.walkPhase)) * -3.5
         : Math.sin(time * 2.5 + a.x) * 1.1;
-  ctx.translate(0, bob - elev);
+  const poseOffsetX = a.visualOffsetX ?? 0;
+  const poseOffsetY = a.visualOffsetY ?? 0;
+  ctx.translate(poseOffsetX, bob + poseOffsetY - elev);
   if (a.dead) {
     ctx.rotate((1 - deathAlpha) * 1.4);
   }
@@ -1435,13 +1514,111 @@ function drawActor(
     else if (a.phase === 'stunned') tilt = Math.sin(time * 18) * 0.08;
   }
 
+  // Delicate tapered blade glint behind shoulder during windup
+  if (a.phase === 'windup' && !a.dead) {
+    ctx.save();
+    const glintAlpha = 0.48 + Math.sin(time * 32) * 0.18;
+    const gStart = facingRight ? Math.PI * 0.92 : -0.42;
+    const gEnd = facingRight ? Math.PI * 1.48 : 0.18;
+    drawTaperedArcCrescent(
+      ctx,
+      -dirSign * 12,
+      -26,
+      23,
+      gStart,
+      gEnd,
+      4.2,
+      a.isPlayer ? a.bladeColor : '#ff8e7a',
+      glintAlpha,
+      0.2
+    );
+    drawTaperedArcCrescent(
+      ctx,
+      -dirSign * 12,
+      -26,
+      24.5,
+      gStart + (gEnd - gStart) * 0.25,
+      gEnd,
+      1.9,
+      '#fffef5',
+      glintAlpha * 0.9,
+      0.1
+    );
+    ctx.restore();
+  }
+
   const drewArt = drawWuxiaCharacterSprite(ctx, spriteKey, {
     x: 0,
     y: 12,
     facingRight,
     flashWhite: a.hitFlashTimer > 0,
     tilt,
+    skewX: a.visualSkewX ?? 0,
   });
+
+  // Tapered calligraphic motion smear during active strike frames
+  if (drewArt && a.phase === 'active' && !a.dead) {
+    ctx.save();
+    const arc = a.visualPoseArc ?? 'cross';
+    const smearColor = a.hitFlashTimer > 0 ? '#fffbe8' : a.bladeColor;
+    if (arc === 'overhead') {
+      drawTaperedQuadCrescent(
+        ctx,
+        -dirSign * 14, -52,
+        dirSign * 28, -32,
+        dirSign * 31, 4,
+        5.5, smearColor, 0.72
+      );
+      drawTaperedQuadCrescent(
+        ctx,
+        -dirSign * 10, -48,
+        dirSign * 30, -30,
+        dirSign * 32, 3,
+        2.2, '#ffffff', 0.82
+      );
+    } else if (arc === 'rising') {
+      drawTaperedQuadCrescent(
+        ctx,
+        -dirSign * 16, -2,
+        dirSign * 19, -24,
+        dirSign * 31, -50,
+        5.2, smearColor, 0.72
+      );
+      drawTaperedQuadCrescent(
+        ctx,
+        -dirSign * 12, -4,
+        dirSign * 21, -24,
+        dirSign * 32, -49,
+        2.1, '#ffffff', 0.82
+      );
+    } else if (arc === 'spin') {
+      // Twin tapered orbital wisps around the waist for spinning finishers
+      ctx.save();
+      ctx.translate(0, -23);
+      ctx.scale(1, 0.34);
+      drawTaperedArcCrescent(ctx, 0, 0, 42, -Math.PI * 0.28, Math.PI * 0.88, 12, smearColor, 0.78, 0.72);
+      drawTaperedArcCrescent(ctx, 0, 0, 44, Math.PI * 0.02, Math.PI * 0.88, 5, '#ffffff', 0.9, 0.8);
+      drawTaperedArcCrescent(ctx, 0, 0, 35, Math.PI * 0.9, Math.PI * 1.92, 9, smearColor, 0.56, 0.7);
+      ctx.restore();
+    } else {
+      // Curved diagonal waist-height cross sweep instead of a flat straight line
+      drawTaperedQuadCrescent(
+        ctx,
+        -dirSign * 18, -32,
+        dirSign * 14, -22,
+        dirSign * 34, -15,
+        4.6, smearColor, 0.65
+      );
+      drawTaperedQuadCrescent(
+        ctx,
+        -dirSign * 8, -29,
+        dirSign * 16, -21,
+        dirSign * 35, -14.5,
+        2.0, '#ffffff', 0.82
+      );
+    }
+    ctx.restore();
+  }
 
   if (!drewArt) {
     drawPixelSprite(ctx, spriteKey, {
@@ -1524,6 +1701,137 @@ function drawActor(
   ctx.restore();
 }
 
+function drawBreakableProps(ctx: CanvasRenderingContext2D, props: BreakableProp[]): void {
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i];
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(2, 10, p.radius * 0.95, p.radius * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const flash = (p.hitFlashTimer ?? 0) > 0;
+    if (p.kind === 'crate') {
+      ctx.fillStyle = flash ? '#fff6e0' : '#7b5535';
+      ctx.strokeStyle = '#17120d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-14, -14, 28, 24, 3);
+      ctx.fill();
+      ctx.stroke();
+      if (!flash) {
+        ctx.strokeStyle = '#4e331d';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-12, -2);
+        ctx.lineTo(12, -2);
+        ctx.moveTo(-11, -11);
+        ctx.lineTo(11, 7);
+        ctx.stroke();
+      }
+    } else {
+      // Clay wine jar
+      ctx.fillStyle = flash ? '#fff6e0' : '#8f4a32';
+      ctx.strokeStyle = '#17120d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(0, -1, 13, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = flash ? '#ffffff' : '#c9934c';
+      ctx.beginPath();
+      ctx.ellipse(0, -10, 7, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawGroundWaves(ctx: CanvasRenderingContext2D, waves: GroundWave[]): void {
+  ctx.save();
+  for (let i = 0; i < waves.length; i++) {
+    const w = waves[i];
+    const progress = Math.max(0, Math.min(1, w.radius / Math.max(1, w.maxRadius)));
+    const alpha = Math.max(0.15, (1 - progress * 0.72) * 0.92);
+    // Outer warning band
+    ctx.globalAlpha = alpha * 0.38;
+    ctx.strokeStyle = w.color;
+    ctx.lineWidth = w.thickness * 1.45;
+    ctx.beginPath();
+    ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Sharp glowing ring edge
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#fff1c9';
+    ctx.lineWidth = Math.max(2.5, w.thickness * 0.32);
+    ctx.beginPath();
+    ctx.arc(w.x, w.y, w.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Subtle dashed inner rim hinting "jump over this ground wave"
+    ctx.globalAlpha = alpha * 0.65;
+    ctx.strokeStyle = w.color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.arc(w.x, w.y, Math.max(6, w.radius - w.thickness * 0.6), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+function drawBaguaArrays(ctx: CanvasRenderingContext2D, arrays: BaguaArrayEffect[], time: number): void {
+  ctx.save();
+  for (let i = 0; i < arrays.length; i++) {
+    const b = arrays[i];
+    const fade = Math.min(1, b.life / 0.45);
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.rotation);
+
+    ctx.globalAlpha = fade * 0.14;
+    ctx.fillStyle = b.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = fade * 0.72;
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = fade * 0.55;
+    ctx.strokeStyle = '#e8fcef';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, b.radius * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Eight trigram ticks around outer ring
+    for (let k = 0; k < 8; k++) {
+      const ang = (Math.PI * 2 * k) / 8;
+      ctx.save();
+      ctx.rotate(ang);
+      ctx.fillStyle = '#e8fcef';
+      ctx.globalAlpha = fade * (0.45 + Math.sin(time * 8 + k) * 0.18);
+      ctx.fillRect(b.radius * 0.78, -6, 3, 12);
+      ctx.fillRect(b.radius * 0.85, -6, 3, 12);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, time: number): void {
   ctx.save();
   ctx.translate(p.x, p.y);
@@ -1564,10 +1872,104 @@ function drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, time: numb
   ctx.restore();
 }
 
+function drawTaperedArcCrescent(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  radius: number,
+  startAngle: number,
+  endAngle: number,
+  maxWidth: number,
+  fill: string,
+  alpha: number,
+  peakPos = 0.72,
+  segments = 16
+): void {
+  const span = endAngle - startAngle;
+  if (Math.abs(span) < 0.04 || maxWidth <= 0.2 || alpha <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+
+  // Outer edge forward from tail (width 0) -> belly -> razor tip (width 0)
+  for (let i = 0; i <= segments; i++) {
+    const u = i / segments;
+    const ang = startAngle + span * u;
+    const profile =
+      u < peakPos
+        ? Math.sin((u / Math.max(peakPos, 0.001)) * (Math.PI * 0.5))
+        : Math.cos(((u - peakPos) / Math.max(1 - peakPos, 0.001)) * (Math.PI * 0.5));
+    const halfW = maxWidth * 0.5 * Math.pow(Math.max(0, profile), 0.78);
+    const r = radius + halfW * 0.62;
+    const x = cx + Math.cos(ang) * r;
+    const y = cy + Math.sin(ang) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  // Inner edge backward to close razor crescent
+  for (let i = segments; i >= 0; i--) {
+    const u = i / segments;
+    const ang = startAngle + span * u;
+    const profile =
+      u < peakPos
+        ? Math.sin((u / Math.max(peakPos, 0.001)) * (Math.PI * 0.5))
+        : Math.cos(((u - peakPos) / Math.max(1 - peakPos, 0.001)) * (Math.PI * 0.5));
+    const halfW = maxWidth * 0.5 * Math.pow(Math.max(0, profile), 0.78);
+    const r = radius - halfW * 0.38;
+    ctx.lineTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawTaperedQuadCrescent(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  cx: number,
+  cy: number,
+  x1: number,
+  y1: number,
+  maxWidth: number,
+  fill: string,
+  alpha: number,
+  segments = 12
+): void {
+  if (maxWidth <= 0.2 || alpha <= 0.01) return;
+  const left: [number, number][] = [];
+  const right: [number, number][] = [];
+  for (let i = 0; i <= segments; i++) {
+    const u = i / segments;
+    const inv = 1 - u;
+    const x = inv * inv * x0 + 2 * inv * u * cx + u * u * x1;
+    const y = inv * inv * y0 + 2 * inv * u * cy + u * u * y1;
+    const tx = 2 * inv * (cx - x0) + 2 * u * (x1 - cx);
+    const ty = 2 * inv * (cy - y0) + 2 * u * (y1 - cy);
+    const len = Math.hypot(tx, ty) || 1;
+    const nx = -ty / len;
+    const ny = tx / len;
+    const w = maxWidth * 0.5 * Math.sin(u * Math.PI);
+    left.push([x + nx * w, y + ny * w]);
+    right.push([x - nx * w, y - ny * w]);
+  }
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.fillStyle = fill;
+  ctx.beginPath();
+  ctx.moveTo(left[0][0], left[0][1]);
+  for (let i = 1; i < left.length; i++) ctx.lineTo(left[i][0], left[i][1]);
+  for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawSlashArc(ctx: CanvasRenderingContext2D, s: SlashArcEffect): void {
   const t = Math.max(0, Math.min(1, 1 - s.life / s.maxLife));
   const easeOut = 1 - Math.pow(1 - t, 3);
-  const alpha = Math.max(0, (1 - Math.pow(t, 1.65)) * 0.96);
+  const alpha = Math.max(0, (1 - Math.pow(t, 1.55)) * 0.96);
   ctx.save();
   ctx.translate(s.x, s.y);
   ctx.rotate(s.angle);
@@ -1575,40 +1977,31 @@ function drawSlashArc(ctx: CanvasRenderingContext2D, s: SlashArcEffect): void {
 
   const half = s.arcSpread * 0.5;
   const sweepSpan = s.arcSpread;
-  // Crisp fast leading edge sweeping quickly, with ink tail following slightly behind
-  const headProg = Math.min(1, t * 4.2);
-  const tailProg = Math.max(0, (t - 0.14) * 1.15);
-  const start = -half + sweepSpan * tailProg * 0.72;
+  // Crisp fast leading edge sweeping quickly, with calligraphic ink tail trailing behind
+  const headProg = Math.min(1, t * 4.4);
+  const tailProg = Math.max(0, (t - 0.1) * 1.12);
+  const start = -half + sweepSpan * tailProg * 0.78;
   const end = -half + sweepSpan * (0.28 + 0.72 * (1 - Math.pow(1 - headProg, 3)));
-  if (end <= start + 0.04) {
+  if (end <= start + 0.05) {
     ctx.restore();
     return;
   }
-  const radScale = 0.88 + easeOut * 0.08;
-  const widthDecay = 1 - t * 0.58;
+  const radScale = 0.9 + easeOut * 0.09;
+  const widthDecay = 1 - t * 0.52;
+  const baseR = s.radius * radScale;
+  const inkW = (s.isHeavy ? 26 : 17.5) * widthDecay;
+  const colorW = (s.isHeavy ? 18 : 12) * widthDecay;
+  const edgeW = (s.isHeavy ? 6.5 : 4.2) * (1 - t * 0.58);
 
-  // Outer calligraphy ink sweep
-  ctx.strokeStyle = 'rgba(18, 24, 23, 0.78)';
-  ctx.lineWidth = (s.isHeavy ? 28 : 19) * widthDecay;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.arc(0, 0, s.radius * (radScale - 0.02), start, end);
-  ctx.stroke();
+  // 1) Tapered outer ink brush feather (gives authentic guochao silhouette without chunky round caps)
+  drawTaperedArcCrescent(ctx, 0, 0, baseR - 2.2, start, end, inkW, 'rgba(18, 24, 23, 0.72)', 0.9, 0.74, 20);
 
-  // Primary sect blade ribbon
-  ctx.strokeStyle = s.color;
-  ctx.lineWidth = (s.isHeavy ? 17 : 11.5) * widthDecay;
-  ctx.beginPath();
-  ctx.arc(0, 0, s.radius * radScale, start + 0.04, end);
-  ctx.stroke();
+  // 2) Primary tapered sect qi / blade crescent
+  drawTaperedArcCrescent(ctx, 0, 0, baseR, start + 0.03, end, colorW, s.color, 0.96, 0.76, 20);
 
-  // Crisp white steel highlight leading edge
-  const edgeStart = Math.max(start + 0.08, end - sweepSpan * 0.55);
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = (s.isHeavy ? 5.5 : 3.2) * (1 - t * 0.65);
-  ctx.beginPath();
-  ctx.arc(0, 0, s.radius * (radScale + 0.04), edgeStart, end);
-  ctx.stroke();
+  // 3) Razor-sharp white steel glint riding the leading edge
+  const edgeStart = Math.max(start + 0.06, end - (end - start) * 0.62);
+  drawTaperedArcCrescent(ctx, 0, 0, baseR + 2.8, edgeStart, end + 0.02, edgeW, '#ffffff', 0.96, 0.78, 16);
 
   ctx.restore();
 }

@@ -31,14 +31,31 @@ import {
   getEffectiveMeridianCost,
   mergeStatModifiers,
 } from '../data/meridians';
+import {
+  ENDLESS_BOON_BY_ID,
+  EndlessBoonDef,
+  compileEndlessBoonEffects,
+  rollEndlessBoonChoices,
+} from '../data/endlessBoons';
+import {
+  computeEquipmentResonance,
+  evaluateGroundWaveHit,
+  resolveBossTrait,
+} from '../data/gameplayContent';
 import { BUILT_IN_MODS } from '../data/mods';
 import { QIYU_EVENTS, STORY_QUESTS } from '../data/quests';
+import {
+  computeCombatNeiliGain,
+  getSectExtraSkills,
+} from '../data/sectSkills';
 import { SECTS, getRealmLabel } from '../data/sects';
 import { getPlayerLevel, ARENA_LEVEL_REQUIREMENTS } from './levelSystem';
 import {
   ActorEntity,
   Afterimage,
   ArenaTheme,
+  BaguaArrayEffect,
+  BreakableProp,
   ChatMessage,
   DeathPenaltyReport,
   DifficultyTier,
@@ -50,6 +67,7 @@ import {
   FloatingText,
   GameMode,
   GameState,
+  GroundWave,
   HudSnapshot,
   ItemRarity,
   LootDrop,
@@ -105,6 +123,12 @@ import {
   stepLocomotionVelocity,
   stepVerticalArc,
 } from './physics';
+import {
+  canCancelForDefense,
+  computeAntiOverlapTextY,
+  resolvePlayerFacing,
+} from './combatFeel';
+import { computeActorCombatPose } from './combatPose';
 import { resolveActorSpriteKey } from './pixelSprites';
 import { renderGameFrame } from './renderer';
 
@@ -281,6 +305,7 @@ function makeSilkChain(x: number, y: number, len = 6): SilkPoint[] {
 export interface GameLoopCallbacks {
   onHudUpdate: (snap: HudSnapshot) => void;
   onQiyuOpen: (ev: QiyuEventDef) => void;
+  onEndlessBoonOpen?: (choices: EndlessBoonDef[]) => void;
   onModalShortcut?: (
     modal: 'meridian' | 'quest' | 'multiplayer' | 'mod' | 'bag' | 'drive' | 'leaderboard' | null
   ) => void;
@@ -316,11 +341,18 @@ export class JianghuGameLoop {
 
   private projectiles: Projectile[] = [];
   private lootDrops: LootDrop[] = [];
+  private breakableProps: BreakableProp[] = [];
+  private groundWaves: GroundWave[] = [];
   private lootMagnetAll = false;
   private slashes: SlashArcEffect[] = [];
   private shockwaves: ShockwaveRing[] = [];
   private afterimages: Afterimage[] = [];
   private floatingTexts: FloatingText[] = [];
+  private endlessBoonIds: string[] = [];
+  private pendingEndlessNextWave = false;
+  private aerialSlamPending = false;
+  private emeiHealCooldown = 0;
+  private baguaArrays: BaguaArrayEffect[] = [];
 
   private wave = 1;
   private waveClearDelay = 0;
@@ -363,8 +395,13 @@ export class JianghuGameLoop {
   private pointerX = 720;
   private pointerY = 450;
   private pointerActive = false;
+  private lastPointerMoveAge = 99;
+  private lastAttackWindupTotal = 0;
+  private currentSwingRiposte = false;
   private bufferedAttack = 0;
   private bufferedSkill = 0;
+  private bufferedSecondarySkill = 0;
+  private bufferedHeavySkill = 0;
   private bufferedUltimate = 0;
   private bufferedParry = 0;
   private bufferedDash = 0;
@@ -654,9 +691,25 @@ export class JianghuGameLoop {
     this.heldKeys.clear();
     this.bufferedAttack = 0;
     this.bufferedSkill = 0;
+    this.bufferedSecondarySkill = 0;
+    this.bufferedHeavySkill = 0;
     this.bufferedUltimate = 0;
     this.bufferedParry = 0;
     this.bufferedDash = 0;
+    this.lastPointerMoveAge = 99;
+    this.lastAttackWindupTotal = 0;
+    this.currentSwingRiposte = false;
+    this.aerialSlamPending = false;
+    this.emeiHealCooldown = 0;
+    this.baguaArrays = [];
+    this.pendingEndlessNextWave = false;
+    this.endlessBoonIds = [];
+    this.breakableProps = [];
+    this.groundWaves = [];
+    this.player.parrySuccessTimer = 0;
+    this.player.secondarySkillCooldown = 0;
+    this.player.heavySkillCooldown = 0;
+    this.player.hasteTimer = 0;
     this.player.ultimateCooldown = 0;
 
     if (document.activeElement instanceof HTMLElement) {
@@ -1060,12 +1113,18 @@ export class JianghuGameLoop {
     this.emitHud(true);
   }
 
-  triggerActionFromHud(action: 'attack' | 'skill' | 'ultimate' | 'parry' | 'dash'): void {
+  triggerActionFromHud(action: 'attack' | 'skill' | 'skill2' | 'skill3' | 'ultimate' | 'parry' | 'dash'): void {
     this.audio.unlock();
     if (this.gameState !== 'playing' || this.modalPaused) return;
 
     // Soft lock-on toward nearest enemy within range for smooth mobile touch combat
-    if (action === 'attack' || action === 'skill' || action === 'ultimate') {
+    if (
+      action === 'attack' ||
+      action === 'skill' ||
+      action === 'skill2' ||
+      action === 'skill3' ||
+      action === 'ultimate'
+    ) {
       const lockRadius = SECTS[this.save.sectId].attackStyle === 'ranged' ? 560 : 290;
       let nearest: ActorEntity | null = null;
       let bestDistSq = lockRadius * lockRadius;
@@ -1084,6 +1143,8 @@ export class JianghuGameLoop {
 
     if (action === 'attack') this.bufferedAttack = 0.16;
     if (action === 'skill') this.bufferedSkill = 0.16;
+    if (action === 'skill2') this.bufferedSecondarySkill = 0.16;
+    if (action === 'skill3') this.bufferedHeavySkill = 0.16;
     if (action === 'ultimate') this.bufferedUltimate = 0.16;
     if (action === 'parry') this.bufferedParry = 0.16;
     if (action === 'dash') this.bufferedDash = 0.16;
@@ -1429,9 +1490,53 @@ export class JianghuGameLoop {
     return this.craftEquipment('common', 'random');
   }
 
+  pickEndlessBoon(boonId: string): void {
+    const def = ENDLESS_BOON_BY_ID[boonId];
+    if (def) {
+      this.endlessBoonIds.push(boonId);
+      this.reapplyStats();
+      this.showNotice(`习得无尽心法「${def.name}」：${def.desc}`);
+      this.spawnFloatingText(this.player.x, this.player.y - 54, `心法 · ${def.name}`, def.color, 1.24, true);
+      this.audio.playParry();
+    }
+    this.modalPaused = false;
+    if (this.pendingEndlessNextWave) {
+      this.pendingEndlessNextWave = false;
+      this.advanceEndlessWave();
+    }
+    this.emitHud(true);
+  }
+
+  private advanceEndlessWave(): void {
+    this.wave += 1;
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + 28);
+    this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 18);
+    this.spawnWave(this.wave);
+    this.showNotice(
+      this.wave % 3 === 0
+        ? `无尽第 ${this.wave} 阵 · 宗师镇关！`
+        : `无尽第 ${this.wave} 阵 · 群敌更盛！`
+    );
+  }
+
   private reapplyStats(): void {
     const oldMaxHp = this.stats.maxHp;
-    this.stats = compileEffectiveStats(this.getEffectiveSaveForCombat(), this.getAllMods());
+    const base = compileEffectiveStats(this.getEffectiveSaveForCombat(), this.getAllMods());
+    const res = computeEquipmentResonance(this.getActiveEquipped());
+    const boons = this.isEndlessActive() ? compileEndlessBoonEffects(this.endlessBoonIds) : null;
+
+    this.stats = {
+      ...base,
+      damage: Math.round(base.damage * (1 + res.damagePct)),
+      maxHp: Math.round(base.maxHp + res.maxHpFlat + (boons?.maxHpFlat ?? 0)),
+      defensePct: clamp(base.defensePct + res.defensePct + (boons?.defensePct ?? 0), 0, 0.72),
+      attackSpeed: base.attackSpeed * (1 + (boons?.attackSpeedPct ?? 0)),
+      moveSpeed: base.moveSpeed * (1 + (boons?.moveSpeedPct ?? 0)),
+      neiliRegen: base.neiliRegen * (1 + (boons?.neiliRegenPct ?? 0)),
+      maxNeili: Math.round(base.maxNeili + (boons?.maxNeiliFlat ?? 0)),
+      lifestealPct: Math.min(0.35, base.lifestealPct + (boons?.lifestealPct ?? 0)),
+    };
+
     const sect = SECTS[this.save.sectId];
     this.player.bladeColor = this.getActiveEquipped().weapon?.bladeColor ?? sect.bladeColor;
     this.player.maxHp = this.stats.maxHp;
@@ -1482,11 +1587,36 @@ export class JianghuGameLoop {
           : Math.max(1, Math.round(group.count * countMult));
       for (let i = 0; i < n; i++) {
         const angle = (Math.PI * 2 * (this.enemies.length + i)) / Math.max(1, n + 2) + Math.random() * 0.6;
-        const rad = 320 + Math.random() * 140;
+        const rad = 375 + Math.random() * 145;
         const ex = clamp(this.arena.width * 0.5 + Math.cos(angle) * rad, 110, this.arena.width - 110);
         const ey = clamp(this.arena.height * 0.5 + Math.sin(angle) * (rad * 0.7), 110, this.arena.height - 110);
         this.spawnEnemy(group.archetype, ex, ey);
       }
+    }
+    this.spawnWaveProps();
+  }
+
+  private spawnWaveProps(): void {
+    // Keep 2–3 destructible crates/wine jars per wave for tactical healing/silver drops
+    const target = 3;
+    let attempts = 0;
+    while (this.breakableProps.length < target && attempts < 18) {
+      attempts++;
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 210 + Math.random() * 210;
+      const px = clamp(this.arena.width * 0.5 + Math.cos(ang) * rad, 130, this.arena.width - 130);
+      const py = clamp(this.arena.height * 0.5 + Math.sin(ang) * (rad * 0.65), 130, this.arena.height - 130);
+      const tooCloseObs = this.arena.obstacles.some((o) => distSq(px, py, o.x, o.y) < (o.radius + 36) ** 2);
+      const tooCloseProp = this.breakableProps.some((pr) => distSq(px, py, pr.x, pr.y) < 90 * 90);
+      if (tooCloseObs || tooCloseProp) continue;
+      this.breakableProps.push({
+        id: `prop_${this.idCounter++}`,
+        x: px,
+        y: py,
+        radius: 17,
+        kind: Math.random() > 0.48 ? 'jar' : 'crate',
+        hp: 1,
+      });
     }
   }
 
@@ -1525,7 +1655,7 @@ export class JianghuGameLoop {
       phaseTimer: 0,
       comboStep: 0,
       comboResetTimer: 0,
-      attackCooldown: 0.9 + Math.random() * 1.1,
+      attackCooldown: 1.45 + Math.random() * 1.1,
       skillCooldown: 0,
       dashCooldown: 0,
       dashTimer: 0,
@@ -1535,7 +1665,7 @@ export class JianghuGameLoop {
       squashX: 1,
       squashY: 1,
       walkPhase: Math.random() * Math.PI * 2,
-      aiTimer: 0.6 + Math.random() * 0.9,
+      aiTimer: 0.95 + Math.random() * 0.85,
       aiStrafeDir: Math.random() > 0.5 ? 1 : -1,
       hasHitCurrentSwing: new Set(),
       dead: false,
@@ -1560,6 +1690,9 @@ export class JianghuGameLoop {
     };
     this.enemies.push(e);
     if (bp) {
+      const trait = resolveBossTrait(bp.spriteKey, bp.style);
+      e.emoteText = trait.introLine;
+      e.emoteTimer = 3.2;
       this.showNotice(bp.introNotice);
       this.trauma = Math.min(1, this.trauma + 0.35);
     }
@@ -1653,10 +1786,12 @@ export class JianghuGameLoop {
   }
 
   private spawnFloatingText(x: number, y: number, text: string, color: string, scale = 1, isCrit = false): void {
+    const tx = x + (Math.random() - 0.5) * 16;
+    const ty = computeAntiOverlapTextY(tx, y, this.floatingTexts);
     this.floatingTexts.push({
-      x: x + (Math.random() - 0.5) * 20,
-      y,
-      vy: -68 - Math.random() * 24,
+      x: tx,
+      y: ty,
+      vy: -68 - Math.random() * 20,
       text,
       color,
       life: 0.78,
@@ -1691,25 +1826,43 @@ export class JianghuGameLoop {
     const moveBlendRate = 1 - Math.exp(-12 * dt);
     a.moveBlend = (a.moveBlend ?? 0) + (targetMoveBlend - (a.moveBlend ?? 0)) * moveBlendRate;
 
-    // Smooth body tilt combining lean into velocity, attack anticipation, and recoil
-    const facingRight = Math.cos(a.facing) >= 0;
-    const dirSign = facingRight ? 1 : -1;
-    let targetTilt = (a.vx / 480) * 0.14 + Math.sin(a.walkPhase) * 0.045 * a.moveBlend;
-    if (z > 1) {
-      targetTilt = clamp((a.vx / 520) * 0.22 + 0.09 * dirSign, -0.28, 0.28);
-    } else if (a.phase === 'windup') {
-      targetTilt = -0.17 * dirSign;
-    } else if (a.phase === 'active') {
-      targetTilt = 0.22 * dirSign;
-    } else if (a.phase === 'recovery') {
-      targetTilt = 0.08 * dirSign;
-    } else if (a.phase === 'parry') {
-      targetTilt = -0.06 * dirSign;
-    } else if (a.phase === 'stunned') {
-      targetTilt = Math.sin(this.worldTime * 16) * 0.09;
+    // Automatically track phase duration so windup/active/recovery animate smoothly along eased curves
+    if (a.visualPhaseName !== a.phase) {
+      a.visualPhaseName = a.phase;
+      a.visualPhaseTotal = Math.max(0.05, a.phaseTimer > 0 ? a.phaseTimer : 0.14);
     }
-    const tiltRate = 1 - Math.exp(-(a.phase === 'active' ? 28 : 16) * dt);
-    a.visualTilt = (a.visualTilt ?? 0) + (targetTilt - (a.visualTilt ?? 0)) * tiltRate;
+    const phaseTotal = Math.max(0.05, a.visualPhaseTotal ?? 0.14);
+    const phaseProgress =
+      a.phase === 'idle' ? 0 : clamp(1 - a.phaseTimer / phaseTotal, 0, 1);
+
+    // Fluid martial-arts pose: shear (skewX), anticipation pull-back, directional lunge, spin pulse, recoil
+    const facingRight = Math.cos(a.facing) >= 0;
+    const refSpeed = isPlayer ? Math.max(120, this.stats.moveSpeed) : 220;
+    const pose = computeActorCombatPose({
+      phase: a.phase,
+      phaseProgress,
+      comboStep: a.comboStep,
+      facingRight,
+      speedRatio: speed / refSpeed,
+      vxRatio: clamp(a.vx / (refSpeed * 1.35), -1, 1),
+      walkPhase: a.walkPhase,
+      moveBlend: a.moveBlend ?? 0,
+      z,
+      vz: a.vz ?? 0,
+      hitFlashActive: a.hitFlashTimer > 0,
+      worldTime: this.worldTime,
+      seedOffset: a.x * 0.017 + (a.isPlayer ? 0 : 1.7),
+      isDiving: isPlayer && this.aerialSlamPending,
+      isBoss: a.archetype === 'elder_boss',
+    });
+
+    const poseRate = 1 - Math.exp(-(a.phase === 'active' ? 32 : 18) * dt);
+    a.visualTilt = (a.visualTilt ?? 0) + (pose.tilt - (a.visualTilt ?? 0)) * poseRate;
+    a.visualSkewX = (a.visualSkewX ?? 0) + (pose.skewX - (a.visualSkewX ?? 0)) * poseRate;
+    a.visualOffsetX = (a.visualOffsetX ?? 0) + (pose.offsetX - (a.visualOffsetX ?? 0)) * poseRate;
+    a.visualOffsetY = (a.visualOffsetY ?? 0) + (pose.offsetY - (a.visualOffsetY ?? 0)) * poseRate;
+    a.visualPoseArc = pose.poseArc;
+    a.isDiving = isPlayer && this.aerialSlamPending;
 
     // Smooth ground bob blended between breathing and stride bounce
     const idleBob = Math.sin(this.worldTime * 2.5 + a.x * 0.015) * 1.15;
@@ -1717,6 +1870,21 @@ export class JianghuGameLoop {
     const targetBob = idleBob * (1 - a.moveBlend) + walkBob * a.moveBlend;
     const bobRate = 1 - Math.exp(-15 * dt);
     a.visualBob = (a.visualBob ?? 0) + (targetBob - (a.visualBob ?? 0)) * bobRate;
+  }
+
+  private spawnSmearAfterimage(a: ActorEntity, tintColor?: string, life = 0.2): void {
+    this.afterimages.push({
+      x: a.x + (a.visualOffsetX ?? 0) * 0.4,
+      y: a.y + (a.visualOffsetY ?? 0) * 0.4,
+      z: a.z ?? 0,
+      facing: a.facing,
+      facingRight: Math.cos(a.facing) >= 0,
+      spriteKey: resolveActorSpriteKey(a),
+      color: tintColor ?? a.bladeColor ?? a.colorPrimary,
+      life,
+      maxLife: life,
+      scale: 1,
+    });
   }
 
   private update(dt: number, now: number): void {
@@ -1790,9 +1958,12 @@ export class JianghuGameLoop {
 
     this.elapsedTime += dt;
 
-    // Input buffer decay
+    // Input buffer decay & pointer idle clock
+    this.lastPointerMoveAge = Math.min(99, this.lastPointerMoveAge + dt);
     if (this.bufferedAttack > 0) this.bufferedAttack -= dt;
     if (this.bufferedSkill > 0) this.bufferedSkill -= dt;
+    if (this.bufferedSecondarySkill > 0) this.bufferedSecondarySkill -= dt;
+    if (this.bufferedHeavySkill > 0) this.bufferedHeavySkill -= dt;
     if (this.bufferedUltimate > 0) this.bufferedUltimate -= dt;
     if (this.bufferedParry > 0) this.bufferedParry -= dt;
     if (this.bufferedDash > 0) this.bufferedDash -= dt;
@@ -1864,15 +2035,16 @@ export class JianghuGameLoop {
           this.save.bestCombo = Math.max(this.save.bestCombo, this.combo);
           persistSave(this.save);
 
-          this.wave += 1;
-          this.player.hp = Math.min(this.player.maxHp, this.player.hp + 28);
-          this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 15);
-          this.spawnWave(this.wave);
-          this.showNotice(
-            this.wave % 3 === 0
-              ? `无尽第 ${this.wave} 阵 · 宗师镇关！`
-              : `无尽第 ${this.wave} 阵 · 群敌更盛！`
-          );
+          if (this.wave % 3 === 0 && this.cb.onEndlessBoonOpen) {
+            const choices = rollEndlessBoonChoices(this.endlessBoonIds, 3);
+            this.pendingEndlessNextWave = true;
+            this.modalPaused = true;
+            this.heldKeys.clear();
+            this.cb.onEndlessBoonOpen(choices);
+            this.emitHud(true);
+          } else {
+            this.advanceEndlessWave();
+          }
         } else if (this.wave < this.arena.spawnWaves.length) {
           this.collectAllRemainingLoot(false);
           this.wave += 1;
@@ -1948,11 +2120,22 @@ export class JianghuGameLoop {
     p.neili = Math.min(p.maxNeili, p.neili + this.stats.neiliRegen * dt);
     if (p.attackCooldown > 0) p.attackCooldown -= dt;
     if (p.skillCooldown > 0) p.skillCooldown -= dt;
+    if ((p.secondarySkillCooldown ?? 0) > 0) {
+      p.secondarySkillCooldown = Math.max(0, (p.secondarySkillCooldown ?? 0) - dt);
+    }
+    if ((p.heavySkillCooldown ?? 0) > 0) {
+      p.heavySkillCooldown = Math.max(0, (p.heavySkillCooldown ?? 0) - dt);
+    }
+    if ((p.hasteTimer ?? 0) > 0) {
+      p.hasteTimer = Math.max(0, (p.hasteTimer ?? 0) - dt);
+    }
     if (p.ultimateCooldown && p.ultimateCooldown > 0) {
       p.ultimateCooldown = Math.max(0, p.ultimateCooldown - dt);
     }
     if (p.dashCooldown > 0) p.dashCooldown -= dt;
     if (p.invulnTimer > 0) p.invulnTimer -= dt;
+    if (p.parrySuccessTimer > 0) p.parrySuccessTimer = Math.max(0, p.parrySuccessTimer - dt);
+    if (this.emeiHealCooldown > 0) this.emeiHealCooldown = Math.max(0, this.emeiHealCooldown - dt);
     if (p.comboResetTimer > 0) p.comboResetTimer -= dt;
     if (p.emoteTimer && p.emoteTimer > 0) p.emoteTimer -= dt;
 
@@ -1974,19 +2157,31 @@ export class JianghuGameLoop {
           ? normalizeVec(this.touchMoveX, this.touchMoveY)
           : { x: 0, y: 0 };
 
-    // Update facing toward pointer when moving mouse, else joystick/movement direction
-    if (this.pointerActive && p.phase === 'idle') {
-      const zoom = this.getCameraZoom();
-      const worldPtrX = (this.pointerX - this.width * 0.5) / zoom + this.cameraX;
-      const worldPtrY = (this.pointerY - this.height * 0.5) / zoom + this.cameraY;
-      p.facing = Math.atan2(worldPtrY - p.y, worldPtrX - p.x);
-    } else if ((moveDir.x !== 0 || moveDir.y !== 0) && p.phase === 'idle') {
-      p.facing = Math.atan2(moveDir.y, moveDir.x);
+    // Resolve facing cleanly: track fresh mouse cursor, fall back to movement dir when keyboard-only
+    const zoom = this.getCameraZoom();
+    const worldPtrX = (this.pointerX - this.width * 0.5) / zoom + this.cameraX;
+    const worldPtrY = (this.pointerY - this.height * 0.5) / zoom + this.cameraY;
+    if (p.phase === 'idle') {
+      p.facing = resolvePlayerFacing({
+        currentFacing: p.facing,
+        moveDir,
+        pointerWorldX: worldPtrX,
+        pointerWorldY: worldPtrY,
+        playerX: p.x,
+        playerY: p.y,
+        pointerActive: this.pointerActive,
+        pointerIdleAge: this.lastPointerMoveAge,
+      });
     }
 
-    // Qinggong leap/dash can cancel recovery frames and consumes Neili!
-    if (this.bufferedDash > 0 && p.dashCooldown <= 0 && (p.phase === 'idle' || p.phase === 'recovery')) {
+    const elapsedWindup =
+      p.phase === 'windup' ? Math.max(0, this.lastAttackWindupTotal - p.phaseTimer) : 0;
+    const canDefenseCancel = canCancelForDefense(p.phase, elapsedWindup, 0.11);
+
+    // Qinggong leap/dash can cancel recovery or early attack windup frames and consumes Neili!
+    if (this.bufferedDash > 0 && p.dashCooldown <= 0 && canDefenseCancel) {
       this.bufferedDash = 0;
+      this.currentSwingRiposte = false;
       if (p.neili < DASH_NEILI_COST) {
         this.spawnFloatingText(p.x, p.y - 34, '内力不足', '#79b8e6', 0.95);
       } else {
@@ -2053,9 +2248,10 @@ export class JianghuGameLoop {
       }
     }
 
-    // Parry input
-    if (this.bufferedParry > 0 && (p.phase === 'idle' || p.phase === 'recovery')) {
+    // Parry input (can also cancel early attack windup frames for crisp reactive defense!)
+    if (this.bufferedParry > 0 && canDefenseCancel) {
       this.bufferedParry = 0;
+      this.currentSwingRiposte = false;
       p.phase = 'parry';
       p.phaseTimer = this.stats.parryWindow;
       p.squashX = 0.92;
@@ -2064,16 +2260,48 @@ export class JianghuGameLoop {
       if (this.mpConnected) this.network.sendAction('parry', p.facing, p.comboStep);
     }
 
+    // Sect Fast Secondary Skill (KeyH / Digit1)
+    const extraSkills = getSectExtraSkills(this.save.sectId);
+    if (
+      this.bufferedSecondarySkill > 0 &&
+      (p.secondarySkillCooldown ?? 0) <= 0 &&
+      (p.phase === 'idle' || p.phase === 'recovery')
+    ) {
+      this.bufferedSecondarySkill = 0;
+      if (p.neili < extraSkills.secondary.neiliCost) {
+        this.spawnFloatingText(p.x, p.y - 34, '内力不足', '#79b8e6', 0.95);
+      } else {
+        this.executeSecondarySkill();
+      }
+    }
+
+    // Sect Heavy Control/AoE Skill (KeyY / Digit2)
+    if (
+      this.bufferedHeavySkill > 0 &&
+      (p.heavySkillCooldown ?? 0) <= 0 &&
+      (p.phase === 'idle' || p.phase === 'recovery')
+    ) {
+      this.bufferedHeavySkill = 0;
+      if (p.neili < extraSkills.heavy.neiliCost) {
+        this.spawnFloatingText(p.x, p.y - 34, '内力不足', '#79b8e6', 0.95);
+      } else {
+        this.executeHeavySkill();
+      }
+    }
+
     // Sect Normal Skill (KeyK)
     const sect = SECTS[this.save.sectId];
     if (
       this.bufferedSkill > 0 &&
       p.skillCooldown <= 0 &&
-      p.neili >= sect.neiliCost &&
       (p.phase === 'idle' || p.phase === 'recovery')
     ) {
       this.bufferedSkill = 0;
-      this.executeSectSkill();
+      if (p.neili < sect.neiliCost) {
+        this.spawnFloatingText(p.x, p.y - 34, '内力不足', '#79b8e6', 0.95);
+      } else {
+        this.executeSectSkill();
+      }
     }
 
     // Equipped Supreme Manual Ultimate Skill (KeyI) — only available when a manual is equipped
@@ -2089,24 +2317,70 @@ export class JianghuGameLoop {
       this.executeUltimateManual(equippedManual);
     }
 
-    // Light 4-Stage Combo Attack
+    // Qinggong Aerial Slam ("凌空重斩") when pressing attack while airborne!
+    if (
+      this.bufferedAttack > 0 &&
+      (p.z ?? 0) > 6 &&
+      !this.aerialSlamPending &&
+      p.attackCooldown <= 0
+    ) {
+      this.bufferedAttack = 0;
+      this.aerialSlamPending = true;
+      p.phase = 'active';
+      p.phaseTimer = 0.24;
+      p.vz = -740;
+      p.squashX = 0.8;
+      p.squashY = 1.28;
+      this.audio.playSwing(4);
+      this.spawnSmearAfterimage(p, '#ffd470', 0.24);
+      this.particles.burstWindStreaks(p.x, p.y, p.z ?? 0, -Math.PI * 0.5, 4, '#ffd470');
+      this.spawnFloatingText(p.x, p.y - 44, '凌空重斩！', '#ffd470', 1.18, true);
+    }
+
+    // Light 4-Stage Combo Attack (with Perfect-Parry Riposte "破招" counter!)
     if (
       this.bufferedAttack > 0 &&
       p.attackCooldown <= 0 &&
       (p.phase === 'idle' || p.phase === 'recovery')
     ) {
       this.bufferedAttack = 0;
-      const nextStep = getNextComboStep(p.comboStep, p.comboResetTimer);
+      const isRiposte = p.parrySuccessTimer > 0;
+      this.currentSwingRiposte = isRiposte;
+      if (isRiposte) {
+        p.parrySuccessTimer = 0;
+      }
+      const nextStep = isRiposte ? 4 : getNextComboStep(p.comboStep, p.comboResetTimer);
       p.comboStep = nextStep;
       const st = COMBO_STAGES[nextStep - 1];
+      const windup = (st.windup * (isRiposte ? 0.58 : 1)) / this.stats.attackSpeed;
       p.phase = 'windup';
-      p.phaseTimer = st.windup / this.stats.attackSpeed;
+      p.phaseTimer = windup;
+      this.lastAttackWindupTotal = windup;
       p.hasHitCurrentSwing.clear();
       p.comboResetTimer = 0.95;
-      p.squashX = 0.88;
-      p.squashY = 1.14;
+      p.squashX = isRiposte ? 0.84 : 0.88;
+      p.squashY = isRiposte ? 1.18 : 1.14;
       if (moveDir.x !== 0 || moveDir.y !== 0) {
         p.facing = Math.atan2(moveDir.y, moveDir.x);
+      } else if (this.lastPointerMoveAge > 0.65) {
+        // Gentle soft lock-on toward nearest enemy when attacking purely by keyboard while stationary
+        let nearest: ActorEntity | null = null;
+        let bestDist = 320 * 320;
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          const d2 = distSq(p.x, p.y, e.x, e.y);
+          if (d2 < bestDist) {
+            bestDist = d2;
+            nearest = e;
+          }
+        }
+        if (nearest) {
+          p.facing = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+        }
+      }
+      if (isRiposte) {
+        this.spawnFloatingText(p.x, p.y - 48, '破招反击！', '#ffd978', 1.24, true);
+        this.particles.burstSparks(p.x, p.y, p.facing, 12, '#ffd978', 360);
       }
       if (this.mpConnected) this.network.sendAction('slash', p.facing, nextStep);
     }
@@ -2115,61 +2389,80 @@ export class JianghuGameLoop {
     if (p.phase !== 'idle') {
       p.phaseTimer -= dt;
       const isRangedSect = sect.attackStyle === 'ranged';
+      const isRiposte = this.currentSwingRiposte;
       if (p.phase === 'windup' && p.phaseTimer <= 0) {
-        const st = COMBO_STAGES[(p.comboStep - 1) % COMBO_STAGES.length];
+        const st = COMBO_STAGES[Math.max(0, p.comboStep - 1) % COMBO_STAGES.length];
         p.phase = 'active';
         p.phaseTimer = st.active / this.stats.attackSpeed;
-        applyImpulse(p, p.facing, st.lungeSpeed * (isRangedSect ? 0.16 : 1) * p.mass);
-        p.squashX = 1.2;
-        p.squashY = 0.84;
+        applyImpulse(
+          p,
+          p.facing,
+          st.lungeSpeed * (isRangedSect ? 0.16 : isRiposte ? 1.22 : 1) * p.mass
+        );
+        p.squashX = isRiposte ? 1.26 : 1.2;
+        p.squashY = isRiposte ? 0.78 : 0.84;
+        if (p.comboStep >= 3 || isRiposte) {
+          this.spawnSmearAfterimage(p, isRiposte ? '#ffd978' : p.bladeColor, isRiposte ? 0.26 : 0.19);
+        }
         this.audio.playSwing(p.comboStep);
         this.slashes.push({
           x: p.x,
           y: p.y,
           angle: p.facing,
-          arcSpread: isRangedSect ? st.arcSpread * 0.72 : st.arcSpread,
-          radius: isRangedSect ? st.range * 0.65 : st.range,
-          life: 0.22,
-          maxLife: 0.22,
-          color: p.bladeColor,
-          isHeavy: p.comboStep === 4,
+          arcSpread: isRangedSect ? st.arcSpread * 0.72 : st.arcSpread * (isRiposte ? 1.15 : 1),
+          radius: isRangedSect ? st.range * 0.65 : st.range * (isRiposte ? 1.16 : 1),
+          life: isRiposte ? 0.28 : 0.22,
+          maxLife: isRiposte ? 0.28 : 0.22,
+          color: isRiposte ? '#ffd978' : p.bladeColor,
+          isHeavy: p.comboStep === 4 || isRiposte,
           direction: st.direction,
         });
         if (isRangedSect) {
           this.spawnSectRangedProjectiles(p.comboStep, st);
         }
       } else if (p.phase === 'active') {
-        const st = COMBO_STAGES[(p.comboStep - 1) % COMBO_STAGES.length];
-        this.checkPlayerBladeHits(
-          isRangedSect ? st.range * 0.62 : st.range,
-          st.arcSpread * 0.5,
-          isRangedSect ? st.damageMult * 0.45 : st.damageMult,
-          isRangedSect ? st.knockback * 0.7 : st.knockback,
-          st.hitstop,
-          st.shake
-        );
-        if (p.phaseTimer <= 0) {
-          p.phase = 'recovery';
-          p.phaseTimer = st.recovery / this.stats.attackSpeed;
-          p.attackCooldown = 0.06;
+        if (this.aerialSlamPending) {
+          if (p.phaseTimer <= 0) {
+            p.phase = 'recovery';
+            p.phaseTimer = 0.08;
+          }
+        } else {
+          const st = COMBO_STAGES[Math.max(0, p.comboStep - 1) % COMBO_STAGES.length];
+          this.checkPlayerBladeHits(
+            isRangedSect ? st.range * 0.62 : st.range * (isRiposte ? 1.16 : 1),
+            st.arcSpread * (isRiposte ? 0.58 : 0.5),
+            (isRangedSect ? st.damageMult * 0.45 : st.damageMult) * (isRiposte ? 1.38 : 1),
+            (isRangedSect ? st.knockback * 0.7 : st.knockback) * (isRiposte ? 1.25 : 1),
+            isRiposte ? Math.max(st.hitstop, 0.085) : st.hitstop,
+            isRiposte ? Math.max(st.shake, 0.42) : st.shake,
+            isRiposte
+          );
+          if (p.phaseTimer <= 0) {
+            p.phase = 'recovery';
+            p.phaseTimer = (st.recovery * (isRiposte ? 0.72 : 1)) / this.stats.attackSpeed;
+            p.attackCooldown = isRiposte ? 0.04 : 0.06;
+            this.currentSwingRiposte = false;
+          }
         }
       } else if ((p.phase === 'recovery' || p.phase === 'parry' || p.phase === 'stunned') && p.phaseTimer <= 0) {
         p.phase = 'idle';
+        this.currentSwingRiposte = false;
       }
     }
 
     // Crisp asymmetric acceleration / snappy turn reversal / grounded stop (no double-damping!)
+    const effectiveMoveSpeed = this.stats.moveSpeed * ((p.hasteTimer ?? 0) > 0 ? 1.24 : 1);
     const curSpeed = Math.hypot(p.vx, p.vy);
     const inControlledRun =
-      p.phase === 'idle' && p.dashTimer <= 0 && curSpeed <= this.stats.moveSpeed * 1.15;
+      p.phase === 'idle' && p.dashTimer <= 0 && curSpeed <= effectiveMoveSpeed * 1.15;
 
     if (inControlledRun) {
-      const targetVx = moveDir.x * this.stats.moveSpeed;
-      const targetVy = moveDir.y * this.stats.moveSpeed;
+      const targetVx = moveDir.x * effectiveMoveSpeed;
+      const targetVy = moveDir.y * effectiveMoveSpeed;
       const step = stepLocomotionVelocity(p, {
         targetVx,
         targetVy,
-        moveSpeed: this.stats.moveSpeed,
+        moveSpeed: effectiveMoveSpeed,
         dt,
         accelRate: 20,
         decelRate: 16,
@@ -2224,6 +2517,45 @@ export class JianghuGameLoop {
         color: 'rgba(232, 224, 200, 0.78)',
         lineWidth: 2.6,
       });
+
+      const boons = this.isEndlessActive() ? compileEndlessBoonEffects(this.endlessBoonIds) : null;
+      // Trigger Qinggong Aerial Slam impact or "踏云震地" boon wave
+      if (this.aerialSlamPending || (boons && boons.qinggongBlastStacks > 0)) {
+        const isSlam = this.aerialSlamPending;
+        this.aerialSlamPending = false;
+        const slamStacks = boons?.slamMasterStacks ?? 0;
+        const blastStacks = boons?.qinggongBlastStacks ?? 0;
+        const slamRadius =
+          (isSlam ? 128 : 96) * (1 + slamStacks * 0.25) + blastStacks * 18;
+        const slamMult =
+          (isSlam ? 1.55 : 0.72 * blastStacks) * (1 + slamStacks * 0.4);
+        this.trauma = Math.min(1, this.trauma + (isSlam ? 0.52 : 0.28));
+        this.camZoomOffset = Math.min(0.045, this.camZoomOffset + (isSlam ? 0.028 : 0.012));
+        this.shockwaves.push({
+          x: p.x,
+          y: p.y + 6,
+          radius: 14,
+          maxRadius: slamRadius,
+          life: 0.36,
+          maxLife: 0.36,
+          color: isSlam ? '#ffd470' : '#e8bd63',
+          lineWidth: isSlam ? 5.5 : 3.5,
+        });
+        this.particles.burstSparks(p.x, p.y, 0, isSlam ? 22 : 12, '#ffd470', 380);
+        this.audio.playHit(isSlam);
+        if (p.phase === 'active') {
+          p.phase = 'recovery';
+          p.phaseTimer = 0.14;
+          p.attackCooldown = 0.08;
+        }
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          if (distSq(p.x, p.y, e.x, e.y) <= (slamRadius + e.radius) ** 2) {
+            this.registerHitOnEnemy(e, slamMult, isSlam ? 420 : 280, isSlam ? 0.075 : 0.03, isSlam ? 0.3 : 0.12, isSlam);
+          }
+        }
+        this.smashPropsInCircle(p.x, p.y, slamRadius);
+      }
     }
 
     resolveArenaBounds(p, this.arena.width, this.arena.height);
@@ -2295,6 +2627,7 @@ export class JianghuGameLoop {
     p.invulnTimer = 0.34;
     p.squashX = 1.28;
     p.squashY = 0.76;
+    this.spawnSmearAfterimage(p, sect.accentColor, 0.24);
     this.audio.playSkill(sect.skillType);
     this.trauma = Math.min(1, this.trauma + 0.58);
     this.hitstopTimer = Math.max(this.hitstopTimer, 0.055 * this.stats.hitstopMult);
@@ -2313,7 +2646,8 @@ export class JianghuGameLoop {
         isHeavy: true,
         direction: 1,
       });
-      this.checkPlayerBladeHits(210, 0.85, 2.35, 620, 0.065, 0.65, true);
+      p.hasHitCurrentSwing.clear();
+      this.checkPlayerBladeHits(210, 0.85, 2.35, 620, 0.065, 0.65, true, true);
     } else if (sect.skillType === 'taiji_vortex') {
       this.shockwaves.push({
         x: p.x,
@@ -2335,7 +2669,8 @@ export class JianghuGameLoop {
           this.audio.playParry();
         }
       }
-      this.checkPlayerBladeHits(195, Math.PI, 1.9, 760, 0.06, 0.55, true);
+      p.hasHitCurrentSwing.clear();
+      this.checkPlayerBladeHits(195, Math.PI, 1.9, 760, 0.06, 0.55, true, true);
       p.neili = Math.min(p.maxNeili, p.neili + 14);
     } else if (sect.skillType === 'dragon_palm') {
       this.shockwaves.push({
@@ -2352,6 +2687,7 @@ export class JianghuGameLoop {
         id: `qi_${this.idCounter++}`,
         ownerId: p.id,
         isPlayer: true,
+        isSkill: true,
         x: p.x + Math.cos(p.facing) * 32,
         y: p.y + Math.sin(p.facing) * 32,
         vx: Math.cos(p.facing) * 560,
@@ -2362,7 +2698,8 @@ export class JianghuGameLoop {
         color: '#ffd470',
         kind: 'qi_wave',
       });
-      this.checkPlayerBladeHits(220, 1.45, 2.45, 920, 0.072, 0.72, true);
+      p.hasHitCurrentSwing.clear();
+      this.checkPlayerBladeHits(220, 1.45, 2.45, 920, 0.072, 0.72, true, true);
     } else {
       // Emei Lotus Slash — wide healing sweep
       this.slashes.push({
@@ -2380,12 +2717,289 @@ export class JianghuGameLoop {
       const heal = 18;
       p.hp = Math.min(p.maxHp, p.hp + heal);
       this.spawnFloatingText(p.x, p.y - 36, `+${heal} 莲华`, '#fda4af', 1.05);
-      this.checkPlayerBladeHits(175, Math.PI, 2.05, 580, 0.06, 0.56, true);
+      p.hasHitCurrentSwing.clear();
+      this.checkPlayerBladeHits(175, Math.PI, 2.05, 580, 0.06, 0.56, true, true);
     }
 
     this.spawnFloatingText(p.x, p.y - 52, sect.skillName.split('·')[1] ?? sect.skillName, sect.accentColor, 1.25, true);
     this.particles.burstSparks(p.x, p.y, p.facing, 20, sect.bladeColor, 420);
     if (this.mpConnected) this.network.sendAction('skill', p.facing, 4);
+    this.emitHud(true);
+  }
+
+  private executeSecondarySkill(): void {
+    const p = this.player;
+    const def = getSectExtraSkills(this.save.sectId).secondary;
+    p.neili = Math.max(0, p.neili - def.neiliCost);
+    p.secondarySkillCooldown = def.cooldown;
+    p.phase = 'recovery';
+    p.phaseTimer = 0.16;
+    p.squashX = 1.2;
+    p.squashY = 0.84;
+    this.spawnSmearAfterimage(p, def.accentColor, 0.2);
+    this.audio.playSwing(3);
+    this.trauma = Math.min(1, this.trauma + 0.28);
+    this.addCameraKick(p.facing, 4.5);
+
+    if (this.save.sectId === 'huashan') {
+      // 惊鸿三刺: 3 crisp piercing sword waves in tight fan
+      for (const offset of [-0.14, 0, 0.14]) {
+        const ang = p.facing + offset;
+        this.projectiles.push({
+          id: `qi_${this.idCounter++}`,
+          ownerId: p.id,
+          isPlayer: true,
+          isSkill: true,
+          x: p.x + Math.cos(ang) * 26,
+          y: p.y + Math.sin(ang) * 26,
+          vx: Math.cos(ang) * 760,
+          vy: Math.sin(ang) * 760,
+          radius: 13,
+          damage: Math.round(this.stats.damage * 0.92),
+          life: 0.62,
+          color: '#7bc3ef',
+          kind: 'qi_wave',
+          knockback: 260,
+          postureMult: 1.5,
+          bonusVsStunned: 1.28,
+          hitIds: new Set<string>(),
+        });
+      }
+      this.slashes.push({
+        x: p.x + Math.cos(p.facing) * 28,
+        y: p.y + Math.sin(p.facing) * 28,
+        angle: p.facing,
+        arcSpread: 0.72,
+        radius: 120,
+        life: 0.2,
+        maxLife: 0.2,
+        color: '#a8d9ff',
+        isHeavy: false,
+        direction: 1,
+      });
+    } else if (this.save.sectId === 'wudang') {
+      // 两仪剑气: dual yin-yang piercing waves that slow enemies
+      for (const side of [-1, 1]) {
+        const perp = p.facing + Math.PI * 0.5 * side;
+        const ox = Math.cos(perp) * 14;
+        const oy = Math.sin(perp) * 14;
+        this.projectiles.push({
+          id: `qi_${this.idCounter++}`,
+          ownerId: p.id,
+          isPlayer: true,
+          isSkill: true,
+          x: p.x + Math.cos(p.facing) * 24 + ox,
+          y: p.y + Math.sin(p.facing) * 24 + oy,
+          vx: Math.cos(p.facing) * 610,
+          vy: Math.sin(p.facing) * 610,
+          radius: 16,
+          damage: Math.round(this.stats.damage * 1.05),
+          life: 0.85,
+          color: side < 0 ? '#a8f0dc' : '#53b597',
+          kind: 'qi_wave',
+          knockback: 310,
+          slowDuration: 1.65,
+          hitIds: new Set<string>(),
+        });
+      }
+    } else if (this.save.sectId === 'gaibang') {
+      // 绊马棍势: wide sweeping knockback arc + short stun
+      applyImpulse(p, p.facing, 340 * p.mass);
+      this.slashes.push({
+        x: p.x,
+        y: p.y,
+        angle: p.facing,
+        arcSpread: 2.35,
+        radius: 155,
+        life: 0.26,
+        maxLife: 0.26,
+        color: '#f2b85b',
+        isHeavy: true,
+        direction: -1,
+      });
+      p.hasHitCurrentSwing.clear();
+      this.checkPlayerBladeHits(160, 1.18, 1.38, 690, 0.048, 0.34, true, true);
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        if (isTargetInBladeArc(p.x, p.y, p.facing, 160, 1.18, e.x, e.y, e.radius)) {
+          e.phase = 'stunned';
+          e.phaseTimer = Math.max(e.phaseTimer, 1.1);
+        }
+      }
+    } else {
+      // 穿花飞针: 5 fast icy petals + brief move speed haste
+      for (let k = -2; k <= 2; k++) {
+        const ang = p.facing + k * 0.14;
+        this.projectiles.push({
+          id: `qi_${this.idCounter++}`,
+          ownerId: p.id,
+          isPlayer: true,
+          isSkill: true,
+          x: p.x + Math.cos(ang) * 20,
+          y: p.y + Math.sin(ang) * 20,
+          vx: Math.cos(ang) * 800,
+          vy: Math.sin(ang) * 800,
+          radius: 9,
+          damage: Math.round(this.stats.damage * 0.62),
+          life: 0.56,
+          color: '#ffd4dc',
+          kind: 'qi_wave',
+          knockback: 180,
+          postureMult: 1.4,
+          hitIds: new Set<string>(),
+        });
+      }
+      p.hasteTimer = 0.95;
+      this.spawnFloatingText(p.x, p.y - 34, '莲步生风', '#ffd4dc', 0.92);
+    }
+
+    this.spawnFloatingText(p.x, p.y - 50, def.name, def.accentColor, 1.08, true);
+    this.particles.burstSparks(p.x, p.y, p.facing, 12, def.accentColor, 320);
+    if (this.mpConnected) this.network.sendAction('skill', p.facing, 2);
+    this.emitHud(true);
+  }
+
+  private executeHeavySkill(): void {
+    const p = this.player;
+    const def = getSectExtraSkills(this.save.sectId).heavy;
+    p.neili = Math.max(0, p.neili - def.neiliCost);
+    p.heavySkillCooldown = def.cooldown;
+    p.phase = 'recovery';
+    p.phaseTimer = 0.24;
+    p.invulnTimer = Math.max(p.invulnTimer, 0.36);
+    p.squashX = 1.24;
+    p.squashY = 0.78;
+    this.spawnSmearAfterimage(p, def.accentColor, 0.26);
+    this.audio.playSkill(SECTS[this.save.sectId].skillType);
+    this.trauma = Math.min(1, this.trauma + 0.52);
+
+    if (this.save.sectId === 'huashan') {
+      // 漫天落英: leap back slightly and launch 8 radial azure swords
+      p.z = Math.max(p.z ?? 0, 2);
+      p.vz = Math.max(p.vz ?? 0, 240);
+      applyImpulse(p, p.facing + Math.PI, 360 * p.mass);
+      for (let i = 0; i < 8; i++) {
+        const ang = p.facing + (Math.PI * 2 * i) / 8;
+        this.projectiles.push({
+          id: `qi_${this.idCounter++}`,
+          ownerId: p.id,
+          isPlayer: true,
+          isSkill: true,
+          x: p.x + Math.cos(ang) * 24,
+          y: p.y + Math.sin(ang) * 24,
+          vx: Math.cos(ang) * 650,
+          vy: Math.sin(ang) * 650,
+          radius: 14,
+          damage: Math.round(this.stats.damage * 1.25),
+          life: 0.72,
+          color: '#a8d9ff',
+          kind: 'qi_wave',
+          knockback: 380,
+          bonusVsStunned: 1.3,
+          hitIds: new Set<string>(),
+        });
+      }
+      this.shockwaves.push({
+        x: p.x,
+        y: p.y,
+        radius: 16,
+        maxRadius: 175,
+        life: 0.36,
+        maxLife: 0.36,
+        color: '#a8d9ff',
+        lineWidth: 4.5,
+      });
+    } else if (this.save.sectId === 'wudang') {
+      // 八卦剑阵: stationary spinning array firing 3 pulsing waves + projectile reflect
+      this.baguaArrays.push({
+        x: p.x,
+        y: p.y,
+        radius: 185,
+        life: 2.55,
+        maxLife: 2.55,
+        pulseTimer: 0.08,
+        pulsesLeft: 3,
+        rotation: 0,
+        color: '#67d4b3',
+      });
+    } else if (this.save.sectId === 'gaibang') {
+      // 怒龙裂地: double expanding golden earth-shatter rings + heavy stun/crate smash
+      for (const cfg of [
+        { maxR: 175, lineW: 7, life: 0.34, color: '#ffd470' },
+        { maxR: 255, lineW: 5, life: 0.5, color: '#f29e3b' },
+      ]) {
+        this.shockwaves.push({
+          x: p.x,
+          y: p.y,
+          radius: 18,
+          maxRadius: cfg.maxR,
+          life: cfg.life,
+          maxLife: cfg.life,
+          color: cfg.color,
+          lineWidth: cfg.lineW,
+        });
+      }
+      this.particles.burstLandingRing(p.x, p.y + 8, 22, '#f2b85b');
+      p.hasHitCurrentSwing.clear();
+      this.checkPlayerBladeHits(240, Math.PI, 1.95, 860, 0.065, 0.58, true, true);
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        if (distSq(p.x, p.y, e.x, e.y) <= (240 + e.radius) ** 2) {
+          e.phase = 'stunned';
+          e.phaseTimer = Math.max(e.phaseTimer, 0.95);
+        }
+      }
+      this.smashPropsInCircle(p.x, p.y, 240);
+    } else {
+      // 金顶佛光: radiant lotus burst healing 14% HP + stun + 6 radial lotus waves
+      const heal = Math.max(12, Math.round(p.maxHp * 0.14));
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+      this.spawnFloatingText(p.x, p.y - 36, `+${heal} 佛光`, '#ffd4dc', 1.08);
+      this.shockwaves.push({
+        x: p.x,
+        y: p.y,
+        radius: 18,
+        maxRadius: 215,
+        life: 0.44,
+        maxLife: 0.44,
+        color: '#ffd4dc',
+        lineWidth: 6,
+      });
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        if (distSq(p.x, p.y, e.x, e.y) <= (205 + e.radius) ** 2) {
+          e.phase = 'stunned';
+          e.phaseTimer = Math.max(e.phaseTimer, 1.0);
+        }
+      }
+      p.hasHitCurrentSwing.clear();
+      this.checkPlayerBladeHits(205, Math.PI, 1.55, 520, 0.055, 0.46, true, true);
+      for (let i = 0; i < 6; i++) {
+        const ang = p.facing + (Math.PI * 2 * i) / 6;
+        this.projectiles.push({
+          id: `qi_${this.idCounter++}`,
+          ownerId: p.id,
+          isPlayer: true,
+          isSkill: true,
+          x: p.x + Math.cos(ang) * 26,
+          y: p.y + Math.sin(ang) * 26,
+          vx: Math.cos(ang) * 580,
+          vy: Math.sin(ang) * 580,
+          radius: 16,
+          damage: Math.round(this.stats.damage * 1.15),
+          life: 0.72,
+          color: '#f28fa0',
+          kind: 'qi_wave',
+          knockback: 360,
+          hitIds: new Set<string>(),
+        });
+      }
+    }
+
+    this.spawnFloatingText(p.x, p.y - 54, def.name, def.accentColor, 1.2, true);
+    this.particles.burstSparks(p.x, p.y, p.facing, 20, def.accentColor, 400);
+    if (this.mpConnected) this.network.sendAction('skill', p.facing, 3);
+    this.emitHud(true);
   }
 
   private executeUltimateManual(manual: UltimateManualDef): void {
@@ -2611,16 +3225,18 @@ export class JianghuGameLoop {
     knockback: number,
     hitstop: number,
     shake: number,
-    forceCrit = false
+    forceCrit = false,
+    isSkill = false
   ): void {
     const p = this.player;
     for (const e of this.enemies) {
       if (e.dead || p.hasHitCurrentSwing.has(e.id)) continue;
       if (isTargetInBladeArc(p.x, p.y, p.facing, range, halfSpread, e.x, e.y, e.radius)) {
         p.hasHitCurrentSwing.add(e.id);
-        this.registerHitOnEnemy(e, dmgMult, knockback, hitstop, shake, forceCrit);
+        this.registerHitOnEnemy(e, dmgMult, knockback, hitstop, shake, forceCrit, isSkill);
       }
     }
+    this.smashPropsInArc(p.x, p.y, p.facing, range, halfSpread);
 
     // Online sparring hit against remote players
     if (this.mpConnected) {
@@ -2644,7 +3260,8 @@ export class JianghuGameLoop {
     knockback: number,
     hitstop: number,
     shake: number,
-    forceCrit: boolean
+    forceCrit: boolean,
+    isSkill = false
   ): void {
     const p = this.player;
     const isCrit = forceCrit || Math.random() < this.stats.critChance;
@@ -2653,24 +3270,82 @@ export class JianghuGameLoop {
     this.save.bestCombo = Math.max(this.save.bestCombo, this.combo);
     this.incrementQuestProgress('combos', this.combo);
 
-    const dmg = computeDamage(this.stats.damage, dmgMult, this.combo, isCrit, e.phase === 'stunned');
+    const boons = this.isEndlessActive() ? compileEndlessBoonEffects(this.endlessBoonIds) : null;
+    const isFourthHit = p.comboStep === 4;
+    let effectiveDmgMult = dmgMult;
+    // Boon: 连环破势 boosts 4th combo hit
+    if (isFourthHit && boons && boons.thunderComboStacks > 0) {
+      effectiveDmgMult *= 1 + boons.thunderComboStacks * 0.35;
+    }
+    // Sect passive: 华山派 · 紫霞剑意 (+28% vs stunned/broken-posture enemies)
+    if (this.save.sectId === 'huashan' && e.phase === 'stunned') {
+      effectiveDmgMult *= 1.28;
+    }
+    // Sect passive: 丐帮 · 铜骨烈酒 (+25% damage below 50% HP)
+    if (this.save.sectId === 'gaibang' && p.hp < p.maxHp * 0.5) {
+      effectiveDmgMult *= 1.25;
+    }
+
+    const dmg = computeDamage(this.stats.damage, effectiveDmgMult, this.combo, isCrit, e.phase === 'stunned');
     e.hp -= dmg;
-    e.posture -= isCrit ? 22 : 12;
+    const postureBreakMult = isFourthHit && boons ? 1 + boons.thunderComboStacks * 0.65 : 1;
+    e.posture -= (isCrit ? 22 : 12) * postureBreakMult;
     e.hitFlashTimer = 0.085;
     e.squashX = 0.78;
     e.squashY = 1.24;
 
+    // Sect passive: 峨眉派 · 莲华生机 (4th combo hit heals 6% max HP)
+    if (this.save.sectId === 'emei' && isFourthHit && this.emeiHealCooldown <= 0) {
+      this.emeiHealCooldown = 1.2;
+      const heal = Math.max(4, Math.round(p.maxHp * 0.06));
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+      this.spawnFloatingText(p.x, p.y - 44, `+${heal} 莲华`, '#fda4af', 1.0);
+    }
+
+    // Boon: 飞星余劲 launches piercing dart on swing hits
+    if (boons && boons.flyingDartStacks > 0 && isFourthHit) {
+      for (let d = 0; d < boons.flyingDartStacks; d++) {
+        const ang = Math.atan2(e.y - p.y, e.x - p.x) + (d === 0 ? 0 : (Math.random() - 0.5) * 0.25);
+        this.projectiles.push({
+          id: `boon_dart_${this.idCounter++}`,
+          ownerId: p.id,
+          isPlayer: true,
+          x: p.x + Math.cos(ang) * 20,
+          y: p.y + Math.sin(ang) * 20,
+          vx: Math.cos(ang) * 560,
+          vy: Math.sin(ang) * 560,
+          radius: 9,
+          damage: Math.round(this.stats.damage * 0.7),
+          life: 1.4,
+          color: '#b8a8ff',
+          kind: 'dart',
+        });
+      }
+    }
+
+    // Boss counter-stance shock burst if struck head-on during counter flash
+    if ((e.counterFlashTimer ?? 0) > 0 && !e.dead && p.invulnTimer <= 0) {
+      e.counterFlashTimer = 0;
+      const backAng = Math.atan2(p.y - e.y, p.x - e.x);
+      this.spawnFloatingText(e.x, e.y - 52, '反震！', '#ffd978', 1.22, true);
+      this.applyPlayerDamage(Math.max(8, Math.round(this.stats.damage * 0.45)), backAng, 360);
+    }
+
     const hitAngle = Math.atan2(e.y - p.y, e.x - p.x);
     applyImpulse(e, hitAngle, knockback * this.stats.knockbackMult);
 
-    // Lifesteal from meridian nodes
+    // Lifesteal from meridian nodes & Endless boon
     if (this.stats.lifestealPct > 0) {
       const heal = Math.round(dmg * this.stats.lifestealPct);
       if (heal > 0) p.hp = Math.min(p.maxHp, p.hp + heal);
     }
 
-    // Greatly slowed neili regen on hit
-    p.neili = Math.min(p.maxNeili, p.neili + (isCrit ? 2.0 : 1.0));
+    // Active-combat neili regen on basic attacks only (skills never refund their own cost)
+    if (!isSkill) {
+      const bonusCritNeili = isCrit && boons ? boons.critNeiliStacks * 8 : 0;
+      const neiliGain = computeCombatNeiliGain({ isCrit, isRanged: false, bonusCritNeili });
+      p.neili = Math.min(p.maxNeili, p.neili + neiliGain);
+    }
 
     // Posture break stuns the enemy & opens a punish window
     if (e.posture <= 0 && e.phase !== 'stunned') {
@@ -2732,6 +3407,7 @@ export class JianghuGameLoop {
     const xpGain = Math.round(def.xpReward * chapterXpScale * tierCfg.rewardMult);
     this.killCount += 1;
     this.save.totalKills += 1;
+    this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 5);
     if (this.isEndlessActive()) {
       this.endlessXp += xpGain;
     } else {
@@ -3044,6 +3720,7 @@ export class JianghuGameLoop {
     this.incrementQuestProgress('parries', 1);
     this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 24);
     this.player.invulnTimer = 0.45;
+    this.player.parrySuccessTimer = 0.9;
     this.player.phase = 'idle';
     this.score += 120;
     this.hitstopTimer = Math.max(this.hitstopTimer, 0.08 * this.stats.hitstopMult);
@@ -3071,6 +3748,37 @@ export class JianghuGameLoop {
       attacker.posture = 0;
       const pushAng = Math.atan2(attacker.y - this.player.y, attacker.x - this.player.x);
       applyImpulse(attacker, pushAng, 520);
+    }
+
+    // Sect passive: 武当派 · 太极借力 (+18 extra neili + auto counter qi_wave!)
+    const boons = this.isEndlessActive() ? compileEndlessBoonEffects(this.endlessBoonIds) : null;
+    if (this.save.sectId === 'wudang') {
+      this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 18);
+    }
+    const waveCount =
+      (this.save.sectId === 'wudang' ? 1 : 0) + (boons?.parryWaveStacks ?? 0);
+    if (waveCount > 0) {
+      const aimAng =
+        attacker && !attacker.dead
+          ? Math.atan2(attacker.y - this.player.y, attacker.x - this.player.x)
+          : this.player.facing;
+      for (let w = 0; w < waveCount; w++) {
+        const ang = aimAng + (w - (waveCount - 1) * 0.5) * 0.18;
+        this.projectiles.push({
+          id: `parry_wave_${this.idCounter++}`,
+          ownerId: this.player.id,
+          isPlayer: true,
+          x: this.player.x + Math.cos(ang) * 26,
+          y: this.player.y + Math.sin(ang) * 26,
+          vx: Math.cos(ang) * 520,
+          vy: Math.sin(ang) * 520,
+          radius: 15,
+          damage: Math.round(this.stats.damage * 1.15),
+          life: 1.5,
+          color: '#a8f0dc',
+          kind: 'qi_wave',
+        });
+      }
     }
 
     this.bus.emit('combat:parry', { actorId: this.player.id, sourceId: attackerId });
@@ -3189,7 +3897,7 @@ export class JianghuGameLoop {
       const dist = Math.hypot(dx, dy);
       const toPlayerAngle = Math.atan2(dy, dx);
 
-      // Boss 55% HP enrage phase trigger
+      // Boss 55% HP enrage phase trigger + unique signature trait activation!
       if (
         e.archetype === 'elder_boss' &&
         !e.bossEnraged &&
@@ -3197,6 +3905,9 @@ export class JianghuGameLoop {
         e.hp <= e.maxHp * 0.55
       ) {
         e.bossEnraged = true;
+        const trait = resolveBossTrait(e.bossSpriteKey, e.bossStyle);
+        e.emoteText = trait.enrageLine;
+        e.emoteTimer = 3.2;
         this.trauma = Math.min(1, this.trauma + 0.45);
         this.shockwaves.push({
           x: e.x,
@@ -3209,12 +3920,53 @@ export class JianghuGameLoop {
           lineWidth: 5,
         });
         this.spawnFloatingText(e.x, e.y - 46, '狂暴！', e.colorAccent, 1.38);
-        this.showNotice(`「${e.name}」真气暴走，进入狂暴阶段！`);
+        this.showNotice(`「${e.name}」真气暴走：${trait.enrageLine}`);
         this.audio.playTelegraph();
+
+        if (trait.trait === 'phantom_clone') {
+          this.spawnEnemy('assassin', clamp(e.x + 88, 120, this.arena.width - 120), clamp(e.y + 42, 120, this.arena.height - 120), trait.cloneName ?? '宗师幻影');
+          const clone = this.enemies[this.enemies.length - 1];
+          if (clone) {
+            clone.isPhantomClone = true;
+            clone.hp = Math.round(e.maxHp * 0.22);
+            clone.maxHp = clone.hp;
+            clone.colorPrimary = e.colorPrimary;
+            clone.colorAccent = e.colorAccent;
+            clone.bladeColor = e.bladeColor;
+          }
+        } else if (trait.trait === 'counter_stance') {
+          e.counterFlashTimer = 2.2;
+        } else if (trait.trait === 'shockwave_ring') {
+          this.spawnGroundWave(e.x, e.y, Math.max(14, Math.round(def.damage * 0.9)), e.colorAccent, 320);
+        }
+      }
+
+      // Tick burn DoT, slow debuff & counter-stance visual timer
+      if ((e.slowTimer ?? 0) > 0) {
+        e.slowTimer = Math.max(0, (e.slowTimer ?? 0) - dt);
+      }
+      if ((e.counterFlashTimer ?? 0) > 0) {
+        e.counterFlashTimer = Math.max(0, (e.counterFlashTimer ?? 0) - dt);
+      }
+      if ((e.burnTimer ?? 0) > 0 && !e.dead) {
+        e.burnTimer = Math.max(0, (e.burnTimer ?? 0) - dt);
+        e.burnTickTimer = (e.burnTickTimer ?? 0) - dt;
+        if (e.burnTickTimer <= 0) {
+          e.burnTickTimer = 0.55;
+          const burnDmg = Math.max(4, Math.round(this.stats.damage * 0.25));
+          e.hp -= burnDmg;
+          this.particles.burstSparks(e.x, e.y - 6, -Math.PI * 0.5, 4, '#ff9944', 110);
+          this.spawnFloatingText(e.x, e.y - 34, `灼 ${burnDmg}`, '#ff944d', 0.92);
+          if (e.hp <= 0) {
+            this.handleEnemyKill(e);
+            continue;
+          }
+        }
       }
 
       const dmgScale = diff.damage * (e.bossDamageMult ?? 1) * (e.bossEnraged ? 1.18 : 1);
-      const spdScale = diff.speed * (e.bossSpeedMult ?? 1) * (e.bossEnraged ? 1.14 : 1) * this.stats.enemySpeedMult;
+      const slowMult = (e.slowTimer ?? 0) > 0 ? 0.58 : 1;
+      const spdScale = diff.speed * (e.bossSpeedMult ?? 1) * (e.bossEnraged ? 1.14 : 1) * this.stats.enemySpeedMult * slowMult;
       const windupScale = (e.bossWindupMult ?? 1) * (e.bossEnraged ? 0.82 : 1);
       const recoveryScale = (e.bossRecoveryMult ?? 1) * (e.bossEnraged ? 0.76 : 1);
 
@@ -3509,8 +4261,24 @@ export class JianghuGameLoop {
       }
       const wallImpact = resolveArenaBounds(e, this.arena.width, this.arena.height);
       let obsImpact = 0;
+      let hitBrazier = false;
       for (const obs of this.arena.obstacles) {
-        obsImpact = Math.max(obsImpact, resolveObstacleCollision(e, obs));
+        const imp = resolveObstacleCollision(e, obs);
+        if (imp > 0 && obs.kind === 'brazier') {
+          hitBrazier = true;
+        }
+        obsImpact = Math.max(obsImpact, imp);
+      }
+
+      // Environmental hazard: knocking enemies into a burning brazier ignites them!
+      if (hitBrazier && !e.dead && obsImpact > 140) {
+        e.burnTimer = 3.0;
+        e.burnTickTimer = 0.2;
+        const fireDmg = Math.max(10, Math.round(this.stats.damage * 0.55));
+        e.hp -= fireDmg;
+        this.particles.burstSparks(e.x, e.y, -Math.PI * 0.5, 14, '#ff944d', 260);
+        this.spawnFloatingText(e.x, e.y - 42, `烈火焚身 -${fireDmg}`, '#ff944d', 1.12, true);
+        if (e.hp <= 0) this.handleEnemyKill(e);
       }
 
       // Real physics wall-slam bonus damage when knocked hard into stone pillars!
@@ -3668,6 +4436,8 @@ export class JianghuGameLoop {
           this.applyPlayerDamage(Math.round(scaledDmg), toPlayerAngle, 620);
         }
       }
+      // Spawn expanding jumpable ground shockwave ring (Qinggong leaps right over!)
+      this.spawnGroundWave(e.x, e.y, Math.max(14, Math.round(scaledDmg * 0.85)), e.colorAccent, 360);
       e.bossUltimateStepsLeft = 0;
       e.phaseTimer = 0.45;
     }
@@ -3792,23 +4562,32 @@ export class JianghuGameLoop {
             this.save.bestCombo = Math.max(this.save.bestCombo, this.combo);
             this.incrementQuestProgress('combos', this.combo);
 
-            const hitDmg = computeDamage(
+            const baseProjDmg = computeDamage(
               proj.damage,
               1.0,
               Math.min(10, this.combo),
               isCrit,
               e.phase === 'stunned'
             );
+            const hitDmg = Math.round(
+              baseProjDmg * (e.phase === 'stunned' && proj.bonusVsStunned ? proj.bonusVsStunned : 1)
+            );
             e.hp -= hitDmg;
-            e.posture -= isCrit ? 18 : 10;
+            e.posture -= (isCrit ? 18 : 10) * (proj.postureMult ?? 1);
             e.hitFlashTimer = 0.09;
+            if (proj.slowDuration) {
+              e.slowTimer = Math.max(e.slowTimer ?? 0, proj.slowDuration);
+            }
             const ang = Math.atan2(proj.vy, proj.vx);
             applyImpulse(e, ang, (proj.knockback ?? 360) * this.stats.knockbackMult);
             if (this.stats.lifestealPct > 0) {
               const heal = Math.round(hitDmg * this.stats.lifestealPct);
               if (heal > 0) p.hp = Math.min(p.maxHp, p.hp + heal);
             }
-            p.neili = Math.min(p.maxNeili, p.neili + (isCrit ? 1.5 : 0.8));
+            if (!proj.isSkill) {
+              const projNeili = computeCombatNeiliGain({ isCrit, isRanged: true });
+              p.neili = Math.min(p.maxNeili, p.neili + projNeili);
+            }
 
             if (e.posture <= 0 && e.phase !== 'stunned') {
               e.posture = e.maxPosture;
@@ -3901,7 +4680,163 @@ export class JianghuGameLoop {
     }
   }
 
+  private spawnGroundWave(x: number, y: number, damage: number, color: string, maxRadius = 340): void {
+    this.groundWaves.push({
+      id: `gw_${this.idCounter++}`,
+      x,
+      y,
+      radius: 26,
+      maxRadius,
+      speed: 235,
+      thickness: 22,
+      damage,
+      color,
+      hitPlayer: false,
+      jumpedOver: false,
+    });
+  }
+
+  private smashPropsInArc(x: number, y: number, angle: number, range: number, halfSpread: number): void {
+    for (let i = this.breakableProps.length - 1; i >= 0; i--) {
+      const pr = this.breakableProps[i];
+      if (isTargetInBladeArc(x, y, angle, range, halfSpread, pr.x, pr.y, pr.radius)) {
+        this.shatterPropAtIndex(i);
+      }
+    }
+  }
+
+  private smashPropsInCircle(x: number, y: number, radius: number): void {
+    for (let i = this.breakableProps.length - 1; i >= 0; i--) {
+      const pr = this.breakableProps[i];
+      if (distSq(x, y, pr.x, pr.y) <= (radius + pr.radius) ** 2) {
+        this.shatterPropAtIndex(i);
+      }
+    }
+  }
+
+  private shatterPropAtIndex(idx: number): void {
+    const pr = this.breakableProps[idx];
+    this.breakableProps.splice(idx, 1);
+    this.particles.burstDust(pr.x, pr.y, 10, pr.kind === 'crate' ? '#a67b52' : '#b8684b');
+    this.particles.burstInk(pr.x, pr.y, 0, 5, '#2b2016');
+    this.audio.playHit(false);
+    const roll = Math.random();
+    if (roll < 0.45) {
+      this.lootDrops.push({
+        id: `prop_elixir_${this.idCounter++}`,
+        x: pr.x,
+        y: pr.y,
+        z: 10,
+        vx: (Math.random() - 0.5) * 90,
+        vy: (Math.random() - 0.5) * 90,
+        vz: 180,
+        kind: 'elixir',
+        amount: 26,
+        life: 25,
+        bobPhase: Math.random() * 6,
+      });
+    } else if (roll < 0.8) {
+      this.lootDrops.push({
+        id: `prop_silver_${this.idCounter++}`,
+        x: pr.x,
+        y: pr.y,
+        z: 10,
+        vx: (Math.random() - 0.5) * 90,
+        vy: (Math.random() - 0.5) * 90,
+        vz: 180,
+        kind: 'silver',
+        amount: 6 + Math.floor(Math.random() * 6),
+        life: 25,
+        bobPhase: Math.random() * 6,
+      });
+    } else {
+      this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 25);
+      this.spawnFloatingText(pr.x, pr.y - 24, '+25 内力', '#79b8e6', 1.0);
+    }
+  }
+
   private updateVisualEffects(dt: number): void {
+    for (let i = this.baguaArrays.length - 1; i >= 0; i--) {
+      const b = this.baguaArrays[i];
+      b.life -= dt;
+      b.rotation += dt * 1.9;
+      b.pulseTimer -= dt;
+      if (b.pulseTimer <= 0 && b.pulsesLeft > 0) {
+        b.pulsesLeft -= 1;
+        b.pulseTimer = 0.82;
+        this.shockwaves.push({
+          x: b.x,
+          y: b.y,
+          radius: 22,
+          maxRadius: b.radius,
+          life: 0.42,
+          maxLife: 0.42,
+          color: b.color,
+          lineWidth: 4.5,
+        });
+        // Reflect enemy projectiles entering the Bagua array
+        for (const proj of this.projectiles) {
+          if (!proj.isPlayer && distSq(proj.x, proj.y, b.x, b.y) <= b.radius * b.radius) {
+            proj.isPlayer = true;
+            proj.vx = -proj.vx * 1.4;
+            proj.vy = -proj.vy * 1.4;
+            proj.color = '#a8f0dc';
+            this.audio.playParry();
+          }
+        }
+        // Damage, slow, and push enemies inside the array
+        for (const e of this.enemies) {
+          if (e.dead) continue;
+          if (distSq(b.x, b.y, e.x, e.y) <= (b.radius + e.radius) ** 2) {
+            const pulseDmg = Math.round(this.stats.damage * 1.05);
+            e.hp -= pulseDmg;
+            e.posture -= 18;
+            e.slowTimer = Math.max(e.slowTimer ?? 0, 1.4);
+            e.hitFlashTimer = 0.1;
+            const ang = Math.atan2(e.y - b.y, e.x - b.x);
+            applyImpulse(e, ang, 460 * this.stats.knockbackMult);
+            this.spawnFloatingText(e.x, e.y - 30, `${pulseDmg}`, '#98f5d8', 1.02);
+            this.particles.burstSparks(e.x, e.y, ang, 8, '#67d4b3', 240);
+            if (e.hp <= 0 && !e.dead) this.handleEnemyKill(e);
+          }
+        }
+        this.smashPropsInCircle(b.x, b.y, b.radius);
+      }
+      if (b.life <= 0) this.baguaArrays.splice(i, 1);
+    }
+    for (let i = this.breakableProps.length - 1; i >= 0; i--) {
+      const pr = this.breakableProps[i];
+      if ((pr.hitFlashTimer ?? 0) > 0) pr.hitFlashTimer = Math.max(0, (pr.hitFlashTimer ?? 0) - dt);
+    }
+    for (let i = this.groundWaves.length - 1; i >= 0; i--) {
+      const w = this.groundWaves[i];
+      w.radius += w.speed * dt;
+      if (!w.hitPlayer && !w.jumpedOver) {
+        const res = evaluateGroundWaveHit(
+          w.x,
+          w.y,
+          w.radius,
+          w.thickness,
+          this.player.x,
+          this.player.y,
+          this.player.z ?? 0,
+          this.player.radius
+        );
+        if (res === 'jumped') {
+          w.jumpedOver = true;
+          this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 14);
+          this.score += 60;
+          this.spawnFloatingText(this.player.x, this.player.y - 52, '凌空闪避！', '#a8f0dc', 1.15, true);
+        } else if (res === 'hit' && this.player.invulnTimer <= 0) {
+          w.hitPlayer = true;
+          const pushAng = Math.atan2(this.player.y - w.y, this.player.x - w.x);
+          this.applyPlayerDamage(w.damage, pushAng, 340);
+        }
+      }
+      if (w.radius >= w.maxRadius) {
+        this.groundWaves.splice(i, 1);
+      }
+    }
     for (let i = this.slashes.length - 1; i >= 0; i--) {
       this.slashes[i].life -= dt;
       if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
@@ -3942,6 +4877,9 @@ export class JianghuGameLoop {
       enemies: this.enemies,
       remotePlayers: Array.from(this.remoteActors.values()),
       obstacles: this.arena.obstacles,
+      breakableProps: this.breakableProps,
+      groundWaves: this.groundWaves,
+      baguaArrays: this.baguaArrays,
       lootDrops: this.lootDrops,
       projectiles: this.projectiles,
       slashes: this.slashes,
@@ -3999,6 +4937,21 @@ export class JianghuGameLoop {
       skillCooldown: Math.max(0, this.player.skillCooldown),
       skillMaxCooldown: sect.skillCooldown,
       ...(() => {
+        const extra = getSectExtraSkills(this.save.sectId);
+        return {
+          secondarySkillName: extra.secondary.name,
+          secondarySkillCooldown: Math.max(0, this.player.secondarySkillCooldown ?? 0),
+          secondarySkillMaxCooldown: extra.secondary.cooldown,
+          secondarySkillNeiliCost: extra.secondary.neiliCost,
+          secondarySkillColor: extra.secondary.accentColor,
+          heavySkillName: extra.heavy.name,
+          heavySkillCooldown: Math.max(0, this.player.heavySkillCooldown ?? 0),
+          heavySkillMaxCooldown: extra.heavy.cooldown,
+          heavySkillNeiliCost: extra.heavy.neiliCost,
+          heavySkillColor: extra.heavy.accentColor,
+        };
+      })(),
+      ...(() => {
         const um = getManualById(this.save.equippedManualId);
         return {
           ultimateName: um ? um.name : null,
@@ -4053,6 +5006,7 @@ export class JianghuGameLoop {
         inventory: this.getActiveInventory(),
       },
       bagCount: this.getActiveInventory().length,
+      endlessBoonIds: [...this.endlessBoonIds],
     });
   }
 
@@ -4145,6 +5099,8 @@ export class JianghuGameLoop {
 
     if (!isRepeat) {
       if (e.code === 'KeyJ') this.bufferedAttack = 0.14;
+      if (e.code === 'KeyH' || e.code === 'Digit1') this.bufferedSecondarySkill = 0.14;
+      if (e.code === 'KeyY' || e.code === 'Digit2') this.bufferedHeavySkill = 0.14;
       if (e.code === 'KeyK') this.bufferedSkill = 0.14;
       if (e.code === 'KeyI' && this.save.equippedManualId) this.bufferedUltimate = 0.14;
       if (e.code === 'KeyL' || e.code === 'KeyF' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
@@ -4164,12 +5120,18 @@ export class JianghuGameLoop {
     this.pointerX = e.clientX - rect.left;
     this.pointerY = e.clientY - rect.top;
     this.pointerActive = true;
+    this.lastPointerMoveAge = 0;
   };
 
   private handlePointerDown = (e: PointerEvent): void => {
     if (this.gameState !== 'playing' || this.modalPaused) return;
     if (e.target !== this.canvas) return;
     this.audio.unlock();
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointerX = e.clientX - rect.left;
+    this.pointerY = e.clientY - rect.top;
+    this.pointerActive = true;
+    this.lastPointerMoveAge = 0;
     if (e.button === 0) this.bufferedAttack = 0.14;
     if (e.button === 2) this.bufferedSkill = 0.14;
   };
@@ -4182,6 +5144,8 @@ export class JianghuGameLoop {
     this.heldKeys.clear();
     this.bufferedAttack = 0;
     this.bufferedSkill = 0;
+    this.bufferedSecondarySkill = 0;
+    this.bufferedHeavySkill = 0;
     this.bufferedParry = 0;
     this.bufferedDash = 0;
   };

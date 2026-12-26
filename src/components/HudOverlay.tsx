@@ -38,7 +38,7 @@ interface HudOverlayProps {
   onToggleMute: () => void;
   onTogglePause: () => void;
   onTriggerQiyu: () => void;
-  onSkillAction: (action: 'attack' | 'skill' | 'ultimate' | 'parry' | 'dash') => void;
+  onSkillAction: (action: 'attack' | 'skill' | 'skill2' | 'skill3' | 'ultimate' | 'parry' | 'dash') => void;
 }
 
 export function HudOverlay({
@@ -68,6 +68,10 @@ export function HudOverlay({
   const xpPct = getLevelProgressPct(hud.xp);
   const arenaRange = ARENA_LEVEL_RANGES[hud.arenaId];
   const canCastSkill = hud.skillCooldown <= 0.05 && hud.neili >= hud.neiliCost;
+  const canCastSecondary =
+    hud.secondarySkillCooldown <= 0.05 && hud.neili >= hud.secondarySkillNeiliCost;
+  const canCastHeavy =
+    hud.heavySkillCooldown <= 0.05 && hud.neili >= hud.heavySkillNeiliCost;
   const canCastUltimate =
     Boolean(hud.ultimateName) &&
     hud.ultimateCooldown <= 0.05 &&
@@ -224,7 +228,7 @@ export function HudOverlay({
               <span className="mx-1.5 text-[#cfa041]/60">·</span>
               <span className="tabular-nums text-xs text-[#f2ebdc]/85">
                 {hud.gameMode === 'endless'
-                  ? `无尽 · 第 ${hud.wave} 阵 · 余敌 ${hud.enemiesRemaining}`
+                  ? `无尽 · 第 ${hud.wave} 阵 · 余敌 ${hud.enemiesRemaining}${(hud.endlessBoonIds?.length ?? 0) > 0 ? ` · 心法 ${hud.endlessBoonIds?.length}` : ''}`
                   : `第 ${hud.wave}/${hud.totalWaves} 阵 · 余敌 ${hud.enemiesRemaining}`}
               </span>
             </div>
@@ -501,7 +505,7 @@ export function HudOverlay({
             </button>
           )}
 
-          <div className="pointer-events-auto flex items-end gap-2">
+          <div className="pointer-events-auto flex items-end gap-1.5">
             <SkillSlot
               hotkey="J"
               name={sect.attackStyle === 'ranged' ? '太极剑气' : '连击剑招'}
@@ -511,6 +515,19 @@ export function HudOverlay({
               accent={sect.bladeColor}
             />
             <SkillSlot
+              hotkey="H"
+              name={hud.secondarySkillName}
+              sub={
+                hud.secondarySkillCooldown > 0.05
+                  ? `${hud.secondarySkillCooldown.toFixed(1)}s`
+                  : `${hud.secondarySkillNeiliCost}内力`
+              }
+              ready={canCastSecondary}
+              cooldownPct={hud.secondarySkillCooldown / Math.max(0.1, hud.secondarySkillMaxCooldown)}
+              onClick={() => onSkillAction('skill2')}
+              accent={hud.secondarySkillColor}
+            />
+            <SkillSlot
               hotkey="K"
               name={hud.skillName}
               sub={hud.skillCooldown > 0.05 ? `${hud.skillCooldown.toFixed(1)}s` : `${hud.neiliCost}内力`}
@@ -518,6 +535,19 @@ export function HudOverlay({
               cooldownPct={hud.skillCooldown / Math.max(0.1, hud.skillMaxCooldown)}
               onClick={() => onSkillAction('skill')}
               accent={sect.accentColor}
+            />
+            <SkillSlot
+              hotkey="Y"
+              name={hud.heavySkillName}
+              sub={
+                hud.heavySkillCooldown > 0.05
+                  ? `${hud.heavySkillCooldown.toFixed(1)}s`
+                  : `${hud.heavySkillNeiliCost}内力`
+              }
+              ready={canCastHeavy}
+              cooldownPct={hud.heavySkillCooldown / Math.max(0.1, hud.heavySkillMaxCooldown)}
+              onClick={() => onSkillAction('skill3')}
+              accent={hud.heavySkillColor}
             />
             {hud.ultimateName && (
               <SkillSlot
@@ -654,7 +684,7 @@ function SkillSlot({
         e.currentTarget.blur();
         onClick();
       }}
-      className={`relative flex w-24 cursor-pointer flex-col items-center overflow-hidden border px-2 py-2 text-center transition-colors ${
+      className={`relative flex w-[88px] cursor-pointer flex-col items-center overflow-hidden border px-1.5 py-2 text-center transition-colors ${
         highlight
           ? 'border-[#ffd978] bg-[#3b3019]/95 text-[#fff0c2]'
           : ready

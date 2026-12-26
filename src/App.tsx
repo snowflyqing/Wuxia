@@ -6,6 +6,7 @@
 import { User } from 'firebase/auth';
 import { useEffect, useRef, useState } from 'react';
 import { CloudDriveModal } from './components/CloudDriveModal';
+import { EndlessBoonModal } from './components/EndlessBoonModal';
 import { EquipmentModal } from './components/EquipmentModal';
 import { HudOverlay } from './components/HudOverlay';
 import { LeaderboardModal } from './components/LeaderboardModal';
@@ -17,6 +18,7 @@ import { QiyuModal } from './components/QiyuModal';
 import { QuestModal } from './components/QuestModal';
 import { StatusModal } from './components/StatusModal';
 import { TitleScreen } from './components/TitleScreen';
+import { EndlessBoonDef } from './game/data/endlessBoons';
 import { JianghuGameLoop } from './game/engine/gameLoop';
 import { HudSnapshot, QiyuChoice, QiyuEventDef, SectId, WuxiaModConfig } from './game/types';
 import { subscribeAuth, testConnection } from './services/firebase';
@@ -46,6 +48,7 @@ export default function App() {
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [qiyuEvent, setQiyuEvent] = useState<QiyuEventDef | null>(null);
+  const [endlessBoonChoices, setEndlessBoonChoices] = useState<EndlessBoonDef[] | null>(null);
   const [touchMode, setTouchMode] = useState<boolean>(() => detectTouchPreferred());
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
 
@@ -74,6 +77,7 @@ export default function App() {
     const loop = new JianghuGameLoop(canvas, {
       onHudUpdate: (snap) => setHud(snap),
       onQiyuOpen: (ev) => setQiyuEvent(ev),
+      onEndlessBoonOpen: (choices) => setEndlessBoonChoices(choices),
       onModalShortcut: (target) => {
         setActiveModal((prev) => {
           const next = target === null ? null : prev === target ? null : target;
@@ -139,7 +143,13 @@ export default function App() {
   const handleStart = () => {
     openModal(null);
     setQiyuEvent(null);
+    setEndlessBoonChoices(null);
     loopRef.current?.startGame();
+  };
+
+  const handlePickEndlessBoon = (boon: EndlessBoonDef) => {
+    loopRef.current?.pickEndlessBoon(boon.id);
+    setEndlessBoonChoices(null);
   };
 
   const handleQiyuChoose = (choice: QiyuChoice) => {
@@ -220,7 +230,7 @@ export default function App() {
       )}
 
       {/* Mobile Touch Joystick & Action Arc */}
-      {hud && hud.gameState === 'playing' && touchMode && !activeModal && !qiyuEvent && (
+      {hud && hud.gameState === 'playing' && touchMode && !activeModal && !qiyuEvent && !endlessBoonChoices && (
         <MobileControls
           hud={hud}
           onMoveVector={(vx, vy) => loopRef.current?.setTouchMove(vx, vy)}
@@ -325,6 +335,16 @@ export default function App() {
       {/* Branching Qiyu Chance Encounter Modal */}
       {qiyuEvent && (
         <QiyuModal event={qiyuEvent} onChoose={handleQiyuChoose} />
+      )}
+
+      {/* Endless Mode 3-Choice Boon Modal */}
+      {hud && endlessBoonChoices && endlessBoonChoices.length > 0 && (
+        <EndlessBoonModal
+          wave={hud.wave}
+          choices={endlessBoonChoices}
+          currentBoonIds={hud.endlessBoonIds ?? []}
+          onPick={handlePickEndlessBoon}
+        />
       )}
     </div>
   );

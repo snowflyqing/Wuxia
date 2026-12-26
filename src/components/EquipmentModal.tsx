@@ -27,6 +27,7 @@ import {
   getEnhanceRecipe,
   getSalvageMaterialId,
 } from '../game/data/materials';
+import { computeEquipmentResonance } from '../game/data/gameplayContent';
 import { ARENA_LEVEL_RANGES, getPlayerLevel } from '../game/engine/levelSystem';
 import { EquipSlot, EquipmentItem, HudSnapshot, ItemRarity } from '../game/types';
 
@@ -85,6 +86,7 @@ export function EquipmentModal({
   const arenaRange = ARENA_LEVEL_RANGES[hud.arenaId];
   const filtered = filter === 'all' ? inventory : inventory.filter((i) => i.slot === filter);
   const totalBonuses = formatBonusesList(aggregateEquipmentBonuses(equipped));
+  const resonance = computeEquipmentResonance(equipped);
   const commonCount = inventory.filter((i) => i.rarity === 'common' && !i.locked).length;
   const rareBelowCount = inventory.filter(
     (i) => (i.rarity === 'common' || i.rarity === 'rare') && !i.locked
@@ -947,6 +949,11 @@ export function EquipmentModal({
                   {totalBonuses.map((b) => (
                     <span key={b}>{b}</span>
                   ))}
+                </div>
+              )}
+              {resonance.pieces >= 2 && (
+                <div className="mt-2 border-t border-[#cfa041]/25 pt-1.5 text-[11px] font-medium text-[#ffd470]">
+                  {resonance.label}
                 </div>
               )}
             </div>

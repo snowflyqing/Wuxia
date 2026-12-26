@@ -574,6 +574,36 @@ export function preloadAllWuxiaSprites(): void {
   }
 }
 
+const tintedSilhouetteCache = new Map<string, HTMLCanvasElement>();
+
+function getTintedSilhouetteCanvas(
+  key: PixelSpriteKey,
+  prepared: PreparedWuxiaSprite,
+  tintColor: string
+): HTMLCanvasElement {
+  const cacheKey = `${key}:${tintColor}`;
+  const cached = tintedSilhouetteCache.get(cacheKey);
+  if (cached) return cached;
+
+  const off = document.createElement('canvas');
+  off.width = prepared.width;
+  off.height = prepared.height;
+  const octx = off.getContext('2d');
+  if (octx) {
+    octx.drawImage(prepared.canvas, 0, 0);
+    octx.globalCompositeOperation = 'source-in';
+    octx.fillStyle = tintColor;
+    octx.fillRect(0, 0, prepared.width, prepared.height);
+    octx.globalCompositeOperation = 'source-over';
+  }
+  // Keep cache bounded in case custom mod colors vary
+  if (tintedSilhouetteCache.size > 48) {
+    tintedSilhouetteCache.clear();
+  }
+  tintedSilhouetteCache.set(cacheKey, off);
+  return off;
+}
+
 export function drawWuxiaCharacterSprite(
   ctx: CanvasRenderingContext2D,
   key: PixelSpriteKey,
@@ -582,8 +612,10 @@ export function drawWuxiaCharacterSprite(
     y?: number;
     facingRight?: boolean;
     flashWhite?: boolean;
+    tintColor?: string;
     scaleMult?: number;
     tilt?: number;
+    skewX?: number;
   } = {}
 ): boolean {
   const prepared = getPreparedWuxiaSprite(key);
@@ -600,11 +632,18 @@ export function drawWuxiaCharacterSprite(
   if (options.tilt) {
     ctx.rotate(options.tilt);
   }
+  if (options.skewX) {
+    ctx.transform(1, 0, options.skewX, 1, 0, 0);
+  }
   const flip = (options.facingRight ?? true) !== spec.defaultFacesRight;
   if (flip) {
     ctx.scale(-1, 1);
   }
-  const srcCanvas = options.flashWhite ? prepared.flashCanvas : prepared.canvas;
+  const srcCanvas = options.tintColor
+    ? getTintedSilhouetteCanvas(key, prepared, options.tintColor)
+    : options.flashWhite
+      ? prepared.flashCanvas
+      : prepared.canvas;
   ctx.drawImage(srcCanvas, -targetW * 0.5, -targetH * spec.anchorY, targetW, targetH);
   ctx.restore();
   return true;

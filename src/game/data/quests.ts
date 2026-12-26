@@ -223,4 +223,138 @@ export const QIYU_EVENTS: QiyuEventDef[] = [
       },
     ],
   },
+  {
+    id: 'qiyu_bright_altar',
+    title: '光明顶圣火残薪',
+    location: '光明顶 · 圣火祭坛',
+    prose:
+      '残火之中竟埋着一枚赤铜火令，令身刻有明教护法口诀。火气灼人，强取恐遭烈焰反噬。',
+    choices: [
+      {
+        id: 'temper_blade',
+        label: '引圣火淬炼兵锋',
+        detail: '修为 +135 · 招式威力永久 +7% · 35%几率火毒灼伤(-14~24)',
+        xpGain: 135,
+        silverGain: 40,
+        hpDelta: 0,
+        hpLossChance: 0.35,
+        hpLossRange: [14, 24],
+        permanentBonus: { damagePct: 0.07 },
+        buffLabel: '烈焰淬锋',
+      },
+      {
+        id: 'collect_ember',
+        label: '收拢圣火令稳妥离去',
+        detail: '修为 +85 · 银两 +100 · 内力瞬满 · 30%几率寻得护甲',
+        xpGain: 85,
+        silverGain: 100,
+        hpDelta: 0,
+        equipDropChance: 0.3,
+        neiliRefill: true,
+        buffLabel: '明火护身',
+      },
+    ],
+  },
+  {
+    id: 'qiyu_blackwood_loom',
+    title: '黑木崖绣坊遗针',
+    location: '黑木崖 · 暗阁回廊',
+    prose:
+      '绣架之上留着半幅未竟的红绸与数枚淬光银针，阁外松风萧瑟，似有暗哨潜伏。',
+    choices: [
+      {
+        id: 'study_needle',
+        label: '细悟绣针破绽心法',
+        detail: '修为 +140 · 暴击率永久 +3% · 40%几率遭暗哨惊扰伏击',
+        xpGain: 140,
+        silverGain: 50,
+        hpDelta: 0,
+        equipDropChance: 0.35,
+        spawnAmbush: true,
+        permanentBonus: { critChanceFlat: 0.03 },
+        buffLabel: '针破万法',
+      },
+      {
+        id: 'take_silk',
+        label: '卷走红绸银两速退',
+        detail: '修为 +90 · 银两 +120 · 气血 +25',
+        xpGain: 90,
+        silverGain: 120,
+        hpDelta: 25,
+        buffLabel: '满载而归',
+      },
+    ],
+  },
+  {
+    id: 'qiyu_shaolin_bell',
+    title: '藏经阁古钟余韵',
+    location: '少林寺 · 藏经阁檐下',
+    prose:
+      '一阵山风拂过百年古钟，浑厚梵音荡开胸臆。钟座石缝里隐隐露出一卷泛黄经笺。',
+    choices: [
+      {
+        id: 'listen_bell',
+        label: '静心听钟参悟禅意',
+        detail: '气血 +60 · 内力瞬满 · 招架判定永久 +0.02 秒',
+        xpGain: 110,
+        silverGain: 30,
+        hpDelta: 60,
+        neiliRefill: true,
+        permanentBonus: { parryWindowFlat: 0.02 },
+        buffLabel: '禅心定力',
+      },
+      {
+        id: 'read_sutra',
+        label: '研读泛黄经笺',
+        detail: '修为 +160 · 生命上限永久 +24 · 20%几率心魔反噬(-12~18)',
+        xpGain: 160,
+        silverGain: 40,
+        hpDelta: 0,
+        hpLossChance: 0.2,
+        hpLossRange: [12, 18],
+        permanentBonus: { maxHpFlat: 24 },
+        buffLabel: '金刚经意',
+      },
+    ],
+  },
+];
+
+export interface BountyDef {
+  id: string;
+  title: string;
+  desc: string;
+  kind: 'parries' | 'combos' | 'kills';
+  target: number;
+  rewardSilver: number;
+  rewardXp: number;
+}
+
+export const JIANGHU_BOUNTIES: BountyDef[] = [
+  {
+    id: 'bounty_parry',
+    title: '悬赏 · 借力打力',
+    desc: '累计成功招架弹反 5 次',
+    kind: 'parries',
+    target: 5,
+    rewardSilver: 80,
+    rewardXp: 120,
+  },
+  {
+    id: 'bounty_combo',
+    title: '悬赏 · 破风连环',
+    desc: '单轮战斗达成 12 连击',
+    kind: 'combos',
+    target: 12,
+    rewardSilver: 110,
+    rewardXp: 160,
+  },
+  {
+    id: 'bounty_kills',
+    title: '悬赏 · 荡寇扬名',
+    desc: '累计击倒 20 名江湖敌寇',
+    kind: 'kills',
+    target: 20,
+    rewardSilver: 140,
+    rewardXp: 200,
+  },
 ];

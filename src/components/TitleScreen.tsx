@@ -1,5 +1,7 @@
 import { Activity, Lock } from 'lucide-react';
 import { ARENAS } from '../game/data/arenas';
+import { SECT_PASSIVES } from '../game/data/gameplayContent';
+import { getSectExtraSkills } from '../game/data/sectSkills';
 import { SECT_LIST } from '../game/data/sects';
 import {
   ARENA_LEVEL_REQUIREMENTS,
@@ -281,6 +283,17 @@ export function TitleScreen({
               })}
             </div>
             <p className="mt-2 text-xs text-[#3b4c48]">{activeSect.skillDesc}</p>
+            {(() => {
+              const extra = getSectExtraSkills(activeSect.id);
+              return (
+                <p className="mt-0.5 text-[11px] font-medium text-[#2c4459]">
+                  进阶招式：[H] {extra.secondary.name}（{extra.secondary.shortDesc}） · [Y] {extra.heavy.name}（{extra.heavy.shortDesc}）
+                </p>
+              );
+            })()}
+            <p className="mt-0.5 text-[11px] font-medium text-[#8a4526]">
+              门派被动 · {SECT_PASSIVES[activeSect.id].title}：{SECT_PASSIVES[activeSect.id].desc}
+            </p>
             <p className="tabular-nums mt-1 text-[11px] font-medium text-[#4a5c58]">
               {activeSect.attackStyle === 'ranged' ? '远程剑气' : '近战交锋'}
               {' · '}气血 {activeSect.baseHp}

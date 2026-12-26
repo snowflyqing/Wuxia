@@ -6,7 +6,7 @@ import { HudSnapshot } from '../game/types';
 interface MobileControlsProps {
   hud: HudSnapshot;
   onMoveVector: (vx: number, vy: number) => void;
-  onAction: (action: 'attack' | 'skill' | 'ultimate' | 'parry' | 'dash') => void;
+  onAction: (action: 'attack' | 'skill' | 'skill2' | 'skill3' | 'ultimate' | 'parry' | 'dash') => void;
   onTriggerQiyu: () => void;
 }
 
@@ -31,6 +31,10 @@ export function MobileControls({
   const [knob, setKnob] = useState({ x: 0, y: 0, active: false });
 
   const canCastSkill = hud.skillCooldown <= 0.05 && hud.neili >= hud.neiliCost;
+  const canCastSecondary =
+    hud.secondarySkillCooldown <= 0.05 && hud.neili >= hud.secondarySkillNeiliCost;
+  const canCastHeavy =
+    hud.heavySkillCooldown <= 0.05 && hud.neili >= hud.heavySkillNeiliCost;
   const canCastUltimate =
     Boolean(hud.ultimateName) &&
     hud.ultimateCooldown <= 0.05 &&
@@ -90,7 +94,7 @@ export function MobileControls({
   };
 
   const handleBtnDown =
-    (action: 'attack' | 'skill' | 'ultimate' | 'parry' | 'dash') =>
+    (action: 'attack' | 'skill' | 'skill2' | 'skill3' | 'ultimate' | 'parry' | 'dash') =>
     (e: React.PointerEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();
@@ -142,7 +146,7 @@ export function MobileControls({
       </div>
 
       {/* Right Thumb Arc Action Cluster */}
-      <div className="pointer-events-auto relative h-40 w-44 touch-none select-none">
+      <div className="pointer-events-auto relative h-44 w-56 touch-none select-none">
         {/* Contextual Qiyu Trigger */}
         {hud.nearQiyu && !hud.qiyuTriggered && (
           <button
@@ -197,6 +201,64 @@ export function MobileControls({
           <Sparkles className="relative z-10 h-4 w-4" style={{ color: sect.accentColor }} />
           <span className="relative z-10 text-[10px] font-bold">
             {hud.skillCooldown > 0.05 ? `${hud.skillCooldown.toFixed(1)}` : '技能'}
+          </span>
+        </button>
+
+        {/* Fast Secondary Skill Button */}
+        <button
+          type="button"
+          tabIndex={-1}
+          data-testid="mobile-btn-skill2"
+          aria-label={hud.secondarySkillName}
+          onPointerDown={handleBtnDown('skill2')}
+          className={`absolute bottom-[78px] right-[68px] flex h-[48px] w-[48px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 ${
+            canCastSecondary
+              ? 'border-[#e8bd63]/90 bg-[#1a2b29]/90'
+              : 'border-[#4a5b57] bg-[#121918]/78 text-[#9ca8a5]'
+          }`}
+        >
+          {hud.secondarySkillCooldown > 0.05 && (
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/60"
+              style={{
+                height: `${Math.min(100, (hud.secondarySkillCooldown / Math.max(0.1, hud.secondarySkillMaxCooldown)) * 100)}%`,
+              }}
+            />
+          )}
+          <span
+            className="font-serif-wuxia relative z-10 text-[10px] font-bold"
+            style={{ color: hud.secondarySkillColor }}
+          >
+            {hud.secondarySkillCooldown > 0.05 ? `${hud.secondarySkillCooldown.toFixed(1)}` : '快招'}
+          </span>
+        </button>
+
+        {/* Heavy Control/AoE Skill Button */}
+        <button
+          type="button"
+          tabIndex={-1}
+          data-testid="mobile-btn-skill3"
+          aria-label={hud.heavySkillName}
+          onPointerDown={handleBtnDown('skill3')}
+          className={`absolute right-[66px] top-0 flex h-[48px] w-[48px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 ${
+            canCastHeavy
+              ? 'border-[#e8bd63]/90 bg-[#262318]/90'
+              : 'border-[#4a5b57] bg-[#121918]/78 text-[#9ca8a5]'
+          }`}
+        >
+          {hud.heavySkillCooldown > 0.05 && (
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 bg-black/60"
+              style={{
+                height: `${Math.min(100, (hud.heavySkillCooldown / Math.max(0.1, hud.heavySkillMaxCooldown)) * 100)}%`,
+              }}
+            />
+          )}
+          <span
+            className="font-serif-wuxia relative z-10 text-[10px] font-bold"
+            style={{ color: hud.heavySkillColor }}
+          >
+            {hud.heavySkillCooldown > 0.05 ? `${hud.heavySkillCooldown.toFixed(1)}` : '重技'}
           </span>
         </button>
 
