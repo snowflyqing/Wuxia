@@ -10,7 +10,7 @@ import {
   SlashArcEffect,
 } from '../types';
 import { ParticlePool } from './particles';
-import { drawPixelSprite, resolveActorSpriteKey } from './pixelSprites';
+import { drawPixelSprite, type PixelSpriteKey, resolveActorSpriteKey } from './pixelSprites';
 import {
   drawWuxiaCharacterSprite,
   preloadAllWuxiaSprites,
@@ -124,22 +124,43 @@ export function renderGameFrame(
     }
   }
 
-  // 6. Dash ink afterimages
+  // 6. Qinggong dash ink silhouette afterimages
   for (let i = 0; i < s.afterimages.length; i++) {
     const a = s.afterimages[i];
-    const alpha = Math.max(0, (a.life / a.maxLife) * 0.42);
+    const ratio = Math.max(0, a.life / a.maxLife);
+    const alpha = ratio * 0.38;
+    const elev = a.z ?? 0;
+    const facingRight = a.facingRight ?? Math.cos(a.facing) >= 0;
+    const spriteScale = (a.scale ?? 1) * (0.94 + ratio * 0.06);
+
     ctx.save();
-    ctx.translate(a.x, a.y);
     ctx.globalAlpha = alpha;
+    // Soft ground wind trace under leaping silhouette
     ctx.fillStyle = a.color;
+    ctx.globalAlpha = alpha * 0.3;
     ctx.beginPath();
-    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.ellipse(a.x, a.y + 8, 16 * ratio, 5 * ratio, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#121817';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(0, -1, 12, 0, Math.PI * 2);
-    ctx.stroke();
+
+    ctx.globalAlpha = alpha;
+    let drewSilhouette = false;
+    if (a.spriteKey && a.spriteKey in WUXIA_SPRITE_ASSETS) {
+      drewSilhouette = drawWuxiaCharacterSprite(ctx, a.spriteKey as PixelSpriteKey, {
+        x: a.x,
+        y: a.y + 12 - elev,
+        facingRight,
+        flashWhite: true,
+        scaleMult: spriteScale,
+      });
+    }
+    if (!drewSilhouette) {
+      ctx.translate(a.x, a.y - elev);
+      ctx.rotate(a.facing);
+      ctx.fillStyle = a.color;
+      ctx.beginPath();
+      ctx.ellipse(-4, 0, 18 * ratio, 9 * ratio, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -1366,17 +1387,25 @@ function drawActor(
     ctx.restore();
   }
 
-  // Ground shadow right beneath boots
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  // Ground shadow right beneath boots (shrinks and softens smoothly during 2.5D leap!)
+  const elev = Math.max(0, a.z ?? 0);
+  const shadowScale = Math.max(0.46, 1 - elev * 0.0082);
+  const shadowAlpha = Math.max(0.16, 0.42 * (1 - elev * 0.0075));
+  ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha.toFixed(3)})`;
   ctx.beginPath();
-  ctx.ellipse(0, 12, a.radius * 0.96, a.radius * 0.48, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 12, a.radius * 0.96 * shadowScale, a.radius * 0.48 * shadowScale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Squash-and-stretch + walk stride bob + dynamic lean tilt + KO topple
+  // Squash-and-stretch + elevation + blended stride bob + dynamic lean tilt + KO topple
   const isMoving = Math.hypot(a.vx, a.vy) > 18;
   const walkFrame: 0 | 1 = isMoving && Math.sin(a.walkPhase) >= 0 ? 1 : 0;
-  const bob = isMoving ? Math.abs(Math.sin(a.walkPhase)) * -3.5 : Math.sin(time * 2.5 + a.x) * 1.1;
-  ctx.translate(0, bob);
+  const bob =
+    a.visualBob !== undefined
+      ? a.visualBob
+      : isMoving
+        ? Math.abs(Math.sin(a.walkPhase)) * -3.5
+        : Math.sin(time * 2.5 + a.x) * 1.1;
+  ctx.translate(0, bob - elev);
   if (a.dead) {
     ctx.rotate((1 - deathAlpha) * 1.4);
   }
@@ -1398,10 +1427,13 @@ function drawActor(
   const spriteKey = resolveActorSpriteKey(a);
   const facingRight = Math.cos(a.facing) >= 0;
   const dirSign = facingRight ? 1 : -1;
-  let tilt = isMoving ? Math.sin(a.walkPhase) * 0.045 : 0;
-  if (a.phase === 'windup') tilt = -0.16 * dirSign;
-  else if (a.phase === 'active') tilt = 0.2 * dirSign;
-  else if (a.phase === 'stunned') tilt = Math.sin(time * 18) * 0.08;
+  let tilt = a.visualTilt;
+  if (tilt === undefined) {
+    tilt = isMoving ? Math.sin(a.walkPhase) * 0.045 : 0;
+    if (a.phase === 'windup') tilt = -0.16 * dirSign;
+    else if (a.phase === 'active') tilt = 0.2 * dirSign;
+    else if (a.phase === 'stunned') tilt = Math.sin(time * 18) * 0.08;
+  }
 
   const drewArt = drawWuxiaCharacterSprite(ctx, spriteKey, {
     x: 0,
@@ -1533,73 +1565,155 @@ function drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, time: numb
 }
 
 function drawSlashArc(ctx: CanvasRenderingContext2D, s: SlashArcEffect): void {
-  const t = 1 - s.life / s.maxLife;
-  const alpha = Math.max(0, (1 - t) * 0.92);
+  const t = Math.max(0, Math.min(1, 1 - s.life / s.maxLife));
+  const easeOut = 1 - Math.pow(1 - t, 3);
+  const alpha = Math.max(0, (1 - Math.pow(t, 1.65)) * 0.96);
   ctx.save();
   ctx.translate(s.x, s.y);
   ctx.rotate(s.angle);
   ctx.globalAlpha = alpha;
 
   const half = s.arcSpread * 0.5;
-  const start = -half;
-  const end = half;
+  const sweepSpan = s.arcSpread;
+  // Crisp fast leading edge sweeping quickly, with ink tail following slightly behind
+  const headProg = Math.min(1, t * 4.2);
+  const tailProg = Math.max(0, (t - 0.14) * 1.15);
+  const start = -half + sweepSpan * tailProg * 0.72;
+  const end = -half + sweepSpan * (0.28 + 0.72 * (1 - Math.pow(1 - headProg, 3)));
+  if (end <= start + 0.04) {
+    ctx.restore();
+    return;
+  }
+  const radScale = 0.88 + easeOut * 0.08;
+  const widthDecay = 1 - t * 0.58;
 
   // Outer calligraphy ink sweep
-  ctx.strokeStyle = 'rgba(18, 24, 23, 0.75)';
-  ctx.lineWidth = (s.isHeavy ? 26 : 18) * (1 - t * 0.55);
+  ctx.strokeStyle = 'rgba(18, 24, 23, 0.78)';
+  ctx.lineWidth = (s.isHeavy ? 28 : 19) * widthDecay;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(0, 0, s.radius * 0.88, start, end);
+  ctx.arc(0, 0, s.radius * (radScale - 0.02), start, end);
   ctx.stroke();
 
   // Primary sect blade ribbon
   ctx.strokeStyle = s.color;
-  ctx.lineWidth = (s.isHeavy ? 16 : 11) * (1 - t * 0.55);
+  ctx.lineWidth = (s.isHeavy ? 17 : 11.5) * widthDecay;
   ctx.beginPath();
-  ctx.arc(0, 0, s.radius * 0.9, start, end);
+  ctx.arc(0, 0, s.radius * radScale, start + 0.04, end);
   ctx.stroke();
 
-  // Crisp white steel highlight edge
+  // Crisp white steel highlight leading edge
+  const edgeStart = Math.max(start + 0.08, end - sweepSpan * 0.55);
   ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = (s.isHeavy ? 5 : 3) * (1 - t * 0.65);
+  ctx.lineWidth = (s.isHeavy ? 5.5 : 3.2) * (1 - t * 0.65);
   ctx.beginPath();
-  ctx.arc(0, 0, s.radius * 0.94, start + 0.12, end - 0.12);
+  ctx.arc(0, 0, s.radius * (radScale + 0.04), edgeStart, end);
   ctx.stroke();
 
   ctx.restore();
 }
 
 function drawParticles(ctx: CanvasRenderingContext2D, pool: ParticlePool): void {
+  ctx.save();
+  ctx.lineCap = 'round';
   for (let i = 0; i < pool.items.length; i++) {
     const p = pool.items[i];
     if (!p.active) continue;
     const ratio = Math.max(0, p.life / p.maxLife);
-    ctx.save();
-    ctx.globalAlpha = p.alpha * ratio;
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.rot);
-    ctx.fillStyle = p.color;
+    const py = p.y - p.z;
+    const a = p.alpha * ratio;
+    if (a <= 0.01) continue;
 
     if (p.kind === 'spark') {
-      ctx.fillRect(-p.size * 1.4, -p.size * 0.35, p.size * 2.8, p.size * 0.7);
-    } else if (p.kind === 'petal') {
+      const spd = Math.hypot(p.vx, p.vy);
+      const len = Math.max(p.size * 2.2, Math.min(24, spd * 0.052 + p.size * 1.4));
+      const invSpd = spd > 1 ? 1 / spd : 1;
+      const dx = spd > 1 ? p.vx * invSpd : Math.cos(p.rot);
+      const dy = spd > 1 ? (p.vy - p.vz * 0.45) * invSpd : Math.sin(p.rot);
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = Math.max(1.2, p.size * 0.72 * ratio);
       ctx.beginPath();
-      ctx.ellipse(0, 0, p.size * 1.15, p.size * 0.55, 0, 0, Math.PI * 2);
+      ctx.moveTo(p.x - dx * len, py - dy * len);
+      ctx.lineTo(p.x + dx * (len * 0.25), py + dy * (len * 0.25));
+      ctx.stroke();
+
+      // Hot white spark tip
+      ctx.globalAlpha = a * 0.85;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(0.8, p.size * 0.34 * ratio);
+      ctx.beginPath();
+      ctx.moveTo(p.x - dx * (len * 0.35), py - dy * (len * 0.35));
+      ctx.lineTo(p.x + dx * (len * 0.25), py + dy * (len * 0.25));
+      ctx.stroke();
+    } else if (p.kind === 'dust') {
+      const r = p.size * (1.75 - ratio * 0.75);
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = a * 0.48;
+      ctx.beginPath();
+      ctx.arc(p.x, py, r, 0, Math.PI * 2);
       ctx.fill();
-    } else {
+      ctx.globalAlpha = a * 0.34;
       ctx.beginPath();
-      ctx.arc(0, 0, p.size * (p.kind === 'dust' ? 1.4 - ratio * 0.4 : ratio), 0, Math.PI * 2);
+      ctx.arc(p.x - r * 0.18, py - r * 0.18, r * 0.56, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.kind === 'qi') {
+      const r = p.size * (0.45 + ratio * 0.65);
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = a * 0.3;
+      ctx.beginPath();
+      ctx.arc(p.x, py, r * 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      ctx.arc(p.x, py, r * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.kind === 'petal') {
+      const flutter = Math.max(0.28, Math.abs(Math.sin(p.rot)));
+      const cos = Math.cos(p.rot * 0.7);
+      const sin = Math.sin(p.rot * 0.7);
+      const rx = p.size * 1.25;
+      const ry = p.size * 0.6 * flutter;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.ellipse(p.x, py, rx, ry, Math.atan2(sin, cos), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.kind === 'rain') {
+      ctx.globalAlpha = a * 0.65;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = Math.max(1, p.size * 0.45);
+      ctx.beginPath();
+      ctx.moveTo(p.x, py);
+      ctx.lineTo(p.x - p.vx * 0.028, py - p.vy * 0.028);
+      ctx.stroke();
+    } else {
+      // Ink drop
+      const r = p.size * (0.35 + ratio * 0.65);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, py, r, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.restore();
   }
+  ctx.restore();
 }
 
 function drawFloatingText(ctx: CanvasRenderingContext2D, f: FloatingText): void {
   const ratio = Math.max(0, f.life / f.maxLife);
+  const age = Math.max(0, f.maxLife - f.life);
+  // Elastic pop-in over the first 0.12s for punchy damage/parry feedback
+  let pop = 1;
+  if (age < 0.06) {
+    pop = 0.72 + (age / 0.06) * 0.56;
+  } else if (age < 0.16) {
+    pop = 1.28 - ((age - 0.06) / 0.1) * 0.28;
+  }
   ctx.save();
   ctx.translate(f.x, f.y);
-  ctx.globalAlpha = Math.min(1, ratio * 1.4);
+  ctx.scale(pop, pop);
+  ctx.globalAlpha = Math.min(1, ratio * 1.45);
   const size = Math.round((f.isCrit ? 26 : 19) * f.scale);
   ctx.font = `${f.isCrit ? '700' : '600'} ${size}px "Ma Shan Zheng", "Noto Serif SC", serif`;
   ctx.textAlign = 'center';
@@ -1617,8 +1731,9 @@ function drawQiyuCompass(
   height: number,
   s: RenderFrameState
 ): void {
-  const sx = s.arena.qiyuSpot.x - s.cameraX + width * 0.5;
-  const sy = s.arena.qiyuSpot.y - s.cameraY + height * 0.5;
+  const zoom = s.zoom ?? 1;
+  const sx = (s.arena.qiyuSpot.x - s.cameraX) * zoom + width * 0.5;
+  const sy = (s.arena.qiyuSpot.y - s.cameraY) * zoom + height * 0.5;
   if (sx > 60 && sx < width - 60 && sy > 60 && sy < height - 60) return;
 
   const ang = Math.atan2(s.arena.qiyuSpot.y - s.cameraY, s.arena.qiyuSpot.x - s.cameraX);
@@ -1648,21 +1763,34 @@ function drawQiyuCompass(
   ctx.restore();
 }
 
+let cachedMistSprite: HTMLCanvasElement | null = null;
+
+function getMistSprite(): HTMLCanvasElement {
+  if (cachedMistSprite) return cachedMistSprite;
+  const size = 480;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const mctx = c.getContext('2d');
+  if (mctx) {
+    const grad = mctx.createRadialGradient(size * 0.5, size * 0.5, 10, size * 0.5, size * 0.5, size * 0.5);
+    grad.addColorStop(0, 'rgba(242, 235, 220, 0.055)');
+    grad.addColorStop(1, 'rgba(242, 235, 220, 0)');
+    mctx.fillStyle = grad;
+    mctx.fillRect(0, 0, size, size);
+  }
+  cachedMistSprite = c;
+  return c;
+}
+
 function drawAmbientMist(ctx: CanvasRenderingContext2D, arena: ArenaTheme, time: number): void {
-  ctx.save();
-  // Ultra-soft low-opacity ground cloud bands drawn beneath actors
+  const mist = getMistSprite();
+  // Ultra-soft low-opacity ground cloud bands drawn beneath actors (cached gradient sprite)
   for (let i = 0; i < 3; i++) {
     const mx = ((time * (10 + i * 4) + i * 520) % (arena.width + 700)) - 350;
     const my = 180 + i * 290;
-    const grad = ctx.createRadialGradient(mx, my, 10, mx, my, 240);
-    grad.addColorStop(0, 'rgba(242, 235, 220, 0.055)');
-    grad.addColorStop(1, 'rgba(242, 235, 220, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(mx, my, 240, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.drawImage(mist, mx - 240, my - 240);
   }
-  ctx.restore();
 }
 
 let cachedVigCanvas: HTMLCanvasElement | null = null;

@@ -460,6 +460,7 @@ test('sects match requested archetypes: balanced Huashan, ranged fragile high-ne
 });
 
 import { EquipmentItem } from '../types';
+import { getPlayerLevel } from './levelSystem';
 import {
   createEmptyEndlessEquipment,
   createEmptyEndlessResources,
@@ -581,9 +582,11 @@ test('sect skills are ordinary techniques and supreme manuals require fragments 
   assert.equal(canSynthesizeManual(okRes.fragments, okRes.ownedIds, 'zixia_shengong').ok, false);
 });
 
-test('endless mode strictly isolates silver and salvaged/dropped materials from story save', () => {
+test('endless mode strictly isolates silver, materials, XP/level, and meridians from story save', () => {
   const storySave = createDefaultSave();
   storySave.silver = 500;
+  storySave.xp = 3800; // Lv.6 in story mode
+  storySave.unlockedMeridians = ['ren_zhongfu', 'ren_danzhong'];
   storySave.materials = {
     iron_sand: 12,
     cold_steel: 6,
@@ -595,8 +598,10 @@ test('endless mode strictly isolates silver and salvaged/dropped materials from 
   const storyActive = resolveActiveResources(storySave, false, createEmptyEndlessResources());
   assert.equal(storyActive.silver, 500);
   assert.equal(storyActive.materials.iron_sand, 12);
+  assert.equal(storyActive.xp, 3800);
+  assert.deepEqual(storyActive.unlockedMeridians, ['ren_zhongfu', 'ren_danzhong']);
 
-  // Entering Endless Mode starts with 0 silver and 0 materials regardless of story wealth
+  // Entering Endless Mode starts from 0 XP (Lv.1), empty meridians, 0 silver, and 0 materials
   storySave.gameMode = 'endless';
   const endlessRun = createEmptyEndlessResources();
   const endlessActive = resolveActiveResources(storySave, true, endlessRun);
@@ -605,22 +610,27 @@ test('endless mode strictly isolates silver and salvaged/dropped materials from 
   assert.equal(endlessActive.materials.cold_steel, 0);
   assert.equal(endlessActive.materials.xuantie, 0);
   assert.equal(endlessActive.materials.shenbing_sui, 0);
+  assert.equal(endlessActive.xp, 0, 'Endless mode must start from 0 XP');
+  assert.equal(getPlayerLevel(endlessActive.xp), 1, 'Endless mode must start at base level Lv.1');
+  assert.deepEqual(endlessActive.unlockedMeridians, [], 'Story meridians must NOT enter endless mode');
 
-  // Acquiring silver/materials or salvaging inside endless mode stays scoped to endlessRun
+  // Leveling up, unlocking meridians, or acquiring resources inside endless mode stays scoped to endlessRun
   endlessRun.silver += 45;
   endlessRun.materials.iron_sand += 2;
+  endlessRun.xp += 1200; // Levels up inside endless mode
+  endlessRun.unlockedMeridians = ['ren_zhongfu'];
   assert.equal(resolveActiveResources(storySave, true, endlessRun).silver, 45);
   assert.equal(resolveActiveResources(storySave, true, endlessRun).materials.iron_sand, 2);
+  assert.equal(resolveActiveResources(storySave, true, endlessRun).xp, 1200);
+  assert.ok(getPlayerLevel(resolveActiveResources(storySave, true, endlessRun).xp) > 1);
+  assert.equal(storySave.xp, 3800, 'Endless XP gain must NOT leak into story save');
+  assert.deepEqual(storySave.unlockedMeridians, ['ren_zhongfu', 'ren_danzhong']);
 
   // Exiting endless mode resets temporary resources and leaves story save completely untouched
   const afterExit = resolveActiveResources(storySave, false, createEmptyEndlessResources());
   assert.equal(afterExit.silver, 500);
   assert.equal(afterExit.materials.iron_sand, 12);
   assert.equal(afterExit.materials.shenbing_sui, 1);
+  assert.equal(afterExit.xp, 3800, 'Story XP must remain intact after exiting endless mode');
+  assert.deepEqual(afterExit.unlockedMeridians, ['ren_zhongfu', 'ren_danzhong']);
 });
-
-
-
-
-
-

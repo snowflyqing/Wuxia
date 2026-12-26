@@ -564,7 +564,11 @@ export function getPreparedWuxiaSprite(key: PixelSpriteKey): PreparedWuxiaSprite
   return null;
 }
 
+let allSpritesPreloaded = false;
+
 export function preloadAllWuxiaSprites(): void {
+  if (allSpritesPreloaded) return;
+  allSpritesPreloaded = true;
   for (const key of Object.keys(WUXIA_SPRITE_ASSETS) as PixelSpriteKey[]) {
     getPreparedWuxiaSprite(key);
   }

@@ -94,6 +94,7 @@ import {
   applyImpulse,
   canParryDirection,
   clamp,
+  clampCameraToBounds,
   distSq,
   integratePhysics,
   isTargetInBladeArc,
@@ -101,7 +102,10 @@ import {
   resolveActorPairCollision,
   resolveArenaBounds,
   resolveObstacleCollision,
+  stepLocomotionVelocity,
+  stepVerticalArc,
 } from './physics';
+import { resolveActorSpriteKey } from './pixelSprites';
 import { renderGameFrame } from './renderer';
 
 const SAVE_KEY = 'jianying_jianghu_save_v1';
@@ -338,6 +342,13 @@ export class JianghuGameLoop {
   private trauma = 0;
   private cameraX = 740;
   private cameraY = 490;
+  private camLeadX = 0;
+  private camLeadY = 0;
+  private camKickX = 0;
+  private camKickY = 0;
+  private camZoomOffset = 0;
+  private afterimageTimer = 0;
+  private lastBrakingDustAt = 0;
   private worldTime = 0;
   private lastHudEmit = 0;
   private petalSpawnTimer = 0;
@@ -361,17 +372,21 @@ export class JianghuGameLoop {
   private width = 1440;
   private height = 900;
 
-  // Endless mode resource isolation: story gear, silver, and materials cannot be brought in or out
+  // Endless mode resource isolation: story gear, silver, materials, XP/level, and meridians cannot be brought in or out
   private endlessEquipped: EquippedSlots = createEmptyEquipped();
   private endlessInventory: EquipmentItem[] = [];
   private endlessSilver = 0;
   private endlessMaterials: Record<string, number> = createEmptyEndlessMaterials();
+  private endlessXp = 0;
+  private endlessUnlockedMeridians: string[] = [];
 
   private resetEndlessState(): void {
     this.endlessEquipped = createEmptyEquipped();
     this.endlessInventory = [];
     this.endlessSilver = 0;
     this.endlessMaterials = createEmptyEndlessMaterials();
+    this.endlessXp = 0;
+    this.endlessUnlockedMeridians = [];
   }
 
   private isEndlessActive(): boolean {
@@ -394,9 +409,19 @@ export class JianghuGameLoop {
     return this.isEndlessActive() ? this.endlessMaterials : this.save.materials;
   }
 
+  private getActiveXp(): number {
+    return this.isEndlessActive() ? this.endlessXp : this.save.xp;
+  }
+
+  private getActiveUnlockedMeridians(): string[] {
+    return this.isEndlessActive() ? this.endlessUnlockedMeridians : this.save.unlockedMeridians;
+  }
+
   private getEffectiveSaveForCombat(): SaveProgress {
     return {
       ...this.save,
+      xp: this.getActiveXp(),
+      unlockedMeridians: this.getActiveUnlockedMeridians(),
       silver: this.getActiveSilver(),
       materials: this.getActiveMaterials(),
       equipped: this.getActiveEquipped(),
@@ -515,6 +540,7 @@ export class JianghuGameLoop {
     }
     this.resizeObs?.disconnect();
     this.unbindEvents();
+    this.audio.destroy();
     this.network.disconnect();
     this.bus.clear();
   }
@@ -585,11 +611,12 @@ export class JianghuGameLoop {
       this.save.gameMode = mode;
     }
     if (this.save.gameMode === 'endless') {
-      // Endless mode isolation: cannot bring story gear, silver, or materials in
+      // Endless mode isolation: cannot bring story gear, silver, materials, XP/level, or meridians in
       this.resetEndlessState();
     }
     persistSave(this.save);
     this.arena = ARENAS[clamp(this.save.arenaIndex, 0, ARENAS.length - 1)];
+    this.gameState = 'playing';
     this.stats = compileEffectiveStats(this.getEffectiveSaveForCombat(), this.getAllMods());
     this.player = this.createPlayerEntity();
     this.ghostHp = this.player.maxHp;
@@ -636,7 +663,6 @@ export class JianghuGameLoop {
       document.activeElement.blur();
     }
 
-    this.gameState = 'playing';
     this.syncBodyDataset();
     this.spawnWave(this.wave);
     this.showNotice(
@@ -646,7 +672,6 @@ export class JianghuGameLoop {
           ? '松风起处，群敌已至 · 本图石碑奇遇已探寻（每图限 1 次）'
           : '松风起处，群敌已至 · 金色罗盘指引石碑奇遇'
     );
-    this.audio.playChime(true);
     this.emitHud(true);
   }
 
@@ -768,20 +793,33 @@ export class JianghuGameLoop {
   }
 
   unlockMeridian(nodeId: string): { ok: boolean; reason?: string } {
-    const check = canUnlockMeridian(nodeId, this.save.unlockedMeridians, this.save.xp);
+    const activeMeridians = this.getActiveUnlockedMeridians();
+    const activeXp = this.getActiveXp();
+    const check = canUnlockMeridian(nodeId, activeMeridians, activeXp);
     if (!check.ok) return check;
-    const cost = getEffectiveMeridianCost(nodeId, this.save.unlockedMeridians.length);
-    this.save.xp -= cost;
-    this.save.unlockedMeridians = [...this.save.unlockedMeridians, nodeId];
-    persistSave(this.save);
-    this.reapplyStats();
-    this.audio.playChime(true);
-    this.showNotice(`经脉贯通（耗修为 ${cost}），内劲大进！`);
+    const cost = getEffectiveMeridianCost(nodeId, activeMeridians.length);
+    if (this.isEndlessActive()) {
+      this.endlessXp -= cost;
+      this.endlessUnlockedMeridians = [...this.endlessUnlockedMeridians, nodeId];
+      this.reapplyStats();
+      this.showNotice(`本局经脉贯通（耗修为 ${cost}），仅限当前无限试炼生效！`);
+    } else {
+      this.save.xp -= cost;
+      this.save.unlockedMeridians = [...this.save.unlockedMeridians, nodeId];
+      persistSave(this.save);
+      this.reapplyStats();
+      this.showNotice(`经脉贯通（耗修为 ${cost}），内劲大进！`);
+    }
     this.emitHud(true);
     return { ok: true };
   }
 
   claimQuest(questId: string): boolean {
+    if (this.isEndlessActive()) {
+      this.showNotice('无限模式升级与奖励独立，请返回闯关模式或主界面领取剧情任务');
+      this.emitHud(true);
+      return false;
+    }
     const def = STORY_QUESTS.find((q) => q.id === questId);
     const prog = this.save.questProgress.find((p) => p.questId === questId);
     if (!def || !prog || prog.claimed || prog.progress < def.target) return false;
@@ -790,7 +828,6 @@ export class JianghuGameLoop {
     this.save.silver += def.rewardSilver;
     this.save.sectRep += def.rewardSectRep;
     persistSave(this.save);
-    this.audio.playChime(true);
     this.showNotice(`完成「${def.title}」，修为 +${def.rewardXp}`);
     this.emitHud(true);
     return true;
@@ -828,10 +865,11 @@ export class JianghuGameLoop {
     this.qiyuTriggered = true;
     this.save.usedQiyuArenas = markArenaQiyuUsed(this.save.usedQiyuArenas, this.arena.id);
     this.save.qiyuCount += 1;
-    this.save.xp += choice.xpGain;
     if (this.isEndlessActive()) {
+      this.endlessXp += choice.xpGain;
       this.endlessSilver += choice.silverGain;
     } else {
+      this.save.xp += choice.xpGain;
       this.save.silver += choice.silverGain;
     }
     if (choice.permanentBonus) {
@@ -943,7 +981,6 @@ export class JianghuGameLoop {
       color: outcome.triggeredHpLoss && !outcome.droppedItem ? '#df4d3f' : '#e8bd63',
       lineWidth: 4,
     });
-    this.audio.playChime(true);
     this.bus.emit('qiyu:resolved', { eventId: ev.id, choiceId: choice.id });
     this.modalPaused = false;
     this.emitHud(true);
@@ -1071,7 +1108,6 @@ export class JianghuGameLoop {
       this.save.equippedManualId = res.manual.id;
     }
     persistSave(this.save);
-    this.audio.playChime(true);
     if (res.manual) {
       this.showNotice(`合成绝学秘笈「${res.manual.name}」！`);
     }
@@ -1094,7 +1130,6 @@ export class JianghuGameLoop {
     this.save.equippedManualId = def.id;
     this.player.ultimateCooldown = 0;
     persistSave(this.save);
-    this.audio.playChime(true);
     this.showNotice(`已装备绝学「${def.name}」（按 I 施展）`);
     this.emitHud(true);
   }
@@ -1105,7 +1140,7 @@ export class JianghuGameLoop {
     if (idx === -1) return;
     const item = inv[idx];
     const reqLevel = item.level ?? 1;
-    const playerLvl = getPlayerLevel(this.save.xp);
+    const playerLvl = getPlayerLevel(this.getActiveXp());
     if (playerLvl < reqLevel) {
       this.showNotice(`「${item.name}」需要等级 Lv.${reqLevel}（当前 Lv.${playerLvl}）方可穿戴`);
       this.emitHud(true);
@@ -1126,7 +1161,6 @@ export class JianghuGameLoop {
       persistSave(this.save);
     }
     this.reapplyStats();
-    this.audio.playChime(true);
     this.showNotice(`已装备「${item.name}」`);
     this.emitHud(true);
   }
@@ -1188,6 +1222,7 @@ export class JianghuGameLoop {
     if (this.isEndlessActive()) {
       this.endlessInventory = nextInv;
       this.endlessSilver += item.sellSilver;
+      this.endlessXp += xpGain;
       if (matId) {
         this.endlessMaterials = addMaterial(this.endlessMaterials, matId, 1);
       }
@@ -1210,7 +1245,7 @@ export class JianghuGameLoop {
     } else {
       this.showNotice(
         this.isEndlessActive()
-          ? `分解「${item.name}」：本局碎银 +${item.sellSilver}${matDef ? ` · ${matDef.name}×1` : ''}（仅限本局使用）`
+          ? `分解「${item.name}」：本局碎银 +${item.sellSilver} · 本局修为 +${xpGain}${matDef ? ` · ${matDef.name}×1` : ''}（仅限本局使用）`
           : !matDef
             ? `分解「${item.name}」：碎银 +${item.sellSilver} · 修为 +${xpGain}`
             : `分解「${item.name}」：碎银 +${item.sellSilver} · 修为 +${xpGain} · ${matDef.name}×1`
@@ -1240,6 +1275,7 @@ export class JianghuGameLoop {
     if (this.isEndlessActive()) {
       this.endlessInventory = nextInv;
       this.endlessSilver += totalSilver;
+      this.endlessXp += totalXp;
       let mats = this.endlessMaterials;
       for (const item of targets) {
         const matId = getSalvageMaterialId(item.rarity);
@@ -1264,7 +1300,6 @@ export class JianghuGameLoop {
       this.save.materials = mats;
       persistSave(this.save);
     }
-    this.audio.playChime(true);
     const label = maxRarity === 'common' ? '凡品' : '良品及以下';
     if (maxRarity === 'common') {
       this.showNotice(
@@ -1275,7 +1310,7 @@ export class JianghuGameLoop {
     } else {
       this.showNotice(
         this.isEndlessActive()
-          ? `分解 ${targets.length} 件${label}：本局碎银 +${totalSilver}${matGainCount > 0 ? ` · 低一阶材料×${matGainCount}` : ''}（仅限本局使用）`
+          ? `分解 ${targets.length} 件${label}：本局碎银 +${totalSilver} · 本局修为 +${totalXp}${matGainCount > 0 ? ` · 低一阶材料×${matGainCount}` : ''}（仅限本局使用）`
           : matGainCount === 0
             ? `分解 ${targets.length} 件${label}：碎银 +${totalSilver} · 修为 +${totalXp}`
             : `分解 ${targets.length} 件${label}：碎银 +${totalSilver} · 修为 +${totalXp} · 低一阶材料×${matGainCount}`
@@ -1631,11 +1666,71 @@ export class JianghuGameLoop {
     });
   }
 
+  private addCameraKick(angle: number, strength: number): void {
+    this.camKickX = clamp(this.camKickX + Math.cos(angle) * strength, -26, 26);
+    this.camKickY = clamp(this.camKickY + Math.sin(angle) * strength, -22, 22);
+  }
+
+  private stepActorVisualMotion(a: ActorEntity, dt: number, isPlayer: boolean): void {
+    // Spring-damper squash & stretch recovery for crisp, juicy martial-arts recoil
+    const stiffness = isPlayer ? 240 : 190;
+    const damping = isPlayer ? 19 : 16;
+    let vx = a.squashVelX ?? 0;
+    let vy = a.squashVelY ?? 0;
+    vx += ((1 - a.squashX) * stiffness - vx * damping) * dt;
+    vy += ((1 - a.squashY) * stiffness - vy * damping) * dt;
+    a.squashX = clamp(a.squashX + vx * dt, 0.62, 1.48);
+    a.squashY = clamp(a.squashY + vy * dt, 0.62, 1.48);
+    a.squashVelX = vx;
+    a.squashVelY = vy;
+
+    // Smooth locomotion blend (0 = idle breathe, 1 = full stride)
+    const speed = Math.hypot(a.vx, a.vy);
+    const z = a.z ?? 0;
+    const targetMoveBlend = z > 1.5 ? 0 : clamp((speed - 14) / 140, 0, 1);
+    const moveBlendRate = 1 - Math.exp(-12 * dt);
+    a.moveBlend = (a.moveBlend ?? 0) + (targetMoveBlend - (a.moveBlend ?? 0)) * moveBlendRate;
+
+    // Smooth body tilt combining lean into velocity, attack anticipation, and recoil
+    const facingRight = Math.cos(a.facing) >= 0;
+    const dirSign = facingRight ? 1 : -1;
+    let targetTilt = (a.vx / 480) * 0.14 + Math.sin(a.walkPhase) * 0.045 * a.moveBlend;
+    if (z > 1) {
+      targetTilt = clamp((a.vx / 520) * 0.22 + 0.09 * dirSign, -0.28, 0.28);
+    } else if (a.phase === 'windup') {
+      targetTilt = -0.17 * dirSign;
+    } else if (a.phase === 'active') {
+      targetTilt = 0.22 * dirSign;
+    } else if (a.phase === 'recovery') {
+      targetTilt = 0.08 * dirSign;
+    } else if (a.phase === 'parry') {
+      targetTilt = -0.06 * dirSign;
+    } else if (a.phase === 'stunned') {
+      targetTilt = Math.sin(this.worldTime * 16) * 0.09;
+    }
+    const tiltRate = 1 - Math.exp(-(a.phase === 'active' ? 28 : 16) * dt);
+    a.visualTilt = (a.visualTilt ?? 0) + (targetTilt - (a.visualTilt ?? 0)) * tiltRate;
+
+    // Smooth ground bob blended between breathing and stride bounce
+    const idleBob = Math.sin(this.worldTime * 2.5 + a.x * 0.015) * 1.15;
+    const walkBob = -Math.abs(Math.sin(a.walkPhase)) * 4.2;
+    const targetBob = idleBob * (1 - a.moveBlend) + walkBob * a.moveBlend;
+    const bobRate = 1 - Math.exp(-15 * dt);
+    a.visualBob = (a.visualBob ?? 0) + (targetBob - (a.visualBob ?? 0)) * bobRate;
+  }
+
   private update(dt: number, now: number): void {
     this.worldTime += dt;
 
-    // Smooth camera shake trauma decay in real dt (even during hitstop!)
-    this.trauma = Math.max(0, this.trauma - dt * 2.1);
+    // Smooth camera shake trauma, kick, and zoom-punch decay in real dt (even during hitstop!)
+    this.trauma = Math.max(0, this.trauma - dt * 2.2);
+    const kickDecay = Math.exp(-14 * dt);
+    this.camKickX *= kickDecay;
+    this.camKickY *= kickDecay;
+    if (Math.abs(this.camKickX) < 0.08) this.camKickX = 0;
+    if (Math.abs(this.camKickY) < 0.08) this.camKickY = 0;
+    this.camZoomOffset *= Math.exp(-7.5 * dt);
+    if (Math.abs(this.camZoomOffset) < 0.0005) this.camZoomOffset = 0;
 
     // Hit flashes tick even in hitstop for razor-sharp impact readability
     if (this.player.hitFlashTimer > 0) this.player.hitFlashTimer -= dt;
@@ -1724,12 +1819,36 @@ export class JianghuGameLoop {
     this.updateVisualEffects(dt);
     this.particles.update(dt);
 
-    // Smooth camera follow looking slightly toward player facing
-    const lookX = this.player.x + Math.cos(this.player.facing) * 32;
-    const lookY = this.player.y + Math.sin(this.player.facing) * 24;
-    const camDamp = 1 - Math.exp(-7.5 * dt);
-    this.cameraX += (lookX - this.cameraX) * camDamp;
-    this.cameraY += (lookY - this.cameraY) * camDamp;
+    // Smooth velocity-weighted camera follow with soft arena clamping
+    const targetLeadX = clamp(
+      this.player.vx * 0.16 + Math.cos(this.player.facing) * 28,
+      -105,
+      105
+    );
+    const targetLeadY = clamp(
+      this.player.vy * 0.12 + Math.sin(this.player.facing) * 20,
+      -78,
+      78
+    );
+    const leadDamp = 1 - Math.exp(-5.5 * dt);
+    this.camLeadX += (targetLeadX - this.camLeadX) * leadDamp;
+    this.camLeadY += (targetLeadY - this.camLeadY) * leadDamp;
+
+    const rawCamX = this.player.x + this.camLeadX;
+    const rawCamY = this.player.y + this.camLeadY;
+    const clampedCam = clampCameraToBounds(
+      rawCamX,
+      rawCamY,
+      this.arena.width,
+      this.arena.height,
+      this.width,
+      this.height,
+      this.getCameraZoom(),
+      0
+    );
+    const camDamp = 1 - Math.exp(-9.2 * dt);
+    this.cameraX += (clampedCam.x - this.cameraX) * camDamp;
+    this.cameraY += (clampedCam.y - this.cameraY) * camDamp;
 
     // Check wave completion
     const aliveEnemies = this.enemies.filter((e) => !e.dead).length;
@@ -1754,7 +1873,6 @@ export class JianghuGameLoop {
               ? `无尽第 ${this.wave} 阵 · 宗师镇关！`
               : `无尽第 ${this.wave} 阵 · 群敌更盛！`
           );
-          this.audio.playChime(true);
         } else if (this.wave < this.arena.spawnWaves.length) {
           this.collectAllRemainingLoot(false);
           this.wave += 1;
@@ -1768,7 +1886,6 @@ export class JianghuGameLoop {
               ? `第 ${this.wave}/${this.arena.spawnWaves.length} 阵 · 首领降临！`
               : `第 ${this.wave}/${this.arena.spawnWaves.length} 阵 · 强敌来袭`
           );
-          this.audio.playChime(true);
         } else {
           this.collectAllRemainingLoot(true);
           this.save.bestScore = Math.max(this.save.bestScore, this.score);
@@ -1793,7 +1910,6 @@ export class JianghuGameLoop {
           persistSave(this.save);
           this.pendingEndState = 'victory';
           this.defeatDelay = 0.55;
-          this.audio.playChime(true);
           this.showNotice(
             this.lastUnlockedDifficulty
               ? `武林称雄！已解锁「难度 ${this.lastUnlockedDifficulty}」！`
@@ -1840,10 +1956,8 @@ export class JianghuGameLoop {
     if (p.comboResetTimer > 0) p.comboResetTimer -= dt;
     if (p.emoteTimer && p.emoteTimer > 0) p.emoteTimer -= dt;
 
-    // Recover squash & stretch smoothly
-    const sqDamp = 1 - Math.exp(-14 * dt);
-    p.squashX += (1 - p.squashX) * sqDamp;
-    p.squashY += (1 - p.squashY) * sqDamp;
+    // Spring-damper squash/stretch, smooth lean tilt, and locomotion blend
+    this.stepActorVisualMotion(p, dt, true);
 
     // Movement vector from held keys blended with mobile virtual joystick
     let mx = 0;
@@ -1870,7 +1984,7 @@ export class JianghuGameLoop {
       p.facing = Math.atan2(moveDir.y, moveDir.x);
     }
 
-    // Dash can cancel recovery frames and consumes Neili!
+    // Qinggong leap/dash can cancel recovery frames and consumes Neili!
     if (this.bufferedDash > 0 && p.dashCooldown <= 0 && (p.phase === 'idle' || p.phase === 'recovery')) {
       this.bufferedDash = 0;
       if (p.neili < DASH_NEILI_COST) {
@@ -1880,32 +1994,62 @@ export class JianghuGameLoop {
         const dashAngle =
           moveDir.x !== 0 || moveDir.y !== 0 ? Math.atan2(moveDir.y, moveDir.x) : p.facing;
         p.facing = dashAngle;
-        p.dashTimer = 0.16;
-        p.invulnTimer = 0.24;
+        p.dashTimer = 0.2;
+        p.invulnTimer = 0.26;
         p.dashCooldown = this.stats.dashCooldown;
         p.phase = 'idle';
         p.phaseTimer = 0;
         p.vx = Math.cos(dashAngle) * this.stats.dashSpeed;
         p.vy = Math.sin(dashAngle) * this.stats.dashSpeed;
-        p.squashX = 1.24;
-        p.squashY = 0.78;
-        this.particles.burstDust(p.x, p.y, 7);
+        // Parabolic 2.5D qinggong leap arc (~28px peak, ~0.32s hangtime)
+        p.z = Math.max(p.z ?? 0, 1);
+        p.vz = 345;
+        p.squashX = 0.82;
+        p.squashY = 1.24;
+        this.camZoomOffset = Math.max(-0.035, this.camZoomOffset - 0.02);
+        this.addCameraKick(dashAngle, 4.5);
+        this.afterimageTimer = 0;
+        this.particles.burstDirectionalDust(p.x, p.y + 8, dashAngle + Math.PI, 9, '#d8cbb0', 165);
+        this.shockwaves.push({
+          x: p.x,
+          y: p.y + 8,
+          radius: 8,
+          maxRadius: 46,
+          life: 0.24,
+          maxLife: 0.24,
+          color: 'rgba(232, 224, 200, 0.72)',
+          lineWidth: 2.5,
+        });
         this.audio.playDash();
       }
     }
 
-    // Dash afterimages
+    // Qinggong / dash silhouette afterimages & airborne wind streaks
     if (p.dashTimer > 0) {
       p.dashTimer -= dt;
-      if (Math.random() < 0.75) {
+      this.afterimageTimer -= dt;
+      if (this.afterimageTimer <= 0) {
+        this.afterimageTimer = 0.036;
         this.afterimages.push({
           x: p.x,
           y: p.y,
+          z: p.z ?? 0,
           facing: p.facing,
+          facingRight: Math.cos(p.facing) >= 0,
+          spriteKey: resolveActorSpriteKey(p),
           color: p.colorPrimary,
-          life: 0.24,
-          maxLife: 0.24,
+          life: 0.26,
+          maxLife: 0.26,
+          scale: 1,
         });
+        this.particles.burstWindStreaks(
+          p.x,
+          p.y,
+          p.z ?? 0,
+          p.facing + Math.PI,
+          2,
+          p.bladeColor || '#e6f2ed'
+        );
       }
     }
 
@@ -2014,25 +2158,91 @@ export class JianghuGameLoop {
       }
     }
 
-    // Normal walking drive when idle
-    if (p.phase === 'idle' && p.dashTimer <= 0) {
+    // Crisp asymmetric acceleration / snappy turn reversal / grounded stop (no double-damping!)
+    const curSpeed = Math.hypot(p.vx, p.vy);
+    const inControlledRun =
+      p.phase === 'idle' && p.dashTimer <= 0 && curSpeed <= this.stats.moveSpeed * 1.15;
+
+    if (inControlledRun) {
       const targetVx = moveDir.x * this.stats.moveSpeed;
       const targetVy = moveDir.y * this.stats.moveSpeed;
-      const accel = 1 - Math.exp(-16 * dt);
-      p.vx += (targetVx - p.vx) * accel;
-      p.vy += (targetVy - p.vy) * accel;
+      const step = stepLocomotionVelocity(p, {
+        targetVx,
+        targetVy,
+        moveSpeed: this.stats.moveSpeed,
+        dt,
+        accelRate: 20,
+        decelRate: 16,
+        turnBoostRate: 30,
+      });
+      p.vx = step.vx;
+      p.vy = step.vy;
+
+      // Subtle grounded dust puff on sharp reversal or hard stop
+      if ((step.reversing || step.braking) && (p.z ?? 0) <= 0.5 && this.worldTime - this.lastBrakingDustAt > 0.14) {
+        this.lastBrakingDustAt = this.worldTime;
+        const dustAngle = Math.atan2(p.vy, p.vx);
+        this.particles.burstDirectionalDust(p.x, p.y + 10, dustAngle, step.reversing ? 4 : 3, '#cfc1a6', 92);
+        if (step.reversing) {
+          p.squashX = 1.12;
+          p.squashY = 0.9;
+        }
+      }
+
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    } else {
+      // Dash, lunge, attack recovery steering, or knockback momentum
+      if (p.phase === 'recovery' && (moveDir.x !== 0 || moveDir.y !== 0) && curSpeed < this.stats.moveSpeed * 0.7) {
+        const steer = 1 - Math.exp(-8 * dt);
+        p.vx += (moveDir.x * this.stats.moveSpeed * 0.35 - p.vx) * steer;
+        p.vy += (moveDir.y * this.stats.moveSpeed * 0.35 - p.vy) * steer;
+      }
+      integratePhysics(p, dt, p.dashTimer > 0 ? 2.8 : this.stats.friction);
     }
 
-    // Integrate physics + arena obstacles
-    integratePhysics(p, dt, p.dashTimer > 0 ? 3.2 : this.stats.friction);
+    // Integrate 2.5D vertical qinggong arc & juicy landing feedback
+    const arc = stepVerticalArc({ z: p.z ?? 0, vz: p.vz ?? 0 }, dt, 2150);
+    p.z = arc.z;
+    p.vz = arc.vz;
+    if (arc.landed && arc.impactSpeed > 120) {
+      const intensity = clamp(arc.impactSpeed / 360, 0.45, 1.15);
+      p.squashX = 1 + 0.24 * intensity;
+      p.squashY = 1 - 0.22 * intensity;
+      p.squashVelX = 0;
+      p.squashVelY = 0;
+      this.trauma = Math.min(1, this.trauma + 0.14 * intensity);
+      this.addCameraKick(Math.PI * 0.5, 4.2 * intensity);
+      this.particles.burstLandingRing(p.x, p.y + 10, 12, '#d5c7ab');
+      this.shockwaves.push({
+        x: p.x,
+        y: p.y + 10,
+        radius: 10,
+        maxRadius: 56 * intensity,
+        life: 0.28,
+        maxLife: 0.28,
+        color: 'rgba(232, 224, 200, 0.78)',
+        lineWidth: 2.6,
+      });
+    }
+
     resolveArenaBounds(p, this.arena.width, this.arena.height);
     for (const obs of this.arena.obstacles) {
       resolveObstacleCollision(p, obs);
     }
 
-    // Sync walk cycle to actual distance moved
+    // Sync walk cycle & subtle rhythmic footstep dust to actual distance moved
     const speed = Math.hypot(p.vx, p.vy);
-    if (speed > 18) p.walkPhase += speed * dt * 0.055;
+    if (speed > 18 && (p.z ?? 0) <= 1) {
+      const distStep = speed * dt;
+      p.walkPhase += distStep * 0.055;
+      p.stepDustAccum = (p.stepDustAccum ?? 0) + distStep;
+      if (p.stepDustAccum >= 64) {
+        p.stepDustAccum = 0;
+        const backAng = Math.atan2(-p.vy, -p.vx);
+        this.particles.burstDirectionalDust(p.x, p.y + 11, backAng, 2, '#cbc0a6', 58);
+      }
+    }
   }
 
   private spawnSectRangedProjectiles(
@@ -2085,7 +2295,7 @@ export class JianghuGameLoop {
     p.invulnTimer = 0.34;
     p.squashX = 1.28;
     p.squashY = 0.76;
-    this.audio.playSkill();
+    this.audio.playSkill(sect.skillType);
     this.trauma = Math.min(1, this.trauma + 0.58);
     this.hitstopTimer = Math.max(this.hitstopTimer, 0.055 * this.stats.hitstopMult);
 
@@ -2187,7 +2397,7 @@ export class JianghuGameLoop {
     p.invulnTimer = 0.5;
     p.squashX = 1.32;
     p.squashY = 0.72;
-    this.audio.playSkill();
+    this.audio.playUltimate();
     this.trauma = Math.min(1, this.trauma + 0.78);
     this.hitstopTimer = Math.max(this.hitstopTimer, 0.075 * this.stats.hitstopMult);
 
@@ -2480,7 +2690,13 @@ export class JianghuGameLoop {
       });
     }
 
-    // Juice: sparks, ink drop splatter, hitstop, camera trauma, synth sound
+    // Micro-hop enemies on crits or heavy finishers for visceral weight
+    if (isCrit || p.comboStep === 4 || knockback >= 420) {
+      e.z = Math.max(e.z ?? 0, 1);
+      e.vz = Math.max(e.vz ?? 0, isCrit ? 220 : 165);
+    }
+
+    // Juice: sparks, ink drop splatter, hitstop, camera trauma, directional kick, zoom punch
     this.particles.burstSparks(e.x, e.y, hitAngle, isCrit ? 18 : 10, isCrit ? '#ffd470' : '#ffffff');
     this.particles.burstInk(e.x, e.y, hitAngle, isCrit ? 9 : 5, '#17201e');
     this.spawnFloatingText(
@@ -2493,6 +2709,10 @@ export class JianghuGameLoop {
     );
     this.hitstopTimer = Math.max(this.hitstopTimer, hitstop * this.stats.hitstopMult);
     this.trauma = Math.min(1, this.trauma + shake);
+    this.addCameraKick(hitAngle, isCrit ? 7.5 : 3.8);
+    if (isCrit || p.comboStep === 4) {
+      this.camZoomOffset = Math.min(0.04, this.camZoomOffset + (isCrit ? 0.022 : 0.014));
+    }
     this.audio.playHit(isCrit || p.comboStep === 4);
     this.bus.emit('combat:hit', { attackerId: p.id, targetId: e.id, damage: dmg, isCrit, combo: this.combo });
 
@@ -2512,14 +2732,22 @@ export class JianghuGameLoop {
     const xpGain = Math.round(def.xpReward * chapterXpScale * tierCfg.rewardMult);
     this.killCount += 1;
     this.save.totalKills += 1;
-    this.save.xp += xpGain;
+    if (this.isEndlessActive()) {
+      this.endlessXp += xpGain;
+    } else {
+      this.save.xp += xpGain;
+    }
     this.score += Math.round((def.scoreReward + this.combo * 12) * tierCfg.rewardMult);
     this.save.bestScore = Math.max(this.save.bestScore, this.score);
 
     this.incrementQuestProgress('kills', 1);
     if (isBoss) {
       this.incrementQuestProgress('boss', 1);
-      this.showNotice(`击破「${e.name}」！修为 +${xpGain}`);
+      this.showNotice(
+        this.isEndlessActive()
+          ? `击破「${e.name}」！本局修为 +${xpGain}`
+          : `击破「${e.name}」！修为 +${xpGain}`
+      );
     }
 
     this.hitstopTimer = Math.max(this.hitstopTimer, (isBoss ? 0.1 : 0.055) * this.stats.hitstopMult);
@@ -2731,14 +2959,12 @@ export class JianghuGameLoop {
         this.save.silver += amt;
       }
       this.spawnFloatingText(p.x, p.y - 34, `+${amt} 碎银`, '#e8bd63', 0.96);
-      this.audio.playChime(true);
     } else if (d.kind === 'elixir') {
       const heal = d.amount ?? 28;
       p.hp = Math.min(p.maxHp, p.hp + heal);
       p.neili = Math.min(p.maxNeili, p.neili + 24);
       this.spawnFloatingText(p.x, p.y - 40, `+${heal} 气血`, '#53b597', 1.08);
       this.particles.burstSparks(p.x, p.y, -Math.PI * 0.5, 10, '#53b597', 180);
-      this.audio.playChime(true);
     } else if (d.kind === 'equipment' && d.item) {
       if (this.isEndlessActive()) {
         this.endlessInventory = [d.item, ...this.endlessInventory];
@@ -2754,7 +2980,6 @@ export class JianghuGameLoop {
           : `拾获${meta.label}「${d.item.name}」（按 B 打开行囊）`
       );
       this.particles.burstSparks(p.x, p.y, -Math.PI * 0.5, d.item.rarity === 'legendary' ? 20 : 12, meta.color, 260);
-      this.audio.playChime(true);
     } else if (d.kind === 'material' && d.materialInfo) {
       const m = d.materialInfo;
       if (this.isEndlessActive()) {
@@ -2787,7 +3012,6 @@ export class JianghuGameLoop {
         m.color,
         220
       );
-      this.audio.playChime(true);
     } else if (d.kind === 'manual_fragment' && d.fragmentInfo) {
       const f = d.fragmentInfo;
       this.save.manualFragments = {
@@ -2807,7 +3031,6 @@ export class JianghuGameLoop {
         `获得秘笈残卷「${f.manualName}·残卷${f.fragmentIndex}」！集齐1-5可按 B 前往「武林秘笈」合成`
       );
       this.particles.burstSparks(p.x, p.y, -Math.PI * 0.5, 22, '#f2d892', 300);
-      this.audio.playChime(true);
     }
     if (!this.isEndlessActive()) {
       persistSave(this.save);
@@ -2825,6 +3048,7 @@ export class JianghuGameLoop {
     this.score += 120;
     this.hitstopTimer = Math.max(this.hitstopTimer, 0.08 * this.stats.hitstopMult);
     this.trauma = Math.min(1, this.trauma + 0.55);
+    this.camZoomOffset = Math.min(0.045, this.camZoomOffset + 0.032);
 
     this.shockwaves.push({
       x,
@@ -2874,7 +3098,6 @@ export class JianghuGameLoop {
     if (p.hp <= 0 && !this.pendingEndState) {
       this.pendingEndState = 'defeat';
       this.defeatDelay = 0.58;
-      this.audio.playChime(false);
 
       this.save.bestScore = Math.max(this.save.bestScore, this.score);
       this.save.bestCombo = Math.max(this.save.bestCombo, this.combo);
@@ -2889,7 +3112,7 @@ export class JianghuGameLoop {
         };
         this.resetEndlessState();
         persistSave(this.save);
-        this.showNotice(`无尽试炼力竭！止步第 ${this.wave} 阵，主线装备、材料与碎银完好无损`);
+        this.showNotice(`无尽试炼力竭！止步第 ${this.wave} 阵，主线等级、经脉、装备、材料与碎银完好无损`);
       } else {
         const penalty = applyDeathPenalty(this.save);
         this.save.silver = penalty.nextSilver;
@@ -2959,9 +3182,7 @@ export class JianghuGameLoop {
       const def = e.archetype ? ENEMY_ARCHETYPES[e.archetype] : ENEMY_ARCHETYPES.bandit;
       if (e.attackCooldown > 0) e.attackCooldown -= dt;
       if (e.aiTimer > 0) e.aiTimer -= dt;
-      const sqDamp = 1 - Math.exp(-12 * dt);
-      e.squashX += (1 - e.squashX) * sqDamp;
-      e.squashY += (1 - e.squashY) * sqDamp;
+      this.stepActorVisualMotion(e, dt, false);
 
       const dx = p.x - e.x;
       const dy = p.y - e.y;
@@ -3278,6 +3499,14 @@ export class JianghuGameLoop {
       }
 
       integratePhysics(e, dt, this.stats.friction * 0.92);
+      const eArc = stepVerticalArc({ z: e.z ?? 0, vz: e.vz ?? 0 }, dt, 1850);
+      e.z = eArc.z;
+      e.vz = eArc.vz;
+      if (eArc.landed && eArc.impactSpeed > 90) {
+        e.squashX = 1.18;
+        e.squashY = 0.84;
+        this.particles.burstDust(e.x, e.y + 10, 4, '#cbbda2');
+      }
       const wallImpact = resolveArenaBounds(e, this.arena.width, this.arena.height);
       let obsImpact = 0;
       for (const obs of this.arena.obstacles) {
@@ -3297,7 +3526,7 @@ export class JianghuGameLoop {
       }
 
       const spd = Math.hypot(e.vx, e.vy);
-      if (spd > 15) e.walkPhase += spd * dt * 0.05;
+      if (spd > 15 && (e.z ?? 0) <= 1) e.walkPhase += spd * dt * 0.05;
     }
   }
 
@@ -3650,16 +3879,16 @@ export class JianghuGameLoop {
     const windY = Math.cos(this.worldTime * 1.9) * 18 + 8;
     for (const a of all) {
       if (a.silk.length === 0) continue;
-      // Pin head segment behind shoulders
+      // Pin head segment behind shoulders and follow 2.5D leap height
       const anchorX = a.x - Math.cos(a.facing) * (a.radius * 0.65);
-      const anchorY = a.y - Math.sin(a.facing) * (a.radius * 0.65);
+      const anchorY = a.y - (a.z ?? 0) * 0.72 - Math.sin(a.facing) * (a.radius * 0.65);
       a.silk[0].x = anchorX;
       a.silk[0].y = anchorY;
       for (let i = 1; i < a.silk.length; i++) {
         const prev = a.silk[i - 1];
         const curr = a.silk[i];
-        curr.x += windX * dt;
-        curr.y += windY * dt;
+        curr.x += (windX - a.vx * 0.14) * dt;
+        curr.y += (windY - a.vy * 0.12) * dt;
         const dx = curr.x - prev.x;
         const dy = curr.y - prev.y;
         const d = Math.hypot(dx, dy) || 0.001;
@@ -3677,14 +3906,17 @@ export class JianghuGameLoop {
       this.slashes[i].life -= dt;
       if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
     }
+    if (this.slashes.length > 20) this.slashes.splice(0, this.slashes.length - 20);
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       this.shockwaves[i].life -= dt;
       if (this.shockwaves[i].life <= 0) this.shockwaves.splice(i, 1);
     }
+    if (this.shockwaves.length > 18) this.shockwaves.splice(0, this.shockwaves.length - 18);
     for (let i = this.afterimages.length - 1; i >= 0; i--) {
       this.afterimages[i].life -= dt;
       if (this.afterimages[i].life <= 0) this.afterimages.splice(i, 1);
     }
+    if (this.afterimages.length > 26) this.afterimages.splice(0, this.afterimages.length - 26);
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const f = this.floatingTexts[i];
       f.life -= dt;
@@ -3692,12 +3924,17 @@ export class JianghuGameLoop {
       f.vy *= Math.exp(-3.5 * dt);
       if (f.life <= 0) this.floatingTexts.splice(i, 1);
     }
+    if (this.floatingTexts.length > 30) this.floatingTexts.splice(0, this.floatingTexts.length - 30);
   }
 
   private render(): void {
-    const shakeMag = this.trauma * this.trauma * 15;
-    const shakeX = (Math.random() - 0.5) * 2 * shakeMag;
-    const shakeY = (Math.random() - 0.5) * 2 * shakeMag;
+    const shakeMag = this.trauma * this.trauma * 13;
+    const shakeX =
+      (Math.sin(this.worldTime * 57) * 0.65 + (Math.random() - 0.5) * 0.7) * shakeMag +
+      this.camKickX;
+    const shakeY =
+      (Math.cos(this.worldTime * 63) * 0.65 + (Math.random() - 0.5) * 0.7) * shakeMag +
+      this.camKickY;
 
     renderGameFrame(this.ctx, this.width, this.height, {
       arena: this.arena,
@@ -3714,7 +3951,7 @@ export class JianghuGameLoop {
       particles: this.particles,
       cameraX: this.cameraX,
       cameraY: this.cameraY,
-      zoom: this.getCameraZoom(),
+      zoom: this.getCameraZoom() + this.camZoomOffset,
       shakeX,
       shakeY,
       time: this.worldTime,
@@ -3746,10 +3983,10 @@ export class JianghuGameLoop {
       ghostHp: Math.round(this.ghostHp),
       neili: Math.round(this.player.neili),
       maxNeili: Math.round(this.player.maxNeili),
-      xp: Math.round(this.save.xp),
+      xp: Math.round(this.getActiveXp()),
       silver: Math.round(this.getActiveSilver()),
       sectRep: Math.round(this.save.sectRep),
-      realmLabel: getRealmLabel(this.save.xp, this.save.unlockedMeridians.length),
+      realmLabel: getRealmLabel(this.getActiveXp(), this.getActiveUnlockedMeridians().length),
       combo: this.combo,
       bestCombo: this.save.bestCombo,
       score: Math.round(this.score),
@@ -3808,6 +4045,8 @@ export class JianghuGameLoop {
       aiSparringActive: this.aiSparringActive,
       saveProgress: {
         ...this.save,
+        xp: Math.round(this.getActiveXp()),
+        unlockedMeridians: [...this.getActiveUnlockedMeridians()],
         silver: Math.round(this.getActiveSilver()),
         materials: { ...this.getActiveMaterials() },
         equipped: this.getActiveEquipped(),

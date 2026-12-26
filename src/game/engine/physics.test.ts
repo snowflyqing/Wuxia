@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import {
   applyImpulse,
   canParryDirection,
+  clampCameraToBounds,
   integratePhysics,
   isTargetInBladeArc,
   resolveActorPairCollision,
   resolveArenaBounds,
   resolveObstacleCollision,
+  stepLocomotionVelocity,
+  stepVerticalArc,
 } from './physics';
 
 test('applyImpulse scales knockback by inverse mass', () => {
@@ -62,4 +65,72 @@ test('isTargetInBladeArc detects forward sweep hits and ignores rear actors', ()
 test('canParryDirection allows front/flank parry and rejects direct backstab', () => {
   assert.equal(canParryDirection(0, 0, 0, 90, 20), true);
   assert.equal(canParryDirection(0, 0, 0, -90, 0), false);
+});
+
+test('stepLocomotionVelocity accelerates smoothly, boosts counter-turns, and settles to zero', () => {
+  const accel = stepLocomotionVelocity(
+    { vx: 0, vy: 0 },
+    { targetVx: 300, targetVy: 0, moveSpeed: 300, dt: 0.05 }
+  );
+  assert.ok(accel.vx > 120 && accel.vx < 300);
+  assert.equal(accel.reversing, false);
+  assert.equal(accel.braking, false);
+
+  const reverse = stepLocomotionVelocity(
+    { vx: 260, vy: 0 },
+    { targetVx: -300, targetVy: 0, moveSpeed: 300, dt: 0.05 }
+  );
+  assert.equal(reverse.reversing, true);
+  assert.ok(reverse.vx < accel.vx * 0.5 || reverse.vx < -100);
+
+  const braking = stepLocomotionVelocity(
+    { vx: 240, vy: 0 },
+    { targetVx: 0, targetVy: 0, moveSpeed: 300, dt: 0.05 }
+  );
+  assert.equal(braking.braking, true);
+  assert.ok(braking.vx > 0 && braking.vx < 240);
+
+  const settled = stepLocomotionVelocity(
+    { vx: 4, vy: 2 },
+    { targetVx: 0, targetVy: 0, moveSpeed: 300, dt: 0.05 }
+  );
+  assert.equal(settled.vx, 0);
+  assert.equal(settled.vy, 0);
+});
+
+test('stepVerticalArc integrates rise, fall, and returns landed frame with impact speed', () => {
+  const rising = stepVerticalArc({ z: 1, vz: 345 }, 0.05, 2150);
+  assert.equal(rising.landed, false);
+  assert.ok(rising.z > 1);
+  assert.ok(rising.vz < 345);
+
+  let state = { z: 1, vz: 345 };
+  let landedFrames = 0;
+  let impact = 0;
+  for (let i = 0; i < 60; i++) {
+    const next = stepVerticalArc(state, 1 / 60, 2150);
+    if (next.landed) {
+      landedFrames++;
+      impact = next.impactSpeed;
+    }
+    state = { z: next.z, vz: next.vz };
+  }
+  assert.equal(landedFrames, 1);
+  assert.equal(state.z, 0);
+  assert.equal(state.vz, 0);
+  assert.ok(impact > 250);
+});
+
+test('clampCameraToBounds clamps edges and centers small arenas', () => {
+  const clampedLow = clampCameraToBounds(0, 0, 1800, 1200, 1280, 720, 1, 20);
+  assert.equal(clampedLow.x, 620);
+  assert.equal(clampedLow.y, 340);
+
+  const clampedHigh = clampCameraToBounds(2000, 2000, 1800, 1200, 1280, 720, 1, 20);
+  assert.equal(clampedHigh.x, 1180);
+  assert.equal(clampedHigh.y, 860);
+
+  const centered = clampCameraToBounds(100, 100, 900, 600, 1280, 720, 1, 20);
+  assert.equal(centered.x, 450);
+  assert.equal(centered.y, 300);
 });

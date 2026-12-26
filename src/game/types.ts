@@ -367,10 +367,14 @@ export interface Projectile {
 export interface Afterimage {
   x: number;
   y: number;
+  z?: number;
   facing: number;
+  facingRight?: boolean;
+  spriteKey?: string;
   color: string;
   life: number;
   maxLife: number;
+  scale?: number;
 }
 
 export interface SilkPoint {
@@ -404,6 +408,14 @@ export interface ActorEntity extends ActorPhysics {
   parrySuccessTimer: number;
   squashX: number;
   squashY: number;
+  squashVelX?: number;
+  squashVelY?: number;
+  z?: number;
+  vz?: number;
+  visualTilt?: number;
+  visualBob?: number;
+  moveBlend?: number;
+  stepDustAccum?: number;
   walkPhase: number;
   aiTimer: number;
   aiStrafeDir: 1 | -1;

@@ -215,3 +215,122 @@ export function canParryDirection(
   const toAttacker = Math.atan2(attackerY - defenderY, attackerX - defenderX);
   return Math.abs(angleDiff(toAttacker, defenderFacing)) <= maxHalfAngle;
 }
+
+export interface LocomotionParams {
+  targetVx: number;
+  targetVy: number;
+  moveSpeed: number;
+  dt: number;
+  accelRate?: number;
+  decelRate?: number;
+  turnBoostRate?: number;
+}
+
+/**
+ * Smooth asymmetric acceleration, snappy counter-turn reversal, and grounded deceleration.
+ * When velocity exceeds moveSpeed (e.g., from dash or knockback), preserves excess speed
+ * so external drag handles it cleanly without fighting player control.
+ */
+export function stepLocomotionVelocity(
+  body: Pick<ActorPhysics, 'vx' | 'vy'>,
+  params: LocomotionParams
+): { vx: number; vy: number; braking: boolean; reversing: boolean } {
+  const {
+    targetVx,
+    targetVy,
+    moveSpeed,
+    dt,
+    accelRate = 18,
+    decelRate = 15,
+    turnBoostRate = 28,
+  } = params;
+
+  const hasInput = Math.abs(targetVx) > 0.01 || Math.abs(targetVy) > 0.01;
+  const curSpeed = Math.hypot(body.vx, body.vy);
+
+  let rate = decelRate;
+  let braking = false;
+  let reversing = false;
+
+  if (hasInput) {
+    const dot = body.vx * targetVx + body.vy * targetVy;
+    if (curSpeed > 45 && dot < -0.25 * curSpeed * moveSpeed) {
+      rate = turnBoostRate;
+      reversing = true;
+    } else {
+      rate = accelRate;
+    }
+  } else {
+    braking = curSpeed > moveSpeed * 0.42;
+    rate = decelRate;
+  }
+
+  const blend = 1 - Math.exp(-rate * dt);
+  let vx = body.vx + (targetVx - body.vx) * blend;
+  let vy = body.vy + (targetVy - body.vy) * blend;
+
+  // Clean settle to zero when stopping so characters never micro-creep.
+  if (!hasInput && Math.hypot(vx, vy) < 3.5) {
+    vx = 0;
+    vy = 0;
+  }
+
+  return { vx, vy, braking, reversing };
+}
+
+/**
+ * Integrates 2.5D vertical leap elevation (qinggong jumps, heavy hit hops, knockback bounces).
+ * Returns `landed: true` on the exact frame the actor touches down from above ground.
+ */
+export function stepVerticalArc(
+  state: { z: number; vz: number },
+  dt: number,
+  gravity = 2150
+): { z: number; vz: number; landed: boolean; impactSpeed: number } {
+  if (state.z <= 0 && state.vz <= 0) {
+    return { z: 0, vz: 0, landed: false, impactSpeed: 0 };
+  }
+
+  const nextVz = state.vz - gravity * dt;
+  const nextZ = state.z + nextVz * dt;
+
+  if (nextZ <= 0) {
+    return {
+      z: 0,
+      vz: 0,
+      landed: true,
+      impactSpeed: Math.abs(nextVz),
+    };
+  }
+
+  return { z: nextZ, vz: nextVz, landed: false, impactSpeed: 0 };
+}
+
+/**
+ * Clamps camera center smoothly inside the arena so edges don't expose excess void.
+ * If the arena is smaller than the visible viewport, centers cleanly along that axis.
+ */
+export function clampCameraToBounds(
+  camX: number,
+  camY: number,
+  arenaWidth: number,
+  arenaHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  zoom = 1,
+  pad = 36
+): { x: number; y: number } {
+  const halfViewW = viewportWidth / (2 * Math.max(0.25, zoom));
+  const halfViewH = viewportHeight / (2 * Math.max(0.25, zoom));
+
+  const minX = halfViewW - pad;
+  const maxX = arenaWidth - halfViewW + pad;
+  const x = minX > maxX ? arenaWidth * 0.5 : clamp(camX, minX, maxX);
+
+  const minY = halfViewH - pad;
+  const maxY = arenaHeight - halfViewH + pad;
+  const y = minY > maxY ? arenaHeight * 0.5 : clamp(camY, minY, maxY);
+
+  return { x, y };
+}
+

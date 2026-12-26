@@ -380,7 +380,7 @@ export function TitleScreen({
               <span>试炼模式</span>
               <span aria-hidden="true">·</span>
               <span className="font-serif-wuxia text-[#17201e]">
-                {gameMode === 'endless' ? '无尽阵法（每三阵战宗师 · 装备独立）' : '江湖闯关（十阵三帅）'}
+                {gameMode === 'endless' ? '无尽阵法（每三阵战宗师 · 等级与资源全部独立）' : '江湖闯关（十阵三帅）'}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -421,7 +421,7 @@ export function TitleScreen({
                     gameMode === 'endless' ? 'text-[#f2ebdc]/80' : 'text-[#5a6c68]'
                   }`}
                 >
-                  无限阵波 · 装备独立（不可带入/带出）
+                  无限阵波 · 等级/装备/银两/材料全独立
                 </div>
               </button>
             </div>
