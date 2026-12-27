@@ -40,19 +40,19 @@ export function MultiplayerModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center p-4"
+      className="fixed inset-0 z-30 flex items-center justify-center p-4 landscape-phone:p-2"
       style={{ backgroundColor: 'rgba(12, 18, 17, 0.80)' }}
       role="dialog"
       aria-modal="true"
       aria-label="联机切磋"
     >
-      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-2xl overflow-y-auto border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#cfa041]/25 px-5 py-3.5">
+      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-2xl overflow-y-auto border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[95dvh]">
+        <div className="flex items-center justify-between border-b border-[#cfa041]/25 px-5 py-3.5 landscape-phone:px-4 landscape-phone:py-2">
           <div>
-            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e8bd63]">
-              华山论剑 · 实时联机切磋
+            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e8bd63] landscape-phone:text-base">
+              苍岳问剑 · 实时联机切磋
             </h2>
-            <p className="text-xs text-[#b7c2be]">
+            <p className="text-xs text-[#b7c2be] landscape-phone:text-[11px]">
               {hud.multiplayerConnected
                 ? `已连接房间「${hud.multiplayerRoom}」 · 在线 ${hud.multiplayerCount} 位侠客`
                 : '输入同一房号即可与好友实时同步走位、出招与切磋'}
@@ -68,8 +68,8 @@ export function MultiplayerModal({
           </button>
         </div>
 
-        <div className="space-y-4 p-5">
-          <form onSubmit={handleJoin} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="space-y-4 p-5 landscape-phone:space-y-2.5 landscape-phone:p-3">
+          <form onSubmit={handleJoin} className="grid grid-cols-1 gap-3 sm:grid-cols-3 landscape-phone:grid-cols-3 landscape-phone:gap-2">
             <div>
               <label htmlFor="mp-room" className="mb-1 block text-xs text-[#b7c2be]">
                 比武房号

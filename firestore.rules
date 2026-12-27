@@ -35,6 +35,8 @@ service cloud.firestore {
           'bestEndlessWave',
           'bestCombo',
           'difficultyTier',
+          'level',
+          'combatPower',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -46,6 +48,8 @@ service cloud.firestore {
           'bestEndlessWave',
           'bestCombo',
           'difficultyTier',
+          'level',
+          'combatPower',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -72,6 +76,12 @@ service cloud.firestore {
         data.difficultyTier is int &&
         data.difficultyTier >= 1 &&
         data.difficultyTier <= 3 &&
+        data.level is int &&
+        data.level >= 1 &&
+        data.level <= 60 &&
+        data.combatPower is int &&
+        data.combatPower >= 0 &&
+        data.combatPower <= 9999999 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -97,6 +107,8 @@ service cloud.firestore {
           'bestEndlessWave',
           'bestCombo',
           'difficultyTier',
+          'level',
+          'combatPower',
           'updatedAt'
         ]);
       allow delete: if isVerifiedOwner(entryId) && isValidId(entryId);

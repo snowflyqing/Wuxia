@@ -91,6 +91,7 @@ export interface EndlessResourcesState {
   silver: number;
   materials: Record<string, number>;
   xp: number;
+  totalXp: number;
   unlockedMeridians: string[];
 }
 
@@ -110,6 +111,7 @@ export function createEmptyEndlessResources(): EndlessResourcesState {
     silver: 0,
     materials: createEmptyEndlessMaterials(),
     xp: 0,
+    totalXp: 0,
     unlockedMeridians: [],
   };
 }
@@ -118,7 +120,7 @@ export function resolveActiveResources(
   save: Pick<
     SaveProgress,
     'equipped' | 'inventory' | 'silver' | 'materials' | 'xp' | 'unlockedMeridians' | 'gameMode'
-  >,
+  > & { totalXp?: number },
   isEndlessActive: boolean,
   endlessState: EndlessResourcesState
 ): EndlessResourcesState {
@@ -129,15 +131,18 @@ export function resolveActiveResources(
       silver: endlessState.silver,
       materials: endlessState.materials,
       xp: endlessState.xp,
+      totalXp: endlessState.totalXp,
       unlockedMeridians: endlessState.unlockedMeridians,
     };
   }
+  const totalXp = Math.max(save.xp, save.totalXp ?? save.xp);
   return {
     equipped: save.equipped,
     inventory: save.inventory,
     silver: save.silver,
     materials: save.materials,
     xp: save.xp,
+    totalXp,
     unlockedMeridians: save.unlockedMeridians,
   };
 }

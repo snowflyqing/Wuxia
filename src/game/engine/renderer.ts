@@ -291,7 +291,7 @@ function drawArenaFloorStatic(
   ctx.fillRect(14, 18, width, height);
 
   if (arena.id === 'peach_blossom') {
-    // 桃花林渡口: Mossy riverside terrace + wooden boardwalk pier + stepping stone path
+    // 绯樱渡口: Mossy riverside terrace + wooden boardwalk pier + stepping stone path
     ctx.fillStyle = '#2e4036';
     ctx.fillRect(0, 0, width, height);
 
@@ -352,7 +352,7 @@ function drawArenaFloorStatic(
   }
 
   if (arena.id === 'juxian_hall') {
-    // 聚贤庄庭院: Grand crimson banquet hall with ebony-and-clay tiles & royal red carpet
+    // 啸风山庄: Grand crimson banquet hall with ebony-and-clay tiles & royal red carpet
     ctx.fillStyle = '#332823';
     ctx.fillRect(0, 0, width, height);
 
@@ -405,7 +405,7 @@ function drawArenaFloorStatic(
   }
 
   if (arena.id === 'bright_summit') {
-    // 光明顶圣坛: Sacred hexagonal obsidian & gilded-sun altar
+    // 赤霄古坛: Sacred hexagonal obsidian & gilded-sun altar
     ctx.fillStyle = '#181e24';
     ctx.fillRect(0, 0, width, height);
 
@@ -453,7 +453,7 @@ function drawArenaFloorStatic(
   }
 
   if (arena.id === 'black_wood_cliff') {
-    // 黑木崖绝顶: Windswept jagged cliff basalt, blood-silk carpet aisle & sun-moon stone carvings
+    // 断云崖顶: Windswept jagged cliff basalt, crimson-silk carpet aisle & sun-moon stone carvings
     ctx.fillStyle = '#221522';
     ctx.fillRect(0, 0, width, height);
 
@@ -488,7 +488,7 @@ function drawArenaFloorStatic(
   }
 
   if (arena.id === 'shaolin_pavilion') {
-    // 少林藏经阁: Aged incense-burnished timber floor & sacred golden mandala flagstones
+    // 古刹梵音阁: Aged incense-burnished timber floor & sacred golden mandala flagstones
     ctx.fillStyle = '#262017';
     ctx.fillRect(0, 0, width, height);
 
@@ -532,7 +532,7 @@ function drawArenaFloorStatic(
     return;
   }
 
-  // Default / Ch 1: 华山论剑台 — High cliffside octagonal stone court
+  // Default / Ch 1: 苍岳问剑台 — High cliffside octagonal stone court
   ctx.fillStyle = arena.tileA;
   ctx.fillRect(0, 0, width, height);
 

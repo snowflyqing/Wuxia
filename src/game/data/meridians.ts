@@ -183,6 +183,8 @@ export function mergeStatModifiers(
   };
 }
 
+export const MERIDIAN_UNLOCK_LEVEL = 15;
+
 /**
  * Each unlocked meridian doubles the XP cost required for the next breakthrough.
  * Base node costs are already scaled 10x from original values.
@@ -200,21 +202,75 @@ export function getEffectiveMeridianCost(
   return Math.round(node.cost * mult);
 }
 
+/**
+ * Computes total cultivation XP historically spent to unlock a given list of meridians,
+ * used when migrating legacy saves that only stored remaining spendable XP.
+ */
+export function sumUnlockedMeridianCosts(unlocked: string[]): number {
+  let total = 0;
+  let validCount = 0;
+  for (const id of unlocked) {
+    const node = MERIDIAN_NODES.find((n) => n.id === id);
+    if (!node) continue;
+    total += getEffectiveMeridianCost(node, validCount);
+    validCount += 1;
+  }
+  return total;
+}
+
 export function canUnlockMeridian(
   nodeId: string,
   unlocked: string[],
-  xp: number
+  xp: number,
+  playerLevel = 1
 ): { ok: boolean; reason?: string; cost?: number } {
   const node = MERIDIAN_NODES.find((n) => n.id === nodeId);
   if (!node) return { ok: false, reason: '未知穴位' };
   if (unlocked.includes(nodeId)) return { ok: false, reason: '已贯通' };
+  const cost = getEffectiveMeridianCost(node, unlocked.length);
+  if (playerLevel < MERIDIAN_UNLOCK_LEVEL) {
+    return {
+      ok: false,
+      reason: `需角色达到 Lv.${MERIDIAN_UNLOCK_LEVEL} 开启（当前 Lv.${playerLevel}）`,
+      cost,
+    };
+  }
   if (node.requires && !unlocked.includes(node.requires)) {
     const req = MERIDIAN_NODES.find((n) => n.id === node.requires);
-    return { ok: false, reason: `需先贯通「${req?.name ?? node.requires}」` };
+    return { ok: false, reason: `需先贯通「${req?.name ?? node.requires}」`, cost };
   }
-  const cost = getEffectiveMeridianCost(node, unlocked.length);
   if (xp < cost) return { ok: false, reason: `修为不足（需 ${cost}）`, cost };
   return { ok: true, cost };
+}
+
+/**
+ * Pure breakthrough reducer: deducts spendable XP (`xp`) while keeping
+ * cumulative level XP (`totalXp`) strictly unchanged so level never drops.
+ */
+export function applyMeridianUnlock(
+  state: { xp: number; totalXp: number; unlockedMeridians: string[] },
+  nodeId: string,
+  playerLevel: number
+): {
+  ok: boolean;
+  reason?: string;
+  cost: number;
+  nextState: { xp: number; totalXp: number; unlockedMeridians: string[] };
+} {
+  const check = canUnlockMeridian(nodeId, state.unlockedMeridians, state.xp, playerLevel);
+  if (!check.ok) {
+    return { ok: false, reason: check.reason, cost: 0, nextState: state };
+  }
+  const cost = check.cost ?? getEffectiveMeridianCost(nodeId, state.unlockedMeridians.length);
+  return {
+    ok: true,
+    cost,
+    nextState: {
+      xp: Math.max(0, state.xp - cost),
+      totalXp: Math.max(state.totalXp, state.xp),
+      unlockedMeridians: [...state.unlockedMeridians, nodeId],
+    },
+  };
 }
 
 export function aggregateMeridianBonuses(unlocked: string[]): StatModifiers {

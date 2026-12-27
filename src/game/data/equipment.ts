@@ -79,14 +79,14 @@ export interface ItemTemplate {
 }
 
 /**
- * 74 distinct Jin Yong wuxia equipment templates (weapon / armor / jade only)
+ * 74 distinct original wuxia equipment templates (weapon / armor / jade only)
  * organized into 6 level brackets matching the 6 arenas:
- *   Tier 1: Lv.1-5   (华山论剑台) — 14 items
- *   Tier 2: Lv.6-15  (桃花林渡口) — 12 items
- *   Tier 3: Lv.16-25 (聚贤庄庭院) — 12 items
- *   Tier 4: Lv.26-35 (光明顶圣坛) — 12 items
- *   Tier 5: Lv.36-45 (黑木崖绝顶) — 12 items
- *   Tier 6: Lv.46-60 (少林藏经阁) — 12 items
+ *   Tier 1: Lv.1-5   (苍岳问剑台) — 14 items
+ *   Tier 2: Lv.6-15  (绯樱渡口) — 12 items
+ *   Tier 3: Lv.16-25 (啸风山庄) — 12 items
+ *   Tier 4: Lv.26-35 (赤霄古坛) — 12 items
+ *   Tier 5: Lv.36-45 (断云崖顶) — 12 items
+ *   Tier 6: Lv.46-60 (古刹梵音阁) — 12 items
  *
  * Supreme martial arts manuals are NOT dropped as regular equipment; they are
  * synthesized strictly from final-boss fragments 1-5 in manuals.ts.
@@ -95,7 +95,7 @@ export interface ItemTemplate {
  */
 export const ITEM_TEMPLATES: ItemTemplate[] = [
   // =========================================================================
-  // Tier 1: Lv.1-5 · 华山论剑台 (14 items)
+  // Tier 1: Lv.1-5 · 苍岳问剑台 (14 items)
   // =========================================================================
   {
     name: '青钢长剑',
@@ -116,11 +116,11 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { attackSpeedPct: 0.04 },
   },
   {
-    name: '华山佩剑',
+    name: '苍岳佩剑',
     slot: 'weapon',
     rarity: 'rare',
     levelRange: [1, 5],
-    desc: '华山弟子入门利器，出剑迅疾锐利。',
+    desc: '苍岳弟子入门利器，出剑迅疾锐利。',
     bladeColor: '#c4e3f5',
     bonuses: { damagePct: 0.06, critChanceFlat: 0.03 },
   },
@@ -134,11 +134,11 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { damagePct: 0.09, attackSpeedPct: 0.05, critChanceFlat: 0.04 },
   },
   {
-    name: '紫霞初锋',
+    name: '烟岚初锋',
     slot: 'weapon',
     rarity: 'legendary',
     levelRange: [1, 5],
-    desc: '前辈初登华山所留宝剑，隐有紫气缭绕。',
+    desc: '前辈初登苍岳所留宝剑，隐有烟岚缭绕。',
     bladeColor: '#e5b8ff',
     bonuses: { damagePct: 0.13, attackSpeedPct: 0.06, critChanceFlat: 0.05, knockbackPct: 0.1 },
   },
@@ -171,7 +171,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     slot: 'armor',
     rarity: 'epic',
     levelRange: [1, 5],
-    desc: '华山晨露织就软衫，轻灵且护心脉。',
+    desc: '苍岳晨露织就软衫，轻灵且护心脉。',
     bonuses: { maxHpFlat: 24, moveSpeedPct: 0.04, parryWindowFlat: 0.02 },
   },
   {
@@ -211,11 +211,11 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     slot: 'jade',
     rarity: 'legendary',
     levelRange: [1, 5],
-    desc: '华山绝壁采得寒玉，真气绵延润泽百脉。',
+    desc: '苍岳绝壁采得寒玉，真气绵延润泽百脉。',
     bonuses: { maxNeiliFlat: 28, neiliRegenFlat: 1.9, moveSpeedPct: 0.04, lifestealPct: 0.02 },
   },
   // =========================================================================
-  // Tier 2: Lv.6-15 · 桃花林渡口 (12 items)
+  // Tier 2: Lv.6-15 · 绯樱渡口 (12 items)
   // =========================================================================
   {
     name: '柳叶单刀',
@@ -236,20 +236,20 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { damagePct: 0.08, critChanceFlat: 0.03 },
   },
   {
-    name: '玉箫剑影',
+    name: '碧笛剑影',
     slot: 'weapon',
     rarity: 'epic',
     levelRange: [6, 15],
-    desc: '箫管暗藏锋芒，剑气伴随清音直破要害。',
+    desc: '笛管暗藏锋芒，剑气伴随清音直破要害。',
     bladeColor: '#7be8cb',
     bonuses: { damagePct: 0.11, attackSpeedPct: 0.05, critChanceFlat: 0.05 },
   },
   {
-    name: '落英飞花剑',
+    name: '飞花落雪剑',
     slot: 'weapon',
     rarity: 'legendary',
     levelRange: [6, 15],
-    desc: '挥剑之际如落英缤纷，令敌无从招架。',
+    desc: '挥剑之际如飞花落雪，令敌无从招架。',
     bladeColor: '#ffb3c6',
     bonuses: { damagePct: 0.14, attackSpeedPct: 0.07, critChanceFlat: 0.06, moveSpeedPct: 0.04 },
   },
@@ -270,7 +270,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { maxHpFlat: 22, parryWindowFlat: 0.02 },
   },
   {
-    name: '桃花瘴影袍',
+    name: '绯樱雾影袍',
     slot: 'armor',
     rarity: 'epic',
     levelRange: [6, 15],
@@ -278,11 +278,11 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { maxHpFlat: 30, moveSpeedPct: 0.05, dashCooldownPct: 0.06 },
   },
   {
-    name: '碧海潮生甲',
+    name: '沧海惊涛甲',
     slot: 'armor',
     rarity: 'legendary',
     levelRange: [6, 15],
-    desc: '东海玄鲛皮所制宝甲，韧若浪潮生生不息。',
+    desc: '沧海玄鳞所制宝甲，韧若浪潮生生不息。',
     bonuses: { maxHpFlat: 42, parryWindowFlat: 0.03, moveSpeedPct: 0.05, lifestealPct: 0.02 },
   },
   {
@@ -310,27 +310,27 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { maxNeiliFlat: 24, moveSpeedPct: 0.06, dashCooldownPct: 0.07 },
   },
   {
-    name: '九花玉露坠',
+    name: '百草凝露坠',
     slot: 'jade',
     rarity: 'legendary',
     levelRange: [6, 15],
-    desc: '封存桃花岛奇药香气，回气疗伤两相宜。',
+    desc: '封存绯樱渡奇药香气，回气疗伤两相宜。',
     bonuses: { maxNeiliFlat: 32, neiliRegenFlat: 2.0, lifestealPct: 0.03, maxHpFlat: 16 },
   },
   // =========================================================================
-  // Tier 3: Lv.16-25 · 聚贤庄庭院 (12 items)
+  // Tier 3: Lv.16-25 · 啸风山庄 (12 items)
   // =========================================================================
   {
     name: '百炼镔铁刀',
     slot: 'weapon',
     rarity: 'common',
     levelRange: [16, 25],
-    desc: '聚贤庄群雄常用厚刃刀，刚猛结实。',
+    desc: '啸风山庄常用厚刃刀，刚猛结实。',
     bladeColor: '#b9c2c9',
     bonuses: { knockbackPct: 0.08 },
   },
   {
-    name: '铁砂玄铁棍',
+    name: '沉砂乌钢棍',
     slot: 'weapon',
     rarity: 'rare',
     levelRange: [16, 25],
@@ -339,7 +339,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { damagePct: 0.09, knockbackPct: 0.12 },
   },
   {
-    name: '金蛇弯剑',
+    name: '赤蟒弯剑',
     slot: 'weapon',
     rarity: 'epic',
     levelRange: [16, 25],
@@ -348,11 +348,11 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { damagePct: 0.12, critChanceFlat: 0.05, knockbackPct: 0.12 },
   },
   {
-    name: '打狗玄竹杖',
+    name: '蟠龙翠竹杖',
     slot: 'weapon',
     rarity: 'legendary',
     levelRange: [16, 25],
-    desc: '晶莹绿竹所削神兵，天下无狗所向披靡。',
+    desc: '晶莹翠竹所削神兵，横扫千军所向披靡。',
     bladeColor: '#88f2aa',
     bonuses: { damagePct: 0.15, knockbackPct: 0.18, attackSpeedPct: 0.06, critChanceFlat: 0.05 },
   },
@@ -365,15 +365,15 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { maxHpFlat: 18 },
   },
   {
-    name: '玄铁锁子甲',
+    name: '乌钢锁子甲',
     slot: 'armor',
     rarity: 'rare',
     levelRange: [16, 25],
-    desc: '环环相扣精铁细甲，刀砍不入。',
+    desc: '环环相扣乌钢细甲，刀砍不入。',
     bonuses: { maxHpFlat: 28, parryWindowFlat: 0.02 },
   },
   {
-    name: '天蚕宝衣',
+    name: '雪丝软衣',
     slot: 'armor',
     rarity: 'epic',
     levelRange: [16, 25],
@@ -381,11 +381,11 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { maxHpFlat: 38, moveSpeedPct: 0.04, parryWindowFlat: 0.03 },
   },
   {
-    name: '铁血战豪铠',
+    name: '啸风重战铠',
     slot: 'armor',
     rarity: 'legendary',
     levelRange: [16, 25],
-    desc: '聚贤庄血战传世重甲，如山岳般屹立不倒。',
+    desc: '啸风山庄传世重甲，如山岳般屹立不倒。',
     bonuses: { maxHpFlat: 54, knockbackPct: 0.14, parryWindowFlat: 0.04, damagePct: 0.06 },
   },
   {
@@ -421,19 +421,19 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { maxNeiliFlat: 30, maxHpFlat: 26, damagePct: 0.08, knockbackPct: 0.14 },
   },
   // =========================================================================
-  // Tier 4: Lv.26-35 · 光明顶圣坛 (12 items)
+  // Tier 4: Lv.26-35 · 赤霄古坛 (12 items)
   // =========================================================================
   {
-    name: '圣火短戟',
+    name: '赤霄短戟',
     slot: 'weapon',
     rarity: 'common',
     levelRange: [26, 35],
-    desc: '明教教众常备兵刃，锐利炽烈。',
+    desc: '赤霄教徒常备兵刃，锐利炽烈。',
     bladeColor: '#f5b062',
     bonuses: { damagePct: 0.06 },
   },
   {
-    name: '白虹紫光剑',
+    name: '白虹寒光剑',
     slot: 'weapon',
     rarity: 'rare',
     levelRange: [26, 35],
@@ -442,20 +442,20 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { damagePct: 0.1, critChanceFlat: 0.04 },
   },
   {
-    name: '屠龙断刃',
+    name: '斩岳断刃',
     slot: 'weapon',
     rarity: 'epic',
     levelRange: [26, 35],
-    desc: '玄铁混金锻造残刃，威压逼人。',
+    desc: '乌钢混金锻造残刃，威压逼人。',
     bladeColor: '#ffcb6b',
     bonuses: { damagePct: 0.13, knockbackPct: 0.16, critChanceFlat: 0.05 },
   },
   {
-    name: '圣火令双刃',
+    name: '赤霄令双刃',
     slot: 'weapon',
     rarity: 'legendary',
     levelRange: [26, 35],
-    desc: '波斯明教镇教圣物，招式诡奇难防威力绝伦。',
+    desc: '西域赤霄教镇坛之物，招式诡奇难防威力绝伦。',
     bladeColor: '#ff9e4a',
     bonuses: { damagePct: 0.16, attackSpeedPct: 0.07, critChanceFlat: 0.07, lifestealPct: 0.02 },
   },
@@ -476,23 +476,23 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { maxHpFlat: 32, knockbackPct: 0.08 },
   },
   {
-    name: '光明圣火衣',
+    name: '赤霄炎纹衣',
     slot: 'armor',
     rarity: 'epic',
     levelRange: [26, 35],
-    desc: '圣坛长老所着法衣，护体真气浑厚。',
+    desc: '古坛长老所着法衣，护体真气浑厚。',
     bonuses: { maxHpFlat: 44, neiliRegenFlat: 1.4, parryWindowFlat: 0.03 },
   },
   {
-    name: '金毛狮王战铠',
+    name: '狂雷啸狮铠',
     slot: 'armor',
     rarity: 'legendary',
     levelRange: [26, 35],
-    desc: '法王贴身金甲，雄狮咆哮间震慑八方敌手。',
+    desc: '赤发狂徒贴身金甲，咆哮间震慑八方敌手。',
     bonuses: { maxHpFlat: 60, damagePct: 0.08, knockbackPct: 0.16, parryWindowFlat: 0.04 },
   },
   {
-    name: '明教火焰佩',
+    name: '赤霄火焰佩',
     slot: 'jade',
     rarity: 'common',
     levelRange: [26, 35],
@@ -508,23 +508,23 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { maxNeiliFlat: 22, critChanceFlat: 0.04 },
   },
   {
-    name: '凌波古玉',
+    name: '踏烟古玉',
     slot: 'jade',
     rarity: 'epic',
     levelRange: [26, 35],
-    desc: '蕴含逍遥轻身之意，腾挪闪避愈发飘逸。',
+    desc: '蕴含御风轻身之意，腾挪闪避愈发飘逸。',
     bonuses: { maxNeiliFlat: 28, moveSpeedPct: 0.06, dashCooldownPct: 0.08 },
   },
   {
-    name: '乾坤烈阳璧',
+    name: '赤曜烈阳璧',
     slot: 'jade',
     rarity: 'legendary',
     levelRange: [26, 35],
-    desc: '光明顶圣火温养百年古璧，真气滔滔不绝。',
+    desc: '赤霄古坛温养百年古璧，真气滔滔不绝。',
     bonuses: { maxNeiliFlat: 38, neiliRegenFlat: 2.3, critChanceFlat: 0.05, dashCooldownPct: 0.09 },
   },
   // =========================================================================
-  // Tier 5: Lv.36-45 · 黑木崖绝顶 (12 items)
+  // Tier 5: Lv.36-45 · 断云崖顶 (12 items)
   // =========================================================================
   {
     name: '寒影飞刀',
@@ -545,7 +545,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { damagePct: 0.11, attackSpeedPct: 0.05 },
   },
   {
-    name: '葵花银针盒',
+    name: '绯影银针盒',
     slot: 'weapon',
     rarity: 'epic',
     levelRange: [36, 45],
@@ -554,16 +554,16 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { damagePct: 0.14, attackSpeedPct: 0.08, critChanceFlat: 0.06 },
   },
   {
-    name: '日月玄血剑',
+    name: '赤月玄血剑',
     slot: 'weapon',
     rarity: 'legendary',
     levelRange: [36, 45],
-    desc: '黑木崖教主佩剑，红影掠空血染千山。',
+    desc: '断云崖教主佩剑，红影掠空血染千山。',
     bladeColor: '#ff4f73',
     bonuses: { damagePct: 0.17, attackSpeedPct: 0.08, critChanceFlat: 0.07, lifestealPct: 0.03 },
   },
   {
-    name: '黑木玄衣',
+    name: '断云玄衣',
     slot: 'armor',
     rarity: 'common',
     levelRange: [36, 45],
@@ -579,15 +579,15 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { maxHpFlat: 34, moveSpeedPct: 0.05 },
   },
   {
-    name: '日月星辰法衣',
+    name: '赤月星辰法衣',
     slot: 'armor',
     rarity: 'epic',
     levelRange: [36, 45],
-    desc: '刺绣日月金纹，既显威仪又擅避锋芒。',
+    desc: '刺绣赤月金纹，既显威仪又擅避锋芒。',
     bonuses: { maxHpFlat: 46, moveSpeedPct: 0.06, dashCooldownPct: 0.08 },
   },
   {
-    name: '东方不败锦袍',
+    name: '绯月教主锦袍',
     slot: 'armor',
     rarity: 'legendary',
     levelRange: [36, 45],
@@ -619,82 +619,82 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { damagePct: 0.08, critChanceFlat: 0.05, lifestealPct: 0.03 },
   },
   {
-    name: '日月同辉神璧',
+    name: '赤月同辉神璧',
     slot: 'jade',
     rarity: 'legendary',
     levelRange: [36, 45],
-    desc: '双面阴阳日蚀奇玉，内息与杀伐并臻极致。',
+    desc: '双面阴阳赤月奇玉，内息与杀伐并臻极致。',
     bonuses: { maxNeiliFlat: 40, neiliRegenFlat: 2.5, damagePct: 0.09, lifestealPct: 0.04 },
   },
   // =========================================================================
-  // Tier 6: Lv.46-60 · 少林藏经阁 (12 items)
+  // Tier 6: Lv.46-60 · 古刹梵音阁 (12 items)
   // =========================================================================
   {
-    name: '禅宗木鱼棒',
+    name: '沉香木禅棒',
     slot: 'weapon',
     rarity: 'common',
     levelRange: [46, 60],
-    desc: '百年沉香木削制，自带佛门沉稳力道。',
+    desc: '百年沉香木削制，自带沉稳力道。',
     bladeColor: '#d9c38f',
     bonuses: { maxHpFlat: 26 },
   },
   {
-    name: '降魔禅杖',
+    name: '镇岳铜环杖',
     slot: 'weapon',
     rarity: 'rare',
     levelRange: [46, 60],
-    desc: '铜环九声震人心魄，扫荡群魔。',
+    desc: '铜环九声震人心魄，扫荡群敌。',
     bladeColor: '#f5d27a',
     bonuses: { damagePct: 0.12, knockbackPct: 0.16 },
   },
   {
-    name: '玄铁重剑',
+    name: '重岳乌钢剑',
     slot: 'weapon',
     rarity: 'legendary',
     levelRange: [46, 60],
-    desc: '重剑无锋，大巧不工；一剑击出山岳震颤。',
+    desc: '沉浑厚重古剑，挥斩之际山岳震颤。',
     bladeColor: '#a8b8c8',
     bonuses: { damagePct: 0.18, knockbackPct: 0.22, critChanceFlat: 0.06, maxHpFlat: 24 },
   },
   {
-    name: '倚天屠龙双锋',
+    name: '镇岳斩云双锋',
     slot: 'weapon',
     rarity: 'legendary',
     levelRange: [46, 60],
-    desc: '武林至尊绝世神兵，剑气所向莫敢争锋。',
+    desc: '传世双锋神兵，剑气所向莫敢争锋。',
     bladeColor: '#ffe082',
     bonuses: { damagePct: 0.17, attackSpeedPct: 0.08, critChanceFlat: 0.07, knockbackPct: 0.12 },
   },
   {
-    name: '达摩百衲衣',
+    name: '古刹百衲衣',
     slot: 'armor',
     rarity: 'common',
     levelRange: [46, 60],
-    desc: '补缀千针旧僧衣，暗藏无上坚韧禅心。',
+    desc: '补缀千针旧布衣，暗藏无上坚韧禅心。',
     bonuses: { maxHpFlat: 30 },
   },
   {
-    name: '伏魔袈裟',
+    name: '镇岳僧袍',
     slot: 'armor',
     rarity: 'rare',
     levelRange: [46, 60],
-    desc: '赤金丝织护身袈裟，抵御万邪侵袭。',
+    desc: '赤金丝织护身法衣，抵御万邪侵袭。',
     bonuses: { maxHpFlat: 42, parryWindowFlat: 0.03 },
   },
   {
-    name: '金刚不坏禅衣',
+    name: '无相护体禅衣',
     slot: 'armor',
     rarity: 'epic',
     levelRange: [46, 60],
-    desc: '佛光隐现护持周身，气血厚重如城墙。',
+    desc: '清光隐现护持周身，气血厚重如城墙。',
     bonuses: { maxHpFlat: 58, parryWindowFlat: 0.04, neiliRegenFlat: 1.6 },
   },
   {
-    name: '金丝软猬甲',
+    name: '金鳞软护甲',
     slot: 'armor',
     rarity: 'legendary',
     levelRange: [46, 60],
-    desc: '桃花岛镇派宝甲，刀枪难入且助招架反震。',
+    desc: '秘锻金鳞软甲，刀枪难入且助招架反震。',
     bonuses: { maxHpFlat: 48, parryWindowFlat: 0.04, knockbackPct: 0.1, moveSpeedPct: 0.04 },
   },
   {
@@ -702,7 +702,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     slot: 'jade',
     rarity: 'common',
     levelRange: [46, 60],
-    desc: '藏经阁古树结珠，平心静气。',
+    desc: '梵音阁古树结珠，平心静气。',
     bonuses: { neiliRegenFlat: 1.2 },
   },
   {
@@ -722,7 +722,7 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
     bonuses: { maxNeiliFlat: 34, neiliRegenFlat: 2.2, parryWindowFlat: 0.03 },
   },
   {
-    name: '和田九阳佩',
+    name: '和田暖阳佩',
     slot: 'jade',
     rarity: 'legendary',
     levelRange: [46, 60],

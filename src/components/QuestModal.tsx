@@ -13,19 +13,19 @@ export function QuestModal({ hud, onClaim, onClose }: QuestModalProps) {
   const sect = SECTS[hud.sectId];
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center p-4"
+      className="fixed inset-0 z-30 flex items-center justify-center p-4 landscape-phone:p-2"
       style={{ backgroundColor: 'rgba(12, 18, 17, 0.80)' }}
       role="dialog"
       aria-modal="true"
       aria-label="剧情任务"
     >
-      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-2xl overflow-y-auto border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#cfa041]/25 px-5 py-3.5">
+      <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[95dvh]">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#cfa041]/25 px-5 py-3.5 landscape-phone:px-4 landscape-phone:py-2">
           <div>
-            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e8bd63]">
+            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e8bd63] landscape-phone:text-base">
               江湖传记 · 剧情任务
             </h2>
-            <p className="tabular-nums text-xs text-[#b7c2be]">
+            <p className="tabular-nums text-xs text-[#b7c2be] landscape-phone:text-[11px]">
               {sect.name}声望 {hud.sectRep} · 银两 {hud.silver} · 修为 {hud.xp}
             </p>
           </div>
@@ -39,7 +39,7 @@ export function QuestModal({ hud, onClaim, onClose }: QuestModalProps) {
           </button>
         </div>
 
-        <div className="wuxia-scroll max-h-[68vh] space-y-3 overflow-y-auto p-5">
+        <div className="wuxia-scroll flex-1 space-y-3 overflow-y-auto p-5 landscape-phone:space-y-2 landscape-phone:p-3">
           {STORY_QUESTS.map((q) => {
             const p = hud.saveProgress.questProgress.find((item) => item.questId === q.id);
             const val = p?.progress ?? 0;

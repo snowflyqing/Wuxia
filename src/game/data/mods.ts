@@ -4,7 +4,7 @@ export const BUILT_IN_MODS: WuxiaModConfig[] = [
   {
     id: 'mod_swift_blade',
     name: '狂风快剑',
-    author: '华山剑阁',
+    author: '苍岳剑阁',
     version: '1.0',
     description: '大幅提升出招攻速（+35%）与暴击率（+10%），还原疾风骤雨般的剑招节奏。',
     builtIn: true,
@@ -19,7 +19,7 @@ export const BUILT_IN_MODS: WuxiaModConfig[] = [
   {
     id: 'mod_heavy_mountain',
     name: '重击如岳',
-    author: '玄铁工坊',
+    author: '乌钢工坊',
     version: '1.0',
     description: '击退力道翻倍、顿帧强化（1.45倍），刀刀到肉，将敌人狠狠撞向石柱！',
     builtIn: true,
@@ -47,7 +47,7 @@ export const BUILT_IN_MODS: WuxiaModConfig[] = [
   {
     id: 'mod_grandmaster_trial',
     name: '宗师试炼',
-    author: '光明顶议事堂',
+    author: '赤霄议事堂',
     version: '1.0',
     description: '敌人血量 +45%、移速 +18%，但招架判定放宽 +0.05 秒，适合高手挑战极限。',
     builtIn: true,

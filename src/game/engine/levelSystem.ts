@@ -5,11 +5,11 @@ export const MAX_PLAYER_LEVEL = 60;
 /**
  * Generates the monotonic cumulative XP threshold table for Lv.1 .. Lv.60.
  * Greatly increased cultivation requirements for a deliberate, rewarding progression curve:
- * - Lv.1: 0, Lv.2: 450, Lv.5: 2,700, Lv.6: 3,750 (enters 桃花林 6-15)
- * - Lv.16: 25,650 (enters 聚贤庄 16-25)
- * - Lv.26: 71,950 (enters 光明顶 26-35)
- * - Lv.36: 153,850 (enters 黑木崖 36-45)
- * - Lv.46: 285,450 (enters 少林藏经阁 46-60)
+ * - Lv.1: 0, Lv.2: 450, Lv.5: 2,700, Lv.6: 3,750 (enters 绯樱渡口 6-15)
+ * - Lv.16: 25,650 (enters 啸风山庄 16-25)
+ * - Lv.26: 71,950 (enters 赤霄古坛 26-35)
+ * - Lv.36: 153,850 (enters 断云崖顶 36-45)
+ * - Lv.46: 285,450 (enters 古刹梵音阁 46-60)
  * - Lv.60: 588,200
  */
 function buildLevelExpTable(): number[] {

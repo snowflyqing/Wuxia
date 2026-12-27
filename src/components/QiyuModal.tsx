@@ -10,15 +10,15 @@ const QIYU_IMG_SRC = '/src/assets/images/qiyu_scroll_1798040344809.jpg';
 export function QiyuModal({ event, onChoose }: QiyuModalProps) {
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center p-4 landscape-phone:p-2"
       style={{ backgroundColor: 'rgba(10, 16, 15, 0.84)' }}
       role="dialog"
       aria-modal="true"
       aria-label={`奇遇：${event.title}`}
     >
-      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-xl overflow-y-auto border-2 border-[#e8bd63]/65 bg-[#f2ebdc] text-[#17201e] shadow-2xl">
+      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-xl overflow-y-auto border-2 border-[#e8bd63]/65 bg-[#f2ebdc] text-[#17201e] shadow-2xl landscape-phone:max-h-[95dvh] landscape-phone:max-w-2xl">
         {/* Generated ink-wash stele illustration */}
-        <div className="relative h-48 w-full overflow-hidden bg-[#243330]">
+        <div className="relative h-48 w-full overflow-hidden bg-[#243330] landscape-phone:h-28">
           <img
             src={QIYU_IMG_SRC}
             alt="绝壁发光石碑水墨插画"
@@ -32,18 +32,18 @@ export function QiyuModal({ event, onChoose }: QiyuModalProps) {
                 'linear-gradient(0deg, rgba(23,32,30,0.82) 0%, rgba(23,32,30,0.18) 55%, rgba(23,32,30,0) 100%)',
             }}
           />
-          <div className="absolute bottom-3 left-5 right-5 text-[#f2ebdc]">
+          <div className="absolute bottom-3 left-5 right-5 text-[#f2ebdc] landscape-phone:bottom-2 landscape-phone:left-4 landscape-phone:right-4">
             <div className="flex items-center justify-between gap-2 text-[11px] tracking-widest text-[#e8bd63]">
               <span>{event.location}</span>
               <span className="border border-[#e8bd63]/45 bg-[#17201e]/75 px-1.5 py-0.5 text-[10px]">
                 每图限 1 次
               </span>
             </div>
-            <h2 className="font-calligraphy text-3xl tracking-wider">{event.title}</h2>
+            <h2 className="font-calligraphy text-3xl tracking-wider landscape-phone:text-2xl">{event.title}</h2>
           </div>
         </div>
 
-        <div className="space-y-4 p-5">
+        <div className="space-y-4 p-5 landscape-phone:space-y-2.5 landscape-phone:p-3.5">
           <p className="font-serif-wuxia text-sm leading-relaxed text-[#243330]">
             {event.prose}
           </p>

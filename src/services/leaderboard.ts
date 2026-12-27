@@ -2,14 +2,12 @@ import {
   Timestamp,
   collection,
   doc,
-  getDoc,
   getDocs,
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
-  setDoc,
-  updateDoc,
   where,
 } from 'firebase/firestore';
 import {
@@ -23,6 +21,7 @@ import { DifficultyTier, SectId } from '../game/types';
 import { OperationType, auth, db, handleFirestoreError } from './firebase';
 
 const LEADERBOARD_COLLECTION = 'leaderboard';
+const pendingByUid = new Map<string, Promise<void>>();
 
 function parseEntryDoc(raw: Record<string, unknown>, fallbackId: string): LeaderboardEntry {
   const sectRaw = raw.sectId;
@@ -48,6 +47,8 @@ function parseEntryDoc(raw: Record<string, unknown>, fallbackId: string): Leader
     bestEndlessWave: Math.max(0, Math.floor(Number(raw.bestEndlessWave ?? 0))),
     bestCombo: Math.max(0, Math.floor(Number(raw.bestCombo ?? 0))),
     difficultyTier,
+    level: Math.max(1, Math.min(60, Math.floor(Number(raw.level ?? 1) || 1))),
+    combatPower: Math.max(0, Math.min(9_999_999, Math.floor(Number(raw.combatPower ?? 0) || 0))),
     updatedAtMs,
   };
 }
@@ -73,6 +74,85 @@ export async function fetchLeaderboard(
   }
 }
 
+async function submitLeaderboardEntrySerialized(
+  uid: string,
+  input: LeaderboardSubmissionInput
+): Promise<LeaderboardEntry> {
+  const payload = prepareLeaderboardPayload(uid, input);
+  const docPath = `${LEADERBOARD_COLLECTION}/${uid}`;
+  const ref = doc(db, LEADERBOARD_COLLECTION, uid);
+
+  let currentOp: OperationType = OperationType.GET;
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      currentOp = OperationType.GET;
+      const existingSnap = await tx.get(ref);
+
+      if (existingSnap.exists()) {
+        const rawExisting = existingSnap.data();
+        const prev = parseEntryDoc(rawExisting, uid);
+        const merged = {
+          playerName: payload.playerName,
+          sectId: payload.sectId,
+          bestScore: Math.max(prev.bestScore, payload.bestScore),
+          bestEndlessWave: Math.max(prev.bestEndlessWave, payload.bestEndlessWave),
+          bestCombo: Math.max(prev.bestCombo, payload.bestCombo),
+          difficultyTier:
+            payload.bestScore >= prev.bestScore && payload.bestEndlessWave >= prev.bestEndlessWave
+              ? payload.difficultyTier
+              : (Math.max(prev.difficultyTier, payload.difficultyTier) as DifficultyTier),
+          level: Math.max(prev.level, payload.level),
+          combatPower: Math.max(prev.combatPower, payload.combatPower),
+        };
+
+        const hasRankFields =
+          typeof rawExisting.level === 'number' && typeof rawExisting.combatPower === 'number';
+        const unchanged =
+          hasRankFields &&
+          merged.playerName === prev.playerName &&
+          merged.sectId === prev.sectId &&
+          merged.bestScore === prev.bestScore &&
+          merged.bestEndlessWave === prev.bestEndlessWave &&
+          merged.bestCombo === prev.bestCombo &&
+          merged.difficultyTier === prev.difficultyTier &&
+          merged.level === prev.level &&
+          merged.combatPower === prev.combatPower;
+
+        if (unchanged) {
+          return prev;
+        }
+
+        currentOp = OperationType.UPDATE;
+        tx.update(ref, {
+          ...merged,
+          updatedAt: serverTimestamp(),
+        });
+
+        return {
+          uid,
+          ...merged,
+          updatedAtMs: Date.now(),
+        };
+      }
+
+      currentOp = OperationType.CREATE;
+      tx.set(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      return {
+        ...payload,
+        updatedAtMs: Date.now(),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, currentOp, docPath);
+  }
+}
+
 export async function submitLeaderboardEntry(
   input: LeaderboardSubmissionInput
 ): Promise<LeaderboardEntry> {
@@ -84,61 +164,19 @@ export async function submitLeaderboardEntry(
     throw new Error('当前账号邮箱尚未验证，无法写入排行榜');
   }
 
-  const payload = prepareLeaderboardPayload(user.uid, input);
-  const docPath = `${LEADERBOARD_COLLECTION}/${user.uid}`;
-  const ref = doc(db, LEADERBOARD_COLLECTION, user.uid);
+  const previous = pendingByUid.get(user.uid) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(() => submitLeaderboardEntrySerialized(user.uid, input));
+  const tail = next.then(
+    () => undefined,
+    () => undefined
+  );
+  pendingByUid.set(user.uid, tail);
 
-  let existingSnap;
   try {
-    existingSnap = await getDoc(ref);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, docPath);
-  }
-
-  if (existingSnap.exists()) {
-    const prev = parseEntryDoc(existingSnap.data(), user.uid);
-    const merged = {
-      playerName: payload.playerName,
-      sectId: payload.sectId,
-      bestScore: Math.max(prev.bestScore, payload.bestScore),
-      bestEndlessWave: Math.max(prev.bestEndlessWave, payload.bestEndlessWave),
-      bestCombo: Math.max(prev.bestCombo, payload.bestCombo),
-      difficultyTier:
-        payload.bestScore >= prev.bestScore && payload.bestEndlessWave >= prev.bestEndlessWave
-          ? payload.difficultyTier
-          : (Math.max(prev.difficultyTier, payload.difficultyTier) as DifficultyTier),
-      updatedAt: serverTimestamp(),
-    };
-    try {
-      await updateDoc(ref, merged);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, docPath);
+    return await next;
+  } finally {
+    if (pendingByUid.get(user.uid) === tail) {
+      pendingByUid.delete(user.uid);
     }
-    return {
-      uid: user.uid,
-      playerName: merged.playerName,
-      sectId: merged.sectId,
-      bestScore: merged.bestScore,
-      bestEndlessWave: merged.bestEndlessWave,
-      bestCombo: merged.bestCombo,
-      difficultyTier: merged.difficultyTier,
-      updatedAtMs: Date.now(),
-    };
   }
-
-  const freshDoc = {
-    ...payload,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  };
-  try {
-    await setDoc(ref, freshDoc);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, docPath);
-  }
-
-  return {
-    ...payload,
-    updatedAtMs: Date.now(),
-  };
 }

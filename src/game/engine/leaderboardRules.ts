@@ -1,6 +1,6 @@
 import { DifficultyTier, SectId } from '../types';
 
-export type LeaderboardSortKey = 'bestEndlessWave' | 'bestScore';
+export type LeaderboardSortKey = 'bestEndlessWave' | 'bestScore' | 'level' | 'combatPower';
 
 export interface LeaderboardEntry {
   uid: string;
@@ -10,6 +10,8 @@ export interface LeaderboardEntry {
   bestEndlessWave: number;
   bestCombo: number;
   difficultyTier: DifficultyTier;
+  level: number;
+  combatPower: number;
   updatedAtMs: number;
 }
 
@@ -20,6 +22,8 @@ export interface LeaderboardSubmissionInput {
   bestEndlessWave: number;
   bestCombo: number;
   difficultyTier: DifficultyTier;
+  level: number;
+  combatPower: number;
 }
 
 export interface PreparedLeaderboardPayload {
@@ -30,6 +34,8 @@ export interface PreparedLeaderboardPayload {
   bestEndlessWave: number;
   bestCombo: number;
   difficultyTier: DifficultyTier;
+  level: number;
+  combatPower: number;
 }
 
 const VALID_SECTS: readonly SectId[] = ['huashan', 'wudang', 'gaibang', 'emei'];
@@ -62,6 +68,11 @@ export function prepareLeaderboardPayload(
   const rawTier = Math.floor(Number(input.difficultyTier) || 1);
   const difficultyTier: DifficultyTier =
     rawTier >= 3 ? 3 : rawTier === 2 ? 2 : 1;
+  const level = Math.max(1, Math.min(60, Math.floor(Number(input.level) || 1)));
+  const combatPower = Math.max(
+    0,
+    Math.min(9_999_999, Math.floor(Number(input.combatPower) || 0))
+  );
 
   return {
     uid: cleanUid,
@@ -71,6 +82,8 @@ export function prepareLeaderboardPayload(
     bestEndlessWave,
     bestCombo,
     difficultyTier,
+    level,
+    combatPower,
   };
 }
 
@@ -82,12 +95,27 @@ export function sortLeaderboardEntries(
   const limitCount = Math.max(1, Math.min(50, Math.floor(maxEntries)));
   const copy = [...entries];
   copy.sort((a, b) => {
+    if (sortBy === 'level') {
+      if (b.level !== a.level) return b.level - a.level;
+      if (b.combatPower !== a.combatPower) return b.combatPower - a.combatPower;
+      if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+      return b.bestEndlessWave - a.bestEndlessWave;
+    }
+    if (sortBy === 'combatPower') {
+      if (b.combatPower !== a.combatPower) return b.combatPower - a.combatPower;
+      if (b.level !== a.level) return b.level - a.level;
+      if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+      return b.bestEndlessWave - a.bestEndlessWave;
+    }
     if (sortBy === 'bestEndlessWave') {
       if (b.bestEndlessWave !== a.bestEndlessWave) {
         return b.bestEndlessWave - a.bestEndlessWave;
       }
       if (b.bestScore !== a.bestScore) {
         return b.bestScore - a.bestScore;
+      }
+      if (b.combatPower !== a.combatPower) {
+        return b.combatPower - a.combatPower;
       }
       return b.bestCombo - a.bestCombo;
     }
@@ -96,6 +124,9 @@ export function sortLeaderboardEntries(
     }
     if (b.bestEndlessWave !== a.bestEndlessWave) {
       return b.bestEndlessWave - a.bestEndlessWave;
+    }
+    if (b.combatPower !== a.combatPower) {
+      return b.combatPower - a.combatPower;
     }
     return b.bestCombo - a.bestCombo;
   });

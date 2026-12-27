@@ -18,104 +18,104 @@ export interface BossTraitDef {
  * feel distinct beyond their base attack style template.
  */
 export const BOSS_TRAITS: Record<string, BossTraitDef> = {
-  // Chapter 1: Huashan
+  // Chapter 1: 苍岳问剑台
   boss_yucanghai: {
     trait: 'multi_thrust',
-    introLine: '松风剑意，看招！',
+    introLine: '青岚疾剑，看招！',
     enrageLine: '休想走脱，连环疾刺！',
   },
   boss_zuoleng: {
     trait: 'shockwave_ring',
-    introLine: '五岳归我，受死吧！',
-    enrageLine: '寒冰裂地，跃起来吧！',
+    introLine: '寒锋所向，受死吧！',
+    enrageLine: '玄霜裂地，跃起来吧！',
   },
   boss_yuebuqun: {
     trait: 'phantom_clone',
-    introLine: '君子之剑，岂容小觑！',
-    enrageLine: '紫霞幻影，真假难辨！',
-    cloneName: '岳不群·剑影',
+    introLine: '浮名虚誉，岂容小觑！',
+    enrageLine: '紫雾幻影，真假难辨！',
+    cloneName: '温慕白·剑影',
   },
-  // Chapter 2: Peach Blossom
+  // Chapter 2: 绯樱渡口
   boss_ouyangke: {
     trait: 'multi_thrust',
     introLine: '折扇暗锋，接得住吗？',
-    enrageLine: '灵蛇连扑，闪不开的！',
+    enrageLine: '银蛇连扑，闪不开的！',
   },
   boss_meichaofeng: {
     trait: 'phantom_clone',
-    introLine: '九阴森寒，拿命来！',
+    introLine: '幽冥森寒，拿命来！',
     enrageLine: '鬼魅残影，四面楚歌！',
-    cloneName: '梅超风·鬼影',
+    cloneName: '柳青煞·鬼影',
   },
   boss_ouyangfeng: {
     trait: 'shockwave_ring',
-    introLine: '蛤蟆功起，天地变色！',
+    introLine: '赤蝎毒起，天地变色！',
     enrageLine: '万毒震波，快跳起！',
   },
-  // Chapter 3: Juxian Hall
+  // Chapter 3: 啸风山庄
   boss_murongfu: {
     trait: 'counter_stance',
-    introLine: '以彼之道，还施彼身！',
-    enrageLine: '斗转星移，休想伤我！',
+    introLine: '以势借势，原路奉还！',
+    enrageLine: '返虚逆转，休想伤我！',
   },
   boss_dingchunqiu: {
     trait: 'shockwave_ring',
-    introLine: '星宿神威，万虫臣服！',
-    enrageLine: '腐尸毒波，震碎四方！',
+    introLine: '百虫听令，尽归我手！',
+    enrageLine: '蚀骨毒波，震碎四方！',
   },
   boss_xiaoyao: {
     trait: 'multi_thrust',
-    introLine: '凌波无踪，接招！',
-    enrageLine: '绝影连环，退无可退！',
+    introLine: '绝影无踪，接招！',
+    enrageLine: '裂风连环，退无可退！',
   },
-  // Chapter 4: Bright Summit
+  // Chapter 4: 赤霄古坛
   boss_chengkun: {
     trait: 'phantom_clone',
-    introLine: '混元霹雳，谁敢拦我！',
+    introLine: '隐雷破空，谁敢拦我！',
     enrageLine: '暗影重重，死期将至！',
-    cloneName: '成昆·幻影',
+    cloneName: '顾长冥·幻影',
   },
   boss_xiejinxing: {
     trait: 'shockwave_ring',
-    introLine: '七伤拳震，五脏俱裂！',
-    enrageLine: '狮吼震地，退散！',
+    introLine: '狂雷震脉，五脏俱颤！',
+    enrageLine: '怒吼震地，退散！',
   },
   boss_miejue: {
     trait: 'counter_stance',
-    introLine: '倚天出鞘，邪徒伏诛！',
+    introLine: '霜锋出鞘，邪徒伏诛！',
     enrageLine: '剑心反震，寸步难行！',
   },
-  // Chapter 5: Black Wood Cliff
+  // Chapter 5: 断云崖顶
   boss_renwoxing: {
     trait: 'shockwave_ring',
-    introLine: '吸星大法，尽归我手！',
-    enrageLine: '魔教霸气，震裂悬崖！',
+    introLine: '噬元秘法，尽归我手！',
+    enrageLine: '赤月霸气，震裂悬崖！',
   },
   boss_xiangwentian: {
     trait: 'multi_thrust',
     introLine: '痛快！接我疾风连击！',
-    enrageLine: '天王怒斩，连绵不绝！',
+    enrageLine: '断云怒斩，连绵不绝！',
   },
   boss_dongfang: {
     trait: 'phantom_clone',
-    introLine: '葵花飞针，天下第一！',
+    introLine: '绯影飞针，谁人能敌！',
     enrageLine: '红影双身，谁能看破！',
-    cloneName: '东方不败·红影',
+    cloneName: '红拂夜·红影',
   },
-  // Chapter 6: Shaolin Pavilion
+  // Chapter 6: 古刹梵音阁
   boss_jiumozhi: {
     trait: 'shockwave_ring',
-    introLine: '火焰刀至，焚尽尘嚣！',
+    introLine: '炽焰刀至，焚尽尘嚣！',
     enrageLine: '烈焰地波，跃空可避！',
   },
   boss_xuanzhu: {
     trait: 'counter_stance',
-    introLine: '少林达摩，止戈为武！',
-    enrageLine: '金刚反震，善哉！',
+    introLine: '古刹禅威，止戈为武！',
+    enrageLine: '无相反震，慎之！',
   },
   boss_saodi: {
     trait: 'shockwave_ring',
-    introLine: '阿弥陀佛，请赐教。',
+    introLine: '施主留步，请赐教。',
     enrageLine: '无形气墙，震荡八方！',
   },
 };
@@ -153,19 +153,19 @@ export interface SectPassiveInfo {
 
 export const SECT_PASSIVES: Record<SectId, SectPassiveInfo> = {
   huashan: {
-    title: '紫霞剑意',
+    title: '烟岚剑意',
     desc: '命中破绽/眩晕敌人伤害 +28%',
   },
   wudang: {
-    title: '太极借力',
+    title: '太虚借力',
     desc: '完美弹反额外回气 +18 并反震剑气',
   },
   gaibang: {
-    title: '铜骨烈酒',
+    title: '铁骨烈酒',
     desc: '气血低于 50% 时伤害 +25%',
   },
   emei: {
-    title: '莲华生机',
+    title: '绯莲生机',
     desc: '第四段重击命中回复 6% 气血',
   },
 };

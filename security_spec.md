@@ -13,7 +13,7 @@
 4. **Shadow Field Injection**: Create with extra field `isAdmin: true` -> `PERMISSION_DENIED`.
 5. **Oversized `playerName`**: Create with 200-char `playerName` (`> 20`) -> `PERMISSION_DENIED`.
 6. **Invalid `sectId`**: Create with `sectId: "shaolin"` -> `PERMISSION_DENIED`.
-7. **Negative / Overflow Score**: Create with `bestScore: -10` or `bestScore: 9999999999` -> `PERMISSION_DENIED`.
+7. **Negative / Overflow Score or Combat Power**: Create with `bestScore: -10`, `combatPower: -1`, `combatPower: 99999999`, or `level: 99` -> `PERMISSION_DENIED`.
 8. **Client-Forged Timestamp**: Create with `createdAt` not matching `request.time` -> `PERMISSION_DENIED`.
 9. **Immutable `createdAt` Tampering**: Update changing `createdAt` -> `PERMISSION_DENIED`.
 10. **Cross-Owner Update**: Authenticated as `u1`, update `/leaderboard/u2` -> `PERMISSION_DENIED`.

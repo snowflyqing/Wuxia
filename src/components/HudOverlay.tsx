@@ -13,16 +13,20 @@ import {
   Backpack,
   CloudUpload,
   Gamepad2,
+  Lock,
+  Maximize,
   Menu,
   Pause,
   ScrollText,
   SlidersHorizontal,
+  Swords,
   Trophy,
   Users,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
+import { MERIDIAN_UNLOCK_LEVEL } from '../game/data/meridians';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
@@ -63,9 +67,10 @@ export function HudOverlay({
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
   const ghostPct = Math.max(hpPct, Math.min(100, (hud.ghostHp / Math.max(1, hud.maxHp)) * 100));
   const neiliPct = Math.max(0, Math.min(100, (hud.neili / Math.max(1, hud.maxNeili)) * 100));
-  const playerLvl = getPlayerLevel(hud.xp);
-  const nextLvlXp = getNextLevelXp(hud.xp);
-  const xpPct = getLevelProgressPct(hud.xp);
+  const playerLvl = getPlayerLevel(hud.totalXp);
+  const nextLvlXp = getNextLevelXp(hud.totalXp);
+  const xpPct = getLevelProgressPct(hud.totalXp);
+  const meridianLocked = playerLvl < MERIDIAN_UNLOCK_LEVEL;
   const arenaRange = ARENA_LEVEL_RANGES[hud.arenaId];
   const canCastSkill = hud.skillCooldown <= 0.05 && hud.neili >= hud.neiliCost;
   const canCastSecondary =
@@ -88,24 +93,24 @@ export function HudOverlay({
 
   return (
     <div
-      className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-4"
+      className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-2.5 sm:p-4 landscape-phone:p-1.5"
       style={{
-        paddingTop: 'max(10px, env(safe-area-inset-top))',
-        paddingLeft: 'max(10px, env(safe-area-inset-left))',
-        paddingRight: 'max(10px, env(safe-area-inset-right))',
+        paddingTop: 'max(14px, env(safe-area-inset-top, 14px))',
+        paddingLeft: 'max(env(safe-area-inset-left, 12px), 12px)',
+        paddingRight: 'max(env(safe-area-inset-right, 12px), 12px)',
       }}
     >
       {/* TOP BAR — Compact perimeter clusters */}
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-start justify-between gap-2 sm:gap-4">
+        <div className="flex items-start justify-between gap-2 sm:gap-4 landscape-phone:gap-2">
           {/* Top-Left: Sect Seal, HP (with trailing ghost damage bar), Neili & Cultivation + Standalone Meridian Button */}
-          <div className="flex min-w-[162px] max-w-[238px] flex-1 flex-col items-start gap-1.5 sm:min-w-[244px] sm:max-w-[290px] sm:flex-none">
+          <div className="flex min-w-[162px] max-w-[238px] flex-1 flex-col items-start gap-1.5 sm:min-w-[244px] sm:max-w-[290px] sm:flex-none landscape-phone:min-w-[162px] landscape-phone:max-w-[205px] landscape-phone:flex-none landscape-phone:gap-1">
           <div
-            className="flex w-full items-center gap-2 border border-[#cfa041]/45 px-2.5 py-1.5 text-[#f2ebdc] sm:gap-3 sm:px-3 sm:py-2.5"
+            className="flex w-full items-center gap-2 border border-[#cfa041]/45 px-2.5 py-1.5 text-[#f2ebdc] sm:gap-3 sm:px-3 sm:py-2.5 landscape-phone:gap-1.5 landscape-phone:px-2 landscape-phone:py-1"
             style={{ backgroundColor: 'rgba(20, 29, 27, 0.88)' }}
           >
             {/* Level badge in the box before HP bar */}
-            <svg viewBox="0 0 36 36" className="h-9 w-9 shrink-0 sm:h-11 sm:w-11" aria-label={`等级 Lv.${playerLvl}`}>
+            <svg viewBox="0 0 36 36" className="h-9 w-9 shrink-0 sm:h-11 sm:w-11 landscape-phone:h-7 landscape-phone:w-7" aria-label={`等级 Lv.${playerLvl}`}>
               <rect
                 x="2"
                 y="2"
@@ -140,21 +145,21 @@ export function HudOverlay({
               </text>
             </svg>
 
-            <div className="min-w-0 flex-1 space-y-1 sm:space-y-1.5">
+            <div className="min-w-0 flex-1 space-y-1 sm:space-y-1.5 landscape-phone:space-y-0.5">
               <div className="flex items-baseline justify-between gap-1.5 sm:gap-3">
-                <span className="font-serif-wuxia truncate text-[11px] font-bold tracking-wide text-[#e8bd63] sm:text-xs">
+                <span className="font-serif-wuxia truncate text-[11px] font-bold tracking-wide text-[#e8bd63] sm:text-xs landscape-phone:text-[10px]">
                   {sect.name}
                 </span>
-                <span className="tabular-nums shrink-0 text-[10px] text-[#f2ebdc]/80 sm:text-[11px]">
-                  <span className="hidden sm:inline">
-                    {playerLvl >= MAX_PLAYER_LEVEL ? `修为 满级` : `修为 ${hud.xp}/${nextLvlXp}`} ·{' '}
+                <span className="tabular-nums shrink-0 text-[10px] text-[#f2ebdc]/80 sm:text-[11px] landscape-phone:text-[9px]">
+                  <span className="hidden sm:inline landscape-phone:hidden">
+                    {playerLvl >= MAX_PLAYER_LEVEL ? `修为 满级` : `经验 ${hud.totalXp}/${nextLvlXp}`} ·{' '}
                   </span>
                   银 {hud.silver}
                 </span>
               </div>
 
               {/* HP bar with trailing ghost damage indicator */}
-              <div className="relative h-2 w-full overflow-hidden border border-black/50 bg-[#101715] sm:h-2.5">
+              <div className="relative h-2 w-full overflow-hidden border border-black/50 bg-[#101715] sm:h-2.5 landscape-phone:h-1.5">
                 <div
                   className="h-full bg-[#e5a24a] transition-[width] duration-200"
                   style={{ width: `${ghostPct}%` }}
@@ -166,7 +171,7 @@ export function HudOverlay({
               </div>
 
               {/* Neili bar */}
-              <div className="relative h-1.5 w-full overflow-hidden border border-black/40 bg-[#101715]">
+              <div className="relative h-1.5 w-full overflow-hidden border border-black/40 bg-[#101715] landscape-phone:h-1">
                 <div
                   className="h-full bg-[#4fa88b]"
                   style={{ width: `${neiliPct}%` }}
@@ -176,7 +181,11 @@ export function HudOverlay({
               {/* XP bar directly underneath Neili bar */}
               <div
                 className="relative h-1 w-full overflow-hidden border border-black/40 bg-[#101715]"
-                title={playerLvl >= MAX_PLAYER_LEVEL ? '已达最高等级' : `经验 ${hud.xp}/${nextLvlXp}`}
+                title={
+                  playerLvl >= MAX_PLAYER_LEVEL
+                    ? `已达最高等级（可用修为 ${hud.xp}）`
+                    : `等级经验 ${hud.totalXp}/${nextLvlXp}（可用修为 ${hud.xp}）`
+                }
               >
                 <div
                   className="h-full bg-[#e8bd63] transition-[width] duration-200"
@@ -184,49 +193,72 @@ export function HudOverlay({
                 />
               </div>
 
-              <div className="tabular-nums flex items-center justify-between text-[10px] text-[#f2ebdc]/85 sm:text-[11px]">
+              <div className="tabular-nums flex items-center justify-between text-[10px] text-[#f2ebdc]/85 sm:text-[11px] landscape-phone:text-[9px]">
                 <span>气血 {hud.hp}/{hud.maxHp}</span>
                 <span>内力 {hud.neili}/{hud.maxNeili}</span>
               </div>
             </div>
           </div>
 
-          <button
-            type="button"
-            tabIndex={-1}
-            data-open-meridian="true"
-            aria-label="经脉修炼 (M)"
-            title="经脉修炼 (M)"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onOpenMeridian();
-            }}
-            className="pointer-events-auto flex cursor-pointer items-center gap-1.5 border border-[#cfa041]/55 px-2.5 py-1 text-xs font-bold text-[#e8bd63] shadow-sm transition-colors hover:border-[#e8bd63] hover:bg-[#243330]"
-            style={{ backgroundColor: 'rgba(20, 29, 27, 0.90)' }}
-          >
-            <Activity className="h-3.5 w-3.5 text-[#53b597]" />
-            <span className="font-serif-wuxia tracking-wider">经脉</span>
-            <span className="hidden text-[10px] font-normal text-[#f2ebdc]/70 sm:inline">(M)</span>
-            <span className="tabular-nums text-[10px] text-[#a8f0dc]">
-              {hud.saveProgress.unlockedMeridians.length}/12
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5 landscape-phone:gap-1">
+            <button
+              type="button"
+              tabIndex={-1}
+              data-open-meridian="true"
+              aria-label={meridianLocked ? `经脉修炼 需Lv.${MERIDIAN_UNLOCK_LEVEL} (M)` : '经脉修炼 (M)'}
+              title={meridianLocked ? `经脉系统需角色达到 Lv.${MERIDIAN_UNLOCK_LEVEL} 开启 (M)` : '经脉修炼 (M)'}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenMeridian();
+              }}
+              className={`pointer-events-auto flex cursor-pointer items-center gap-1.5 border px-2.5 py-1 text-xs font-bold shadow-sm transition-colors landscape-phone:gap-1 landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-phone:text-[10px] ${
+                meridianLocked
+                  ? 'border-[#5a6b67]/60 text-[#b7c2be] hover:border-[#cfa041]/60 hover:text-[#e8bd63]'
+                  : 'border-[#cfa041]/55 text-[#e8bd63] hover:border-[#e8bd63] hover:bg-[#243330]'
+              }`}
+              style={{ backgroundColor: 'rgba(20, 29, 27, 0.90)' }}
+            >
+              {meridianLocked ? (
+                <Lock className="h-3.5 w-3.5 text-[#9eb0aa] landscape-phone:h-3 landscape-phone:w-3" aria-hidden="true" />
+              ) : (
+                <Activity className="h-3.5 w-3.5 text-[#53b597] landscape-phone:h-3 landscape-phone:w-3" aria-hidden="true" />
+              )}
+              <span className="font-serif-wuxia tracking-wider">经脉</span>
+              <span className="hidden text-[10px] font-normal text-[#f2ebdc]/70 sm:inline landscape-phone:hidden">(M)</span>
+              <span className={`tabular-nums text-[10px] landscape-phone:text-[9px] ${meridianLocked ? 'text-[#e8bd63]' : 'text-[#a8f0dc]'}`}>
+                {meridianLocked
+                  ? `需Lv.${MERIDIAN_UNLOCK_LEVEL}`
+                  : `${hud.saveProgress.unlockedMeridians.length}/12`}
+              </span>
+            </button>
+
+            <div
+              data-testid="hud-combat-power"
+              title={`当前综合战力评估：${hud.combatPower}（${hud.combatPowerTier}）`}
+              className="tabular-nums flex items-center gap-1 border border-[#cfa041]/40 px-2 py-1 text-[11px] font-bold text-[#e8bd63] landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-phone:text-[10px]"
+              style={{ backgroundColor: 'rgba(20, 29, 27, 0.90)' }}
+            >
+              <Swords className="h-3 w-3 text-[#53b597]" aria-hidden="true" />
+              <span>战力 {hud.combatPower}</span>
+            </div>
+          </div>
           </div>
 
-          {/* Top-Center (Desktop/Wide Tablet): Quiet Region / Wave + Boss Bar */}
-          <div className="hidden flex-col items-center gap-2 text-center lg:flex">
+          {/* Top-Center (Desktop/Wide Tablet & Landscape Phone): Quiet Region / Wave + Boss Bar */}
+          <div className="hidden min-w-0 flex-col items-center gap-2 text-center lg:flex landscape-phone:flex landscape-phone:flex-1 landscape-phone:gap-1">
             <div
-              className="whitespace-nowrap border border-[#cfa041]/35 px-4 py-1 text-[#f2ebdc]"
+              className="whitespace-nowrap border border-[#cfa041]/35 px-4 py-1 text-[#f2ebdc] landscape-phone:max-w-full landscape-phone:truncate landscape-phone:px-2.5 landscape-phone:py-0.5 landscape-phone:text-[11px]"
               style={{ backgroundColor: 'rgba(20, 29, 27, 0.82)' }}
             >
-              <span className="font-serif-wuxia text-sm font-semibold tracking-wider">
+              <span className="font-serif-wuxia text-sm font-semibold tracking-wider landscape-phone:text-[11px]">
                 {hud.arenaName}
               </span>
-              <span className="mx-1.5 text-[11px] text-[#e8bd63]">
-                [Lv.{arenaRange.minLevel}-{arenaRange.maxLevel} · {hud.difficultyLabel} · {hud.difficultyTierLabel}]
+              <span className="mx-1.5 text-[11px] text-[#e8bd63] landscape-phone:mx-1 landscape-phone:text-[10px]">
+                <span className="landscape-phone:hidden">Lv.{arenaRange.minLevel}-{arenaRange.maxLevel} · </span>
+                [{hud.difficultyLabel} · {hud.difficultyTierLabel}]
               </span>
-              <span className="mx-1.5 text-[#cfa041]/60">·</span>
-              <span className="tabular-nums text-xs text-[#f2ebdc]/85">
+              <span className="mx-1.5 text-[#cfa041]/60 landscape-phone:mx-1">·</span>
+              <span className="tabular-nums text-xs text-[#f2ebdc]/85 landscape-phone:text-[10px]">
                 {hud.gameMode === 'endless'
                   ? `无尽 · 第 ${hud.wave} 阵 · 余敌 ${hud.enemiesRemaining}${(hud.endlessBoonIds?.length ?? 0) > 0 ? ` · 心法 ${hud.endlessBoonIds?.length}` : ''}`
                   : `第 ${hud.wave}/${hud.totalWaves} 阵 · 余敌 ${hud.enemiesRemaining}`}
@@ -235,16 +267,16 @@ export function HudOverlay({
 
             {hud.bossName && hud.bossMaxHp && (
               <div
-                className={`w-72 border px-3 py-1.5 sm:w-96 ${
+                className={`w-72 border px-3 py-1.5 sm:w-96 landscape-phone:w-48 landscape-phone:max-w-full landscape-phone:px-2 landscape-phone:py-0.5 ${
                   hud.bossEnraged ? 'border-[#ff6b57]' : 'border-[#df4d3f]/65'
                 }`}
                 style={{ backgroundColor: 'rgba(24, 15, 17, 0.90)' }}
               >
-                <div className="mb-1 flex items-center justify-between gap-2 text-xs text-[#f2ebdc]">
+                <div className="mb-1 flex items-center justify-between gap-2 text-xs text-[#f2ebdc] landscape-phone:mb-0.5 landscape-phone:text-[10px]">
                   <span className="font-serif-wuxia truncate font-bold tracking-wide text-[#ff968a]">
                     {hud.bossName}
                     {hud.bossTitle && (
-                      <span className="ml-1.5 text-[10px] font-normal text-[#f2d892]/85">
+                      <span className="ml-1.5 text-[10px] font-normal text-[#f2d892]/85 landscape-phone:hidden">
                         · {hud.bossTitle}
                       </span>
                     )}
@@ -252,11 +284,11 @@ export function HudOverlay({
                       <span className="ml-1.5 text-[10px] font-bold text-[#ffdf70]">[狂暴]</span>
                     )}
                   </span>
-                  <span className="tabular-nums shrink-0 text-[11px]">
+                  <span className="tabular-nums shrink-0 text-[11px] landscape-phone:text-[10px]">
                     {hud.bossHp}/{hud.bossMaxHp}
                   </span>
                 </div>
-                <div className="h-2.5 w-full overflow-hidden border border-black/60 bg-[#140d0e]">
+                <div className="h-2.5 w-full overflow-hidden border border-black/60 bg-[#140d0e] landscape-phone:h-1.5">
                   <div
                     className="h-full bg-[#df4d3f]"
                     style={{
@@ -265,7 +297,7 @@ export function HudOverlay({
                   />
                 </div>
                 {hud.bossMaxPosture && (
-                  <div className="mt-1 h-1 w-full bg-[#1a1314]">
+                  <div className="mt-1 h-1 w-full bg-[#1a1314] landscape-phone:mt-0.5">
                     <div
                       className="h-full bg-[#e8bd63]"
                       style={{
@@ -279,7 +311,7 @@ export function HudOverlay({
 
             {hud.activeNotice && (
               <div
-                className="font-serif-wuxia border border-[#e8bd63]/50 px-4 py-1 text-sm tracking-wider text-[#f2d892]"
+                className="font-serif-wuxia border border-[#e8bd63]/50 px-4 py-1 text-sm tracking-wider text-[#f2d892] landscape-phone:max-w-full landscape-phone:truncate landscape-phone:px-2.5 landscape-phone:py-0.5 landscape-phone:text-[10px]"
                 style={{ backgroundColor: 'rgba(20, 29, 27, 0.88)' }}
               >
                 {hud.activeNotice}
@@ -288,7 +320,7 @@ export function HudOverlay({
           </div>
 
           {/* Top-Right Desktop Strip */}
-          <div className="pointer-events-auto hidden items-center gap-1.5 lg:flex">
+          <div className="pointer-events-auto hidden items-center gap-1.5 lg:flex landscape-phone:hidden">
             <HudUtilButton
               label="行囊装备 (B)"
               short={hud.bagCount > 0 ? `${hud.bagCount}` : '装'}
@@ -338,6 +370,18 @@ export function HudOverlay({
               icon={hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             />
             <HudUtilButton
+              label="全屏模式"
+              onClick={() => {
+                if (typeof document === 'undefined') return;
+                if (!document.fullscreenElement) {
+                  void document.documentElement.requestFullscreen?.().catch(() => {});
+                } else {
+                  void document.exitFullscreen?.().catch(() => {});
+                }
+              }}
+              icon={<Maximize className="h-4 w-4" />}
+            />
+            <HudUtilButton
               label="暂停 (Esc)"
               onClick={onTogglePause}
               icon={<Pause className="h-4 w-4" />}
@@ -345,7 +389,7 @@ export function HudOverlay({
           </div>
 
           {/* Top-Right Mobile / Landscape Phone Compact Strip */}
-          <div className="pointer-events-auto relative flex items-center gap-1 lg:hidden">
+          <div className="pointer-events-auto relative flex shrink-0 items-center gap-1 lg:hidden landscape-phone:flex">
             <HudUtilButton
               label="行囊装备 (B)"
               short={hud.bagCount > 0 ? `${hud.bagCount}` : '装'}
@@ -367,6 +411,19 @@ export function HudOverlay({
               icon={hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             />
             <HudUtilButton
+              label="全屏模式"
+              compact
+              onClick={() => {
+                if (typeof document === 'undefined') return;
+                if (!document.fullscreenElement) {
+                  void document.documentElement.requestFullscreen?.().catch(() => {});
+                } else {
+                  void document.exitFullscreen?.().catch(() => {});
+                }
+              }}
+              icon={<Maximize className="h-4 w-4" />}
+            />
+            <HudUtilButton
               label="暂停 (Esc)"
               compact
               onClick={onTogglePause}
@@ -374,10 +431,16 @@ export function HudOverlay({
             />
 
             {mobileMenuOpen && (
-              <div className="absolute right-0 top-11 z-30 w-44 border border-[#cfa041]/55 bg-[#151e1c]/95 p-1.5 shadow-xl">
+              <div className="wuxia-scroll absolute right-0 top-11 z-30 max-h-[75dvh] w-44 overflow-y-auto border border-[#cfa041]/55 bg-[#151e1c]/95 p-1.5 shadow-xl landscape-phone:top-9">
                 <MobileMenuItem
-                  icon={<Activity className="h-4 w-4 text-[#e8bd63]" />}
-                  label="经脉修炼"
+                  icon={
+                    meridianLocked ? (
+                      <Lock className="h-4 w-4 text-[#9eb0aa]" />
+                    ) : (
+                      <Activity className="h-4 w-4 text-[#e8bd63]" />
+                    )
+                  }
+                  label={meridianLocked ? `经脉修炼 (Lv.${MERIDIAN_UNLOCK_LEVEL}开启)` : '经脉修炼'}
                   onClick={() => handleMobileItem(onOpenMeridian)}
                 />
                 <MobileMenuItem
@@ -415,8 +478,8 @@ export function HudOverlay({
           </div>
         </div>
 
-        {/* Mobile & Landscape Wave / Boss / Notice sub-row */}
-        <div className="flex flex-col items-center gap-1 lg:hidden">
+        {/* Portrait Mobile Wave / Boss / Notice sub-row (landscape phones use top-center above) */}
+        <div className="flex flex-col items-center gap-1 lg:hidden landscape-phone:hidden">
           <div
             className="whitespace-nowrap border border-[#cfa041]/30 px-2.5 py-0.5 text-[11px] text-[#f2ebdc]"
             style={{ backgroundColor: 'rgba(20, 29, 27, 0.78)' }}
@@ -475,14 +538,14 @@ export function HudOverlay({
 
       {/* Right-Edge Calligraphy Combo Pop (only visible at >= 2 hits) */}
       {hud.combo >= 2 && (
-        <div className="pointer-events-none fixed right-4 top-28 text-right sm:right-6 sm:top-24">
+        <div className="pointer-events-none fixed right-4 top-28 text-right sm:right-6 sm:top-24 landscape-phone:right-3 landscape-phone:top-12">
           <div
-            className="font-calligraphy tabular-nums text-4xl leading-none text-[#e8bd63] sm:text-5xl"
+            className="font-calligraphy tabular-nums text-4xl leading-none text-[#e8bd63] sm:text-5xl landscape-phone:text-3xl"
             style={{ textShadow: '0 3px 0 #121817, 0 0 18px rgba(232,189,99,0.45)' }}
           >
             {hud.combo}
           </div>
-          <div className="font-serif-wuxia mt-0.5 text-xs font-bold tracking-[0.22em] text-[#f2ebdc] sm:text-sm">
+          <div className="font-serif-wuxia mt-0.5 text-xs font-bold tracking-[0.22em] text-[#f2ebdc] sm:text-sm landscape-phone:text-[10px]">
             连击
           </div>
         </div>
@@ -508,7 +571,7 @@ export function HudOverlay({
           <div className="pointer-events-auto flex items-end gap-1.5">
             <SkillSlot
               hotkey="J"
-              name={sect.attackStyle === 'ranged' ? '太极剑气' : '连击剑招'}
+              name={sect.attackStyle === 'ranged' ? '玄气剑芒' : '连击剑招'}
               sub={sect.attackStyle === 'ranged' ? '远程' : '四段'}
               ready={true}
               onClick={() => onSkillAction('attack')}

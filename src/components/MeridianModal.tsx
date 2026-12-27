@@ -1,7 +1,13 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
-import { MERIDIAN_NODES, canUnlockMeridian, getEffectiveMeridianCost } from '../game/data/meridians';
+import { Lock, X } from 'lucide-react';
+import {
+  MERIDIAN_NODES,
+  MERIDIAN_UNLOCK_LEVEL,
+  canUnlockMeridian,
+  getEffectiveMeridianCost,
+} from '../game/data/meridians';
 import { getRealmLabel } from '../game/data/sects';
+import { getPlayerLevel } from '../game/engine/levelSystem';
 import { HudSnapshot } from '../game/types';
 
 interface MeridianModalProps {
@@ -25,10 +31,12 @@ export function MeridianModal({ hud, onUnlock, onClose }: MeridianModalProps) {
   const [selectedId, setSelectedId] = useState<string>(MERIDIAN_NODES[0].id);
   const [feedback, setFeedback] = useState<string>('');
   const unlocked = hud.saveProgress.unlockedMeridians;
+  const playerLvl = getPlayerLevel(hud.totalXp);
+  const unlockedByLevel = playerLvl >= MERIDIAN_UNLOCK_LEVEL;
   const selectedNode = MERIDIAN_NODES.find((n) => n.id === selectedId) ?? MERIDIAN_NODES[0];
   const currentCost = getEffectiveMeridianCost(selectedNode, unlocked.length);
   const costMultiplier = Math.pow(2, unlocked.length);
-  const check = canUnlockMeridian(selectedNode.id, unlocked, hud.xp);
+  const check = canUnlockMeridian(selectedNode.id, unlocked, hud.xp, playerLvl);
 
   const handleBreakthrough = () => {
     const res = onUnlock(selectedNode.id);
@@ -41,20 +49,20 @@ export function MeridianModal({ hud, onUnlock, onClose }: MeridianModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center p-4"
+      className="fixed inset-0 z-30 flex items-center justify-center p-4 landscape-phone:p-2"
       style={{ backgroundColor: 'rgba(12, 18, 17, 0.80)' }}
       role="dialog"
       aria-modal="true"
       aria-label="经脉修炼"
     >
-      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-3xl overflow-y-auto border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#cfa041]/25 px-5 py-3.5">
+      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-3xl overflow-y-auto border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[95dvh]">
+        <div className="flex items-center justify-between border-b border-[#cfa041]/25 px-5 py-3.5 landscape-phone:px-4 landscape-phone:py-2">
           <div>
-            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e8bd63]">
+            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e8bd63] landscape-phone:text-base">
               奇经八脉 · 经脉修炼
             </h2>
-            <p className="tabular-nums text-xs text-[#b7c2be]">
-              当前境界：{getRealmLabel(hud.xp, unlocked.length)} · 可用修为 {hud.xp} · 已通 {unlocked.length}/{MERIDIAN_NODES.length} 穴
+            <p className="tabular-nums text-xs text-[#b7c2be] landscape-phone:text-[11px]">
+              当前等级 Lv.{playerLvl} · 境界：{getRealmLabel(hud.totalXp, unlocked.length)} · 可用修为 {hud.xp} · 已通 {unlocked.length}/{MERIDIAN_NODES.length} 穴
             </p>
           </div>
           <button
@@ -67,10 +75,22 @@ export function MeridianModal({ hud, onUnlock, onClose }: MeridianModalProps) {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2">
+        {!unlockedByLevel && (
+          <div
+            data-testid="meridian-level-lock-banner"
+            className="mx-5 mt-4 flex items-center gap-2 border border-[#cfa041]/45 bg-[#242016] px-3.5 py-2.5 text-xs text-[#f2d892] landscape-phone:mx-4 landscape-phone:mt-2.5 landscape-phone:py-1.5 landscape-phone:text-[11px]"
+          >
+            <Lock className="h-4 w-4 shrink-0 text-[#e8bd63]" aria-hidden="true" />
+            <span>
+              经脉系统将在 <strong className="text-[#e8bd63]">Lv.{MERIDIAN_UNLOCK_LEVEL}</strong> 开启（当前 Lv.{playerLvl}，还差 {MERIDIAN_UNLOCK_LEVEL - playerLvl} 级）；开启后冲穴仅消耗「可用修为」，不会降低角色等级。
+            </span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 p-5 md:grid-cols-2 landscape-phone:grid-cols-2 landscape-phone:gap-3 landscape-phone:p-3">
           {/* Interactive SVG Human Meridian Chart */}
-          <div className="flex items-center justify-center border border-[#cfa041]/20 bg-[#121918] p-3">
-            <svg viewBox="0 0 300 390" className="h-80 w-auto" aria-label="人体经脉穴位图">
+          <div className="flex items-center justify-center border border-[#cfa041]/20 bg-[#121918] p-3 landscape-phone:p-2">
+            <svg viewBox="0 0 300 390" className="h-80 w-auto landscape-phone:h-52" aria-label="人体经脉穴位图">
               {/* Stylized silhouette outline */}
               <g fill="none" stroke="rgba(242, 235, 220, 0.16)" strokeWidth="2">
                 <circle cx="150" cy="70" r="28" />
@@ -101,7 +121,7 @@ export function MeridianModal({ hud, onUnlock, onClose }: MeridianModalProps) {
               {MERIDIAN_NODES.map((node) => {
                 const isUnlocked = unlocked.includes(node.id);
                 const isSelected = node.id === selectedId;
-                const ready = canUnlockMeridian(node.id, unlocked, hud.xp).ok;
+                const ready = canUnlockMeridian(node.id, unlocked, hud.xp, playerLvl).ok;
                 return (
                   <g
                     key={node.id}
@@ -190,7 +210,7 @@ export function MeridianModal({ hud, onUnlock, onClose }: MeridianModalProps) {
                     : check.reason}
               </button>
               <p className="text-[11px] text-[#9aa8a3]">
-                提示：每贯通一穴，后续所有穴位所需修为翻倍；击敌、招架弹反、任务与奇遇皆可获得修为。
+                提示：角色达到 Lv.{MERIDIAN_UNLOCK_LEVEL} 开启经脉；冲穴仅消耗可用修为，不会降低角色等级。每贯通一穴，后续穴位所需修为翻倍。
               </p>
             </div>
           </div>

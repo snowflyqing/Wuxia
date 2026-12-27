@@ -4,7 +4,7 @@ export const STORY_QUESTS: QuestDef[] = [
   {
     id: 'q_first_blood',
     chapter: '第一回 · 初出茅庐',
-    title: '思过崖驱寇',
+    title: '断崖驱寇',
     summary: '在江湖比武中击败 4 名来犯山贼刀客，扬本门声威。',
     kind: 'kills',
     target: 4,
@@ -47,7 +47,7 @@ export const STORY_QUESTS: QuestDef[] = [
   },
   {
     id: 'q_boss_duel',
-    chapter: '第五回 · 华山论剑',
+    chapter: '第五回 · 苍岳问剑',
     title: '力挫魔教长老',
     summary: '突破重围并在终局击败坐镇比武台的宗师级 Boss。',
     kind: 'boss',
@@ -61,10 +61,10 @@ export const STORY_QUESTS: QuestDef[] = [
 export const QIYU_EVENTS: QiyuEventDef[] = [
   {
     id: 'qiyu_siguo_wall',
-    title: '思过崖石壁残卷',
-    location: '华山绝壁 · 幽谷石窟',
+    title: '断崖石壁残卷',
+    location: '苍岳绝壁 · 幽谷石窟',
     prose:
-      '石苔褪去之处，竟刻有五岳剑派失传的破招残图。石隙深处隐约藏有前人佩剑，亦或暗藏防盗机括。',
+      '石苔褪去之处，竟刻有中原剑宗失传的破招残图。石隙深处隐约藏有前人佩剑，亦或暗藏防盗机括。',
     choices: [
       {
         id: 'comprehend',
@@ -109,7 +109,7 @@ export const QIYU_EVENTS: QiyuEventDef[] = [
   {
     id: 'qiyu_drunken_beggar',
     title: '古松下的醉酒老丐',
-    location: '桃花林渡 · 晚风古道',
+    location: '绯樱渡口 · 晚风古道',
     prose:
       '一名衣衫褴褛的老丐倚松独酌，随手抛出一只温热酒葫芦与旧布囊：“小子，敢接老朽一招试酒，囊中宝物便归你！”',
     choices: [
@@ -146,13 +146,13 @@ export const QIYU_EVENTS: QiyuEventDef[] = [
   {
     id: 'qiyu_jade_ape',
     title: '幽涧灵猿赠经',
-    location: '聚贤庄后山 · 飞瀑潭边',
+    location: '啸风庄后山 · 飞瀑潭边',
     prose:
-      '月色洒在飞瀑之上，一只通体雪白的灵猿捧着旧经卷与玄铁古盒蹲坐礁石上，洞口幽暗处似有寒气与毒瘴渗出。',
+      '月色洒在飞瀑之上，一只通体雪白的灵猿捧着旧经卷与乌钢古盒蹲坐礁石上，洞口幽暗处似有寒气与毒瘴渗出。',
     choices: [
       {
         id: 'absorb_yang',
-        label: '就地吐纳九阳心法',
+        label: '就地吐纳赤曜心法',
         detail: '气血 +45 · 真气回满 · 生命上限永久 +20 · 25%几率真气逆行(-12~22)',
         xpGain: 90,
         silverGain: 0,
@@ -161,7 +161,7 @@ export const QIYU_EVENTS: QiyuEventDef[] = [
         hpLossRange: [12, 22],
         neiliRefill: true,
         permanentBonus: { maxHpFlat: 20, neiliRegenFlat: 1.5 },
-        buffLabel: '九阳护体',
+        buffLabel: '赤曜护体',
       },
       {
         id: 'cave_treasure',
@@ -181,14 +181,14 @@ export const QIYU_EVENTS: QiyuEventDef[] = [
   },
   {
     id: 'qiyu_ancient_tomb',
-    title: '古冢玄铁兵匣',
+    title: '古冢乌钢兵匣',
     location: '秘境石阶 · 前朝剑冢',
     prose:
-      '苔痕斑驳的石台之下封着一口玄铁古匣，匣面龙纹隐隐泛光，四周石缝却残留着历代盗宝者触发毒弩的旧痕。',
+      '苔痕斑驳的石台之下封着一口乌钢古匣，匣面龙纹隐隐泛光，四周石缝却残留着历代盗宝者触发毒弩的旧痕。',
     choices: [
       {
         id: 'pry_coffer',
-        label: '以内劲强震撬开玄铁匣',
+        label: '以内劲强震撬开乌钢匣',
         detail: '修为 +140 · 银两 +75 · 75%几率掉落精良神兵 · 50%几率触发毒针暗伤(-20~34)',
         xpGain: 140,
         silverGain: 75,
@@ -225,14 +225,14 @@ export const QIYU_EVENTS: QiyuEventDef[] = [
   },
   {
     id: 'qiyu_bright_altar',
-    title: '光明顶圣火残薪',
-    location: '光明顶 · 圣火祭坛',
+    title: '赤霄坛烈焰残薪',
+    location: '赤霄古坛 · 祭坛余烬',
     prose:
-      '残火之中竟埋着一枚赤铜火令，令身刻有明教护法口诀。火气灼人，强取恐遭烈焰反噬。',
+      '残火之中竟埋着一枚赤铜火令，令身刻有赤霄教护法口诀。火气灼人，强取恐遭烈焰反噬。',
     choices: [
       {
         id: 'temper_blade',
-        label: '引圣火淬炼兵锋',
+        label: '引坛火淬炼兵锋',
         detail: '修为 +135 · 招式威力永久 +7% · 35%几率火毒灼伤(-14~24)',
         xpGain: 135,
         silverGain: 40,
@@ -244,21 +244,21 @@ export const QIYU_EVENTS: QiyuEventDef[] = [
       },
       {
         id: 'collect_ember',
-        label: '收拢圣火令稳妥离去',
+        label: '收拢赤霄令稳妥离去',
         detail: '修为 +85 · 银两 +100 · 内力瞬满 · 30%几率寻得护甲',
         xpGain: 85,
         silverGain: 100,
         hpDelta: 0,
         equipDropChance: 0.3,
         neiliRefill: true,
-        buffLabel: '明火护身',
+        buffLabel: '赤焰护身',
       },
     ],
   },
   {
     id: 'qiyu_blackwood_loom',
-    title: '黑木崖绣坊遗针',
-    location: '黑木崖 · 暗阁回廊',
+    title: '断云崖绣坊遗针',
+    location: '断云崖 · 暗阁回廊',
     prose:
       '绣架之上留着半幅未竟的红绸与数枚淬光银针，阁外松风萧瑟，似有暗哨潜伏。',
     choices: [
@@ -287,10 +287,10 @@ export const QIYU_EVENTS: QiyuEventDef[] = [
   },
   {
     id: 'qiyu_shaolin_bell',
-    title: '藏经阁古钟余韵',
-    location: '少林寺 · 藏经阁檐下',
+    title: '梵音阁古钟余韵',
+    location: '古刹 · 梵音阁檐下',
     prose:
-      '一阵山风拂过百年古钟，浑厚梵音荡开胸臆。钟座石缝里隐隐露出一卷泛黄经笺。',
+      '一阵山风拂过百年古钟，浑厚钟声荡开胸臆。钟座石缝里隐隐露出一卷泛黄经笺。',
     choices: [
       {
         id: 'listen_bell',

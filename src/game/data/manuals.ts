@@ -37,13 +37,13 @@ export interface ManualFragmentDrop {
 export const MANUAL_FRAGMENT_INDICES = [1, 2, 3, 4, 5] as const;
 
 export const ULTIMATE_MANUALS: UltimateManualDef[] = [
-  // Map 1: 华山论剑台 (笑傲江湖)
+  // Map 1: 苍岳问剑台
   {
     id: 'zixia_shengong',
-    name: '紫霞神功',
+    name: '烟岚真经',
     arenaId: 'huashan_peak',
-    arenaName: '华山论剑台',
-    desc: '紫霞护体震荡八方，重创并击退群敌，同时回复 28 点气血。',
+    arenaName: '苍岳问剑台',
+    desc: '烟岚护体震荡八方，重创并击退群敌，同时回复 28 点气血。',
     effectType: 'purple_aura',
     neiliCost: 58,
     cooldown: 9.0,
@@ -52,10 +52,10 @@ export const ULTIMATE_MANUALS: UltimateManualDef[] = [
   },
   {
     id: 'dugu_jiujian',
-    name: '独孤九剑',
+    name: '破虚九式',
     arenaId: 'huashan_peak',
-    arenaName: '华山论剑台',
-    desc: '无招胜有招！化作破剑流光贯穿前方群敌，必定触发暴击破绽。',
+    arenaName: '苍岳问剑台',
+    desc: '以意破招！化作破虚流光贯穿前方群敌，必定触发暴击破绽。',
     effectType: 'nine_swords',
     neiliCost: 62,
     cooldown: 8.5,
@@ -63,12 +63,12 @@ export const ULTIMATE_MANUALS: UltimateManualDef[] = [
     accentColor: '#e0f4ff',
   },
 
-  // Map 2: 桃花林渡口 (射雕英雄传)
+  // Map 2: 绯樱渡口
   {
     id: 'tanzhi_shentong',
-    name: '弹指神通',
+    name: '飞石惊星',
     arenaId: 'peach_blossom',
-    arenaName: '桃花林渡口',
+    arenaName: '绯樱渡口',
     desc: '凌空连弹五道破空指劲，扇形穿透远距群敌造成高额伤害。',
     effectType: 'finger_fan',
     neiliCost: 56,
@@ -78,10 +78,10 @@ export const ULTIMATE_MANUALS: UltimateManualDef[] = [
   },
   {
     id: 'luoying_zhang',
-    name: '落英神剑掌',
+    name: '飞花掠影掌',
     arenaId: 'peach_blossom',
-    arenaName: '桃花林渡口',
-    desc: '落英缤纷化作双环掌风，横扫周身所有敌人并大幅震退。',
+    arenaName: '绯樱渡口',
+    desc: '飞花缤纷化作双环掌风，横扫周身所有敌人并大幅震退。',
     effectType: 'petal_burst',
     neiliCost: 60,
     cooldown: 9.0,
@@ -89,13 +89,13 @@ export const ULTIMATE_MANUALS: UltimateManualDef[] = [
     accentColor: '#ffc4d4',
   },
 
-  // Map 3: 聚贤庄庭院 (天龙八部)
+  // Map 3: 啸风山庄
   {
     id: 'xianglong_zhang',
-    name: '降龙十八掌',
+    name: '撼岳十八掌',
     arenaId: 'juxian_hall',
-    arenaName: '聚贤庄庭院',
-    desc: '亢龙有悔！轰出双道金龙巨掌波，超强击退并重创前方敌阵。',
+    arenaName: '啸风山庄',
+    desc: '气吞山岳！轰出双道金罡巨掌波，超强击退并重创前方敌阵。',
     effectType: 'dragon_burst',
     neiliCost: 70,
     cooldown: 9.5,
@@ -104,10 +104,10 @@ export const ULTIMATE_MANUALS: UltimateManualDef[] = [
   },
   {
     id: 'douzhuan_xingyi',
-    name: '斗转星移',
+    name: '星旋借力',
     arenaId: 'juxian_hall',
-    arenaName: '聚贤庄庭院',
-    desc: '以彼之道还施彼身！反弹周围所有暗器并爆发星移冲击波。',
+    arenaName: '啸风山庄',
+    desc: '借势返虚！反弹周围所有暗器并爆发星旋冲击波。',
     effectType: 'star_reflect',
     neiliCost: 60,
     cooldown: 9.0,
@@ -115,13 +115,13 @@ export const ULTIMATE_MANUALS: UltimateManualDef[] = [
     accentColor: '#cfe5ff',
   },
 
-  // Map 4: 光明顶圣坛 (倚天屠龙记)
+  // Map 4: 赤霄古坛
   {
     id: 'jiuyang_shengong',
-    name: '九阳神功',
+    name: '赤曜心经',
     arenaId: 'bright_summit',
-    arenaName: '光明顶圣坛',
-    desc: '炽烈九阳轰然爆发，灼烧四周群敌，并恢复 40 气血与 25 内力。',
+    arenaName: '赤霄古坛',
+    desc: '炽烈赤曜轰然爆发，灼烧四周群敌，并恢复 40 气血与 25 内力。',
     effectType: 'solar_nova',
     neiliCost: 66,
     cooldown: 10.5,
@@ -130,10 +130,10 @@ export const ULTIMATE_MANUALS: UltimateManualDef[] = [
   },
   {
     id: 'qiankun_danuoyi',
-    name: '乾坤大挪移',
+    name: '移山换影',
     arenaId: 'bright_summit',
-    arenaName: '光明顶圣坛',
-    desc: '扭转乾坤将群敌牵引聚拢至身前，随即轰然炸裂震伤全员。',
+    arenaName: '赤霄古坛',
+    desc: '逆转气机将群敌牵引聚拢至身前，随即轰然炸裂震伤全员。',
     effectType: 'cosmos_vortex',
     neiliCost: 64,
     cooldown: 9.5,
@@ -141,12 +141,12 @@ export const ULTIMATE_MANUALS: UltimateManualDef[] = [
     accentColor: '#fff2b8',
   },
 
-  // Map 5: 黑木崖绝顶 (笑傲江湖·黑木崖)
+  // Map 5: 断云崖顶
   {
     id: 'kuihua_baodian',
-    name: '葵花宝典',
+    name: '绯影绣卷',
     arenaId: 'black_wood_cliff',
-    arenaName: '黑木崖绝顶',
+    arenaName: '断云崖顶',
     desc: '身形如鬼魅疾突，同时甩出七枚红影绣针横扫全场必定暴击。',
     effectType: 'sunflower_rush',
     neiliCost: 68,
@@ -156,9 +156,9 @@ export const ULTIMATE_MANUALS: UltimateManualDef[] = [
   },
   {
     id: 'xixing_dafa',
-    name: '吸星大法',
+    name: '噬元魔录',
     arenaId: 'black_wood_cliff',
-    arenaName: '黑木崖绝顶',
+    arenaName: '断云崖顶',
     desc: '强行吸聚周围敌人并汲取生机气血，命中越多回复越高。',
     effectType: 'star_absorb',
     neiliCost: 66,
@@ -167,13 +167,13 @@ export const ULTIMATE_MANUALS: UltimateManualDef[] = [
     accentColor: '#ff9eb8',
   },
 
-  // Map 6: 少林藏经阁 (天龙八部·少室山)
+  // Map 6: 古刹梵音阁
   {
     id: 'yijin_jing',
-    name: '易筋经',
+    name: '淬骨禅经',
     arenaId: 'shaolin_pavilion',
-    arenaName: '少林藏经阁',
-    desc: '无上金刚护体真气！巨幅震退群敌并立即回复 65 点气血。',
+    arenaName: '古刹梵音阁',
+    desc: '无相护体真气！巨幅震退群敌并立即回复 65 点气血。',
     effectType: 'diamond_shield',
     neiliCost: 72,
     cooldown: 11.0,
@@ -182,9 +182,9 @@ export const ULTIMATE_MANUALS: UltimateManualDef[] = [
   },
   {
     id: 'liumai_shenjian',
-    name: '六脉神剑',
+    name: '六曜剑气',
     arenaId: 'shaolin_pavilion',
-    arenaName: '少林藏经阁',
+    arenaName: '古刹梵音阁',
     desc: '六道无形剑气扇形破空齐射，贯穿全场造成毁灭性暴击。',
     effectType: 'six_veins',
     neiliCost: 74,

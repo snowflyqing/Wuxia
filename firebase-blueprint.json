@@ -39,6 +39,14 @@
           "type": "integer",
           "description": "Difficulty tier (1-3) for the recorded peak run."
         },
+        "level": {
+          "type": "integer",
+          "description": "Peak martial artist character level achieved (1-60)."
+        },
+        "combatPower": {
+          "type": "integer",
+          "description": "Peak evaluated combat power score across stats, meridians, manuals, and gear."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -58,6 +66,8 @@
         "bestEndlessWave",
         "bestCombo",
         "difficultyTier",
+        "level",
+        "combatPower",
         "createdAt",
         "updatedAt"
       ]

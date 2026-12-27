@@ -21,10 +21,10 @@
 
 **核心特色**
 - **四大门派，截然不同的战斗手感**
-  - **华山派（紫霞剑意）**：灵动破招流，对破绽/眩晕敌人伤害 +28%；惊鸿三刺、漫天落英穿插疾刺。
-  - **武当派（太极借力）**：远程控场流，完美弹反额外回气并反震剑气；两仪剑气减速、八卦剑阵弹飞飞镖。
-  - **丐帮（铜骨烈酒）**：刚猛爆发流，低血量伤害 +25%；绊马棍势眩晕击飞、怒龙裂地双环震地。
-  - **峨眉派（莲华生机）**：高频游走流，四段重击命中回复气血；穿花飞针提速、金顶佛光晕敌回血。
+  - **苍岳剑宗（烟岚剑意）**：灵动破招流，对破绽/眩晕敌人伤害 +28%；惊鸿三刺、飞花千刃穿插疾刺。
+  - **栖云观（太虚借力）**：远程控场流，完美弹反额外回气并反震剑气；清浊双波减速、天枢星阵弹飞飞镖。
+  - **四海帮（铁骨烈酒）**：刚猛爆发流，低血量伤害 +25%；绊马棍势眩晕击飞、怒龙裂地双环震地。
+  - **绯莲阁（绯莲生机）**：高频游走流，四段重击命中回复气血；穿花飞针提速、绯莲净华晕敌回血。
 - **扎实动作手感与战术互动**
   - 2.5D 轻功跃起可**凌空重斩**砸地，亦可纵身跃过首领地面震荡波触发「凌空闪避」。
   - 招架弹反触发「破招反击」黄金窗口；击退敌人撞击擂台火盆可引燃灼烧，击碎木箱/酒坛可掉落丹药与碎银。
@@ -62,7 +62,7 @@
 **Blade Shadow** is a responsive top-down Chinese ink-wash (Shuimo) Wuxia action RPG built for crisp combat feel. Choose from **4 distinct martial sects**, weave **3 built-in active skills** with parries and aerial qinggong slams, and battle **18 unique bosses** across 6 chapters — or test your limits in an isolated **Endless Mode** featuring roguelike boon drafts every 3 waves.
 
 **Key Features**
-- **4 Distinct Sects & Kits**: Huashan (precision punish), Wudang (ranged Taiji control & Bagua array), Gaibang (high-HP heavy knockback & ground shatter), and Emei (agile needles & lotus sustain). Each sect comes with a unique passive, 3 active skills (`[H]`, `[K]`, `[Y]`), plus unlockable Supreme Manual ultimates (`[I]`).
+- **4 Distinct Sects & Kits**: Cangyue Sword Sect (precision punish), Qiyun Temple (ranged control & Celestial Pivot array), Sihai Guild (high-HP heavy knockback & ground shatter), and Feilian Pavilion (agile needles & crimson-lotus sustain). Each sect comes with a unique passive, 3 active skills (`[H]`, `[K]`, `[Y]`), plus unlockable Supreme Manual ultimates (`[I]`).
 - **Tactical Combat Feel**: Perfect-parry riposte windows, airborne **Qinggong Dive Slams** (`Space` + `J`), jumpable ground shockwaves, interactive arena braziers (burn DoT on knockback), and destructible supply crates/wine jars.
 - **18 Signature Bosses**: Distinct attack patterns including phantom clones, counter-stance flashes, multi-thrusts, and expanding shockwave rings.
 - **Endless Roguelike Mode**: Fresh isolated progression per run with stackable 3-choice martial boon drafts every 3 waves.

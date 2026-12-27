@@ -505,6 +505,7 @@ export interface ActorEntity extends ActorPhysics {
 export interface SaveProgress {
   sectId: SectId;
   xp: number;
+  totalXp: number;
   silver: number;
   sectRep: number;
   unlockedMeridians: string[];
@@ -556,9 +557,12 @@ export interface HudSnapshot {
   neili: number;
   maxNeili: number;
   xp: number;
+  totalXp: number;
   silver: number;
   sectRep: number;
   realmLabel: string;
+  combatPower: number;
+  combatPowerTier: string;
   combo: number;
   bestCombo: number;
   score: number;

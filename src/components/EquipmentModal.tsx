@@ -17,6 +17,7 @@ import {
   getManualFragmentCounts,
 } from '../game/data/manuals';
 import {
+  CRAFT_LEVEL_TIERS,
   CRAFT_RECIPES,
   MATERIALS,
   MATERIAL_BY_ID,
@@ -24,11 +25,13 @@ import {
   canAffordMaterials,
   computeEnhancedBonuses,
   formatSlotLabel,
+  getCraftRecipe,
   getEnhanceRecipe,
   getSalvageMaterialId,
 } from '../game/data/materials';
 import { computeEquipmentResonance } from '../game/data/gameplayContent';
 import { ARENA_LEVEL_RANGES, getPlayerLevel } from '../game/engine/levelSystem';
+import { computeCombatPower } from '../game/engine/combatPower';
 import { EquipSlot, EquipmentItem, HudSnapshot, ItemRarity } from '../game/types';
 
 interface EquipmentModalProps {
@@ -40,7 +43,11 @@ interface EquipmentModalProps {
   onSalvageCommon: () => number;
   onSalvageRareAndBelow: () => number;
   onForge: () => { ok: boolean; item?: EquipmentItem; reason?: string };
-  onCraft: (tier: ItemRarity, slot: EquipSlot | 'random') => { ok: boolean; item?: EquipmentItem; reason?: string };
+  onCraft: (tier: ItemRarity, slot: EquipSlot | 'random', targetLevel?: number) => {
+    ok: boolean;
+    item?: EquipmentItem;
+    reason?: string;
+  };
   onEnhance: (itemId: string) => { ok: boolean; item?: EquipmentItem; reason?: string };
   onSynthesizeManual: (manualId: string) => { ok: boolean; manual?: UltimateManualDef; reason?: string };
   onEquipManual: (manualId: string | null) => void;
@@ -82,8 +89,12 @@ export function EquipmentModal({
   const readyToSynthCount = ULTIMATE_MANUALS.filter(
     (m) => canSynthesizeManual(manualFragments, ownedManualIds, m.id).ok
   ).length;
-  const playerLvl = getPlayerLevel(hud.xp);
+  const playerLvl = getPlayerLevel(hud.totalXp);
+  const powerEval = computeCombatPower(hud.saveProgress);
   const arenaRange = ARENA_LEVEL_RANGES[hud.arenaId];
+  const defaultCraftLevel =
+    [...CRAFT_LEVEL_TIERS].reverse().find((lvl) => lvl <= arenaRange.maxLevel) ?? 5;
+  const [craftLevel, setCraftLevel] = useState<number>(defaultCraftLevel);
   const filtered = filter === 'all' ? inventory : inventory.filter((i) => i.slot === filter);
   const totalBonuses = formatBonusesList(aggregateEquipmentBonuses(equipped));
   const resonance = computeEquipmentResonance(equipped);
@@ -102,7 +113,7 @@ export function EquipmentModal({
     enhanceableEntries.find((e) => e.item.id === selectedEnhanceId) ?? enhanceableEntries[0] ?? null;
 
   const handleCraft = (tier: ItemRarity) => {
-    const res = onCraft(tier, craftSlot);
+    const res = onCraft(tier, craftSlot, craftLevel);
     if (res.ok && res.item) {
       setLastCrafted(res.item);
       setFeedback(`打造成功：Lv.${res.item.level ?? 1} ${RARITY_META[res.item.rarity].label}「${res.item.name}」！`);
@@ -141,7 +152,7 @@ export function EquipmentModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-4"
+      className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-4 landscape-phone:p-1.5"
       style={{ backgroundColor: 'rgba(12, 18, 17, 0.80)' }}
       role="dialog"
       aria-modal="true"
@@ -150,9 +161,9 @@ export function EquipmentModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[96dvh]">
         {/* Sticky Header */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[#cfa041]/25 bg-[#17201e] px-3.5 py-3 sm:px-5 sm:py-3.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[#cfa041]/25 bg-[#17201e] px-3.5 py-3 sm:px-5 sm:py-3.5 landscape-phone:px-3 landscape-phone:py-1.5">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <button
               type="button"
@@ -167,7 +178,7 @@ export function EquipmentModal({
                 神兵宝甲 · 武林秘笈
               </h2>
               <p className="tabular-nums truncate text-[11px] text-[#b7c2be] sm:text-xs">
-                等级 Lv.{playerLvl} · 碎银 {hud.silver} · 当前掉落 Lv.{arenaRange.minLevel}-{arenaRange.maxLevel} · 已习秘笈 {ownedManualIds.length}/{ULTIMATE_MANUALS.length}
+                等级 Lv.{playerLvl} · 战力 {powerEval.total}（{powerEval.tierLabel}） · 碎银 {hud.silver} · 已习秘笈 {ownedManualIds.length}/{ULTIMATE_MANUALS.length}
               </p>
             </div>
           </div>
@@ -194,7 +205,7 @@ export function EquipmentModal({
         </div>
 
         {/* Mode Tabs: 神兵装备 / 锻造工坊 / 武林秘笈 */}
-        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[#cfa041]/25 bg-[#121918] px-3.5 py-2 sm:px-5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[#cfa041]/25 bg-[#121918] px-3.5 py-2 sm:px-5 landscape-phone:px-3 landscape-phone:py-1">
           <button
             type="button"
             onClick={() => setModalTab('gear')}
@@ -266,7 +277,7 @@ export function EquipmentModal({
 
         {/* Forge Workshop Tab: Materials + Crafting + Enhancement (+1 to +5) */}
         {modalTab === 'forge' ? (
-          <div className="wuxia-scroll flex-1 space-y-4 overflow-y-auto p-3.5 sm:p-5">
+          <div className="wuxia-scroll flex-1 space-y-4 overflow-y-auto p-3.5 sm:p-5 landscape-phone:space-y-3 landscape-phone:p-3">
             {/* Material Pouch Header Bar */}
             <div className="border border-[#cfa041]/30 bg-[#121918] p-3">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -361,12 +372,47 @@ export function EquipmentModal({
                   ))}
                 </div>
 
+                {/* Target Level Selector */}
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-[#9eb0aa]">打造等级：</span>
+                  {CRAFT_LEVEL_TIERS.map((lvl) => {
+                    const locked = lvl > arenaRange.maxLevel;
+                    const active = craftLevel === lvl;
+                    const matCount = getCraftRecipe('common', lvl).materials[0].count;
+                    return (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => setCraftLevel(lvl)}
+                        className={`inline-flex cursor-pointer items-center gap-1 border px-2.5 py-1 tabular-nums transition-colors ${
+                          active
+                            ? 'border-[#e8bd63] bg-[#2f2514] font-bold text-[#f2d892]'
+                            : locked
+                              ? 'border-[#3a4542] bg-[#121918]/70 text-[#72827e] hover:text-[#aab7b3]'
+                              : 'border-[#cfa041]/20 bg-[#121918] text-[#9eb0aa] hover:text-[#f2ebdc]'
+                        }`}
+                        title={
+                          locked
+                            ? `需进入更深章节解锁 Lv.${lvl} 打造（可先预览所需材料）`
+                            : `打造 Lv.${lvl} 装备（需 ${matCount} 块材料）`
+                        }
+                      >
+                        {locked && <Lock className="h-3 w-3 opacity-80" />}
+                        <span>Lv.{lvl}</span>
+                        <span className="text-[10px] opacity-75">·{matCount}材</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
                 {/* 4 Rarity Craft Recipes */}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {CRAFT_RECIPES.map((recipe) => {
+                  {CRAFT_RECIPES.map((baseRecipe) => {
+                    const recipe = getCraftRecipe(baseRecipe.tier, craftLevel);
                     const rMeta = RARITY_META[recipe.tier];
+                    const levelLocked = craftLevel > arenaRange.maxLevel;
                     const matCheck = canAffordMaterials(materials, recipe.materials);
-                    const affordable = hud.silver >= recipe.silverCost && matCheck.ok;
+                    const affordable = !levelLocked && hud.silver >= recipe.silverCost && matCheck.ok;
                     return (
                       <div
                         key={recipe.tier}
@@ -381,8 +427,8 @@ export function EquipmentModal({
                             >
                               {recipe.label}
                             </span>
-                            <span className="border border-white/15 bg-black/25 px-1.5 py-0.5 text-[10px] text-[#d8e0dd]">
-                              {formatSlotLabel(craftSlot)} · Lv.{arenaRange.minLevel}-{arenaRange.maxLevel}
+                            <span className="border border-white/15 bg-black/25 px-1.5 py-0.5 text-[10px] tabular-nums text-[#d8e0dd]">
+                              {formatSlotLabel(craftSlot)} · Lv.{craftLevel}
                             </span>
                           </div>
                           <p className="mt-1 text-[11px] text-[#c2ccc8]">{recipe.guaranteeDesc}</p>
@@ -425,11 +471,13 @@ export function EquipmentModal({
                               : 'cursor-not-allowed border-[#3e4e4a] bg-[#1a2220] text-[#73827e]'
                           }`}
                         >
-                          {affordable
-                            ? `打造${rMeta.label}${formatSlotLabel(craftSlot)}`
-                            : hud.silver < recipe.silverCost
-                              ? '碎银不足'
-                              : matCheck.missingLabel ?? '材料不足'}
+                          {levelLocked
+                            ? `需后续章节解锁（当前上限 Lv.${arenaRange.maxLevel}）`
+                            : affordable
+                              ? `打造 Lv.${craftLevel} ${rMeta.label}${formatSlotLabel(craftSlot)}`
+                              : hud.silver < recipe.silverCost
+                                ? '碎银不足'
+                                : matCheck.missingLabel ?? '材料不足'}
                         </button>
                       </div>
                     );
@@ -490,9 +538,9 @@ export function EquipmentModal({
               </div>
             ) : (
               /* Enhancement Sub-View */
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-5 landscape-phone:grid-cols-5 landscape-phone:gap-3">
                 {/* Item Selector List */}
-                <div className="wuxia-scroll max-h-[48vh] space-y-1.5 overflow-y-auto pr-1 md:col-span-2">
+                <div className="wuxia-scroll max-h-[48vh] space-y-1.5 overflow-y-auto pr-1 md:col-span-2 landscape-phone:col-span-2 landscape-phone:max-h-none">
                   {enhanceableEntries.length === 0 ? (
                     <div className="border border-[#cfa041]/15 bg-[#121918] py-10 text-center text-xs text-[#889893]">
                       暂无可强化装备
@@ -545,7 +593,7 @@ export function EquipmentModal({
                 </div>
 
                 {/* Selected Item Enhancement Altar */}
-                <div className="md:col-span-3">
+                <div className="md:col-span-3 landscape-phone:col-span-3">
                   {!activeEnhanceEntry ? (
                     <div className="border border-[#cfa041]/20 bg-[#121918] py-16 text-center text-xs text-[#889893]">
                       请从左侧选择一件装备进行强化
@@ -693,7 +741,7 @@ export function EquipmentModal({
             )}
           </div>
         ) : modalTab === 'manuals' ? (
-          <div className="wuxia-scroll flex-1 space-y-4 overflow-y-auto p-3.5 sm:p-5">
+          <div className="wuxia-scroll flex-1 space-y-4 overflow-y-auto p-3.5 sm:p-5 landscape-phone:space-y-3 landscape-phone:p-3">
             {/* Active Equipped Ultimate Banner */}
             <div className="flex flex-wrap items-center justify-between gap-3 border border-[#e8bd63]/55 bg-[#241f14] p-3.5">
               <div>
@@ -872,9 +920,48 @@ export function EquipmentModal({
           </div>
         ) : (
         /* Scrollable Body — Gear View */
-        <div className="wuxia-scroll grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-3.5 sm:p-5 md:grid-cols-5">
-          {/* Left: 3 Active Equipped Slots + Total Bonuses */}
-          <div className="space-y-3 md:col-span-2">
+        <div className="wuxia-scroll grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-3.5 sm:p-5 md:grid-cols-5 landscape-phone:grid-cols-5 landscape-phone:gap-3 landscape-phone:p-3">
+          {/* Left: Combat Power Evaluation + 3 Active Equipped Slots + Total Bonuses */}
+          <div className="space-y-3 md:col-span-2 landscape-phone:col-span-2">
+            <div
+              data-testid="equipment-combat-power-card"
+              className="border border-[#cfa041]/45 bg-[#121918] p-3"
+            >
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-serif-wuxia text-xs font-bold tracking-wider text-[#e8bd63]">
+                  综合战力评估
+                </span>
+                <span className="tabular-nums text-sm font-bold text-[#f2ebdc]">
+                  {powerEval.total}{' '}
+                  <span className="text-[11px] font-medium" style={{ color: powerEval.tierColor }}>
+                    · {powerEval.tierLabel}
+                  </span>
+                </span>
+              </div>
+              <div className="tabular-nums mt-2 grid grid-cols-5 gap-1 text-center text-[10px] text-[#9eb0aa]">
+                <div className="border border-white/10 bg-[#17201e] py-1">
+                  <div>攻伐</div>
+                  <div className="font-bold text-[#e8bd63]">{powerEval.offense}</div>
+                </div>
+                <div className="border border-white/10 bg-[#17201e] py-1">
+                  <div>体魄</div>
+                  <div className="font-bold text-[#53b597]">{powerEval.defense}</div>
+                </div>
+                <div className="border border-white/10 bg-[#17201e] py-1">
+                  <div>内息</div>
+                  <div className="font-bold text-[#79b8e6]">{powerEval.internal}</div>
+                </div>
+                <div className="border border-white/10 bg-[#17201e] py-1">
+                  <div>境界</div>
+                  <div className="font-bold text-[#f2d892]">{powerEval.mastery}</div>
+                </div>
+                <div className="border border-white/10 bg-[#17201e] py-1">
+                  <div>神兵</div>
+                  <div className="font-bold text-[#c47ae6]">{powerEval.gear}</div>
+                </div>
+              </div>
+            </div>
+
             <h3 className="font-serif-wuxia text-sm font-bold text-[#e8bd63]">
               已佩装备
             </h3>
@@ -966,7 +1053,7 @@ export function EquipmentModal({
           </div>
 
           {/* Right: Inventory Bag with Filter Tabs & Salvage */}
-          <div className="flex flex-col space-y-3 md:col-span-3">
+          <div className="flex flex-col space-y-3 md:col-span-3 landscape-phone:col-span-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1 bg-[#121918] p-1">
                 {(['all', ...SLOTS] as const).map((tab) => {
@@ -1010,7 +1097,7 @@ export function EquipmentModal({
               </div>
             </div>
 
-            <div className="wuxia-scroll max-h-[54vh] space-y-2 overflow-y-auto pr-1">
+            <div className="wuxia-scroll max-h-[54vh] space-y-2 overflow-y-auto pr-1 landscape-phone:max-h-none">
               {filtered.length === 0 ? (
                 <div className="border border-[#cfa041]/15 bg-[#121918] py-12 text-center text-xs text-[#889893]">
                   行囊空空，击敌掉落或使用碎银锻造即可获得神兵宝甲。

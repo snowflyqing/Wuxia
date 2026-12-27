@@ -38,19 +38,19 @@ export function ModModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center p-4"
+      className="fixed inset-0 z-30 flex items-center justify-center p-4 landscape-phone:p-2"
       style={{ backgroundColor: 'rgba(12, 18, 17, 0.80)' }}
       role="dialog"
       aria-modal="true"
       aria-label="MOD工坊"
     >
-      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-3xl overflow-y-auto border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#cfa041]/25 px-5 py-3.5">
+      <div className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[95dvh]">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#cfa041]/25 px-5 py-3.5 landscape-phone:px-4 landscape-phone:py-2">
           <div>
-            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e8bd63]">
+            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e8bd63] landscape-phone:text-base">
               模块化引擎 · MOD工坊
             </h2>
-            <p className="text-xs text-[#b7c2be]">
+            <p className="text-xs text-[#b7c2be] landscape-phone:text-[11px]">
               开关内置规则模组，或粘贴 JSON 自定义物理摩擦、击退、顿帧、伤害与天气氛围
             </p>
           </div>
@@ -64,7 +64,7 @@ export function ModModal({
           </button>
         </div>
 
-        <div className="wuxia-scroll grid max-h-[72vh] grid-cols-1 gap-5 overflow-y-auto p-5 md:grid-cols-2">
+        <div className="wuxia-scroll grid flex-1 grid-cols-1 gap-5 overflow-y-auto p-5 md:grid-cols-2 landscape-phone:grid-cols-2 landscape-phone:gap-3 landscape-phone:p-3">
           {/* Active & Built-in Mods List */}
           <div className="space-y-2.5">
             <h3 className="font-serif-wuxia text-sm font-bold text-[#e8bd63]">

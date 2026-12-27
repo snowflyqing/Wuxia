@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
 import { Award, Check, LogIn, LogOut, RefreshCw, Trophy, Upload, X } from 'lucide-react';
 import { SECTS } from '../game/data/sects';
+import { getCombatPowerTier } from '../game/engine/combatPower';
+import { getPlayerLevel } from '../game/engine/levelSystem';
 import {
   LeaderboardEntry,
   LeaderboardSortKey,
@@ -34,6 +36,7 @@ export function LeaderboardModal({
   const [nameInput, setNameInput] = useState(hud.saveProgress.playerName || '江湖少侠');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const playerLvl = getPlayerLevel(hud.totalXp);
 
   useEffect(() => {
     setNameInput(hud.saveProgress.playerName || '江湖少侠');
@@ -78,6 +81,8 @@ export function LeaderboardModal({
         bestEndlessWave: hud.bestEndlessWave,
         bestCombo: hud.bestCombo,
         difficultyTier: hud.difficultyTier,
+        level: playerLvl,
+        combatPower: hud.combatPower,
       });
       setStatusMessage('战绩已镌刻至江湖风云榜！');
       await loadEntries(sortBy);
@@ -109,6 +114,8 @@ export function LeaderboardModal({
           bestEndlessWave: hud.bestEndlessWave,
           bestCombo: hud.bestCombo,
           difficultyTier: hud.difficultyTier,
+          level: playerLvl,
+          combatPower: hud.combatPower,
         });
         setStatusMessage('登录成功，个人战绩已同步至排行榜！');
         await loadEntries(sortBy);
@@ -131,23 +138,23 @@ export function LeaderboardModal({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4 landscape-phone:p-2"
       style={{ backgroundColor: 'rgba(12, 18, 17, 0.82)' }}
       role="dialog"
       aria-modal="true"
       aria-label="江湖风云榜"
     >
-      <div className="wuxia-scroll flex max-h-[90dvh] w-full max-w-2xl flex-col border-2 border-[#cfa041]/65 bg-[#17201e] text-[#f2ebdc] shadow-2xl">
+      <div className="wuxia-scroll flex max-h-[90dvh] w-full max-w-2xl flex-col border-2 border-[#cfa041]/65 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[95dvh]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#cfa041]/25 px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#cfa041]/25 px-5 py-4 landscape-phone:px-4 landscape-phone:py-2">
           <div className="flex items-center gap-3">
-            <Trophy className="h-6 w-6 shrink-0 text-[#e8bd63]" />
+            <Trophy className="h-6 w-6 shrink-0 text-[#e8bd63] landscape-phone:h-5 landscape-phone:w-5" />
             <div>
-              <h2 className="font-calligraphy text-2xl tracking-widest text-[#e8bd63] sm:text-3xl">
+              <h2 className="font-calligraphy text-2xl tracking-widest text-[#e8bd63] sm:text-3xl landscape-phone:text-xl">
                 江湖风云榜
               </h2>
-              <p className="text-xs text-[#9ba8a3]">
-                全服侠客无尽阵次与巅峰战绩榜（仅记录江湖名号与战绩）
+              <p className="text-xs text-[#9ba8a3] landscape-phone:text-[11px]">
+                全服侠客无尽阵次、巅峰战绩、等级与综合战力榜（仅记录江湖名号与战绩）
               </p>
             </div>
           </div>
@@ -173,12 +180,12 @@ export function LeaderboardModal({
         </div>
 
         {/* Sort Tabs */}
-        <div className="grid grid-cols-2 border-b border-[#cfa041]/25 bg-[#121918]">
+        <div className="grid grid-cols-2 border-b border-[#cfa041]/25 bg-[#121918] sm:grid-cols-4 landscape-phone:grid-cols-4">
           <button
             type="button"
             data-leaderboard-tab="bestEndlessWave"
             onClick={() => setSortBy('bestEndlessWave')}
-            className={`cursor-pointer py-2.5 text-sm font-bold tracking-wider transition-colors ${
+            className={`cursor-pointer py-2.5 text-xs font-bold tracking-wider transition-colors sm:text-sm landscape-phone:py-1.5 landscape-phone:text-xs ${
               sortBy === 'bestEndlessWave'
                 ? 'border-b-2 border-[#e8bd63] bg-[#1e2926] text-[#e8bd63]'
                 : 'text-[#9ba8a3] hover:text-[#f2ebdc]'
@@ -190,13 +197,37 @@ export function LeaderboardModal({
             type="button"
             data-leaderboard-tab="bestScore"
             onClick={() => setSortBy('bestScore')}
-            className={`cursor-pointer py-2.5 text-sm font-bold tracking-wider transition-colors ${
+            className={`cursor-pointer py-2.5 text-xs font-bold tracking-wider transition-colors sm:text-sm landscape-phone:py-1.5 landscape-phone:text-xs ${
               sortBy === 'bestScore'
                 ? 'border-b-2 border-[#e8bd63] bg-[#1e2926] text-[#e8bd63]'
                 : 'text-[#9ba8a3] hover:text-[#f2ebdc]'
             }`}
           >
             江湖战绩榜
+          </button>
+          <button
+            type="button"
+            data-leaderboard-tab="level"
+            onClick={() => setSortBy('level')}
+            className={`cursor-pointer py-2.5 text-xs font-bold tracking-wider transition-colors sm:text-sm landscape-phone:py-1.5 landscape-phone:text-xs ${
+              sortBy === 'level'
+                ? 'border-b-2 border-[#e8bd63] bg-[#1e2926] text-[#e8bd63]'
+                : 'text-[#9ba8a3] hover:text-[#f2ebdc]'
+            }`}
+          >
+            侠客等级榜
+          </button>
+          <button
+            type="button"
+            data-leaderboard-tab="combatPower"
+            onClick={() => setSortBy('combatPower')}
+            className={`cursor-pointer py-2.5 text-xs font-bold tracking-wider transition-colors sm:text-sm landscape-phone:py-1.5 landscape-phone:text-xs ${
+              sortBy === 'combatPower'
+                ? 'border-b-2 border-[#e8bd63] bg-[#1e2926] text-[#e8bd63]'
+                : 'text-[#9ba8a3] hover:text-[#f2ebdc]'
+            }`}
+          >
+            综合战力榜
           </button>
         </div>
 
@@ -268,7 +299,15 @@ export function LeaderboardModal({
 
           <div className="tabular-nums mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#9ba8a3]">
             <span>
-              本机最佳：无尽第 <strong className="text-[#e8bd63]">{hud.bestEndlessWave}</strong> 阵
+              等级 <strong className="text-[#f2ebdc]">Lv.{playerLvl}</strong>
+            </span>
+            <span>·</span>
+            <span>
+              战力 <strong className="text-[#e8bd63]">{hud.combatPower}</strong>
+            </span>
+            <span>·</span>
+            <span>
+              无尽第 <strong className="text-[#e8bd63]">{hud.bestEndlessWave}</strong> 阵
             </span>
             <span>·</span>
             <span>
@@ -343,7 +382,7 @@ export function LeaderboardModal({
                           )}
                         </div>
                         <div className="text-[11px] text-[#9ba8a3]">
-                          {sect.name} · 难度 {entry.difficultyTier} · 连击 {entry.bestCombo}
+                          {sect.name} · Lv.{entry.level} · 战力 {entry.combatPower} · 连击 {entry.bestCombo}
                         </div>
                       </div>
                     </div>
@@ -356,6 +395,24 @@ export function LeaderboardModal({
                           </div>
                           <div className="text-[11px] text-[#9ba8a3]">
                             战绩 {entry.bestScore}
+                          </div>
+                        </>
+                      ) : sortBy === 'level' ? (
+                        <>
+                          <div className="font-serif-wuxia text-sm font-bold text-[#e8bd63]">
+                            Lv.{entry.level}
+                          </div>
+                          <div className="text-[11px] text-[#9ba8a3]">
+                            战力 {entry.combatPower}
+                          </div>
+                        </>
+                      ) : sortBy === 'combatPower' ? (
+                        <>
+                          <div className="font-serif-wuxia text-sm font-bold text-[#e8bd63]">
+                            {entry.combatPower} 战力
+                          </div>
+                          <div className="text-[11px] text-[#9ba8a3]">
+                            Lv.{entry.level} · {getCombatPowerTier(entry.combatPower).label}
                           </div>
                         </>
                       ) : (

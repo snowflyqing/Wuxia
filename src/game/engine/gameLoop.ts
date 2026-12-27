@@ -27,9 +27,9 @@ import {
 } from '../data/materials';
 import {
   EMPTY_MODIFIERS,
-  canUnlockMeridian,
-  getEffectiveMeridianCost,
+  applyMeridianUnlock,
   mergeStatModifiers,
+  sumUnlockedMeridianCosts,
 } from '../data/meridians';
 import {
   ENDLESS_BOON_BY_ID,
@@ -103,9 +103,11 @@ import {
   getEndlessBossIndex,
   getEndlessWaveMultiplier,
   getNextComboStep,
+  resolveNextDifficultyTier,
   rollEnemySilverDrop,
 } from './combat';
 import { EngineEventBus, compileEffectiveStats } from './modEngine';
+import { computeCombatPower } from './combatPower';
 import { JianghuNetworkClient } from './network';
 import { ParticlePool } from './particles';
 import {
@@ -131,6 +133,7 @@ import {
 import { computeActorCombatPose } from './combatPose';
 import { resolveActorSpriteKey } from './pixelSprites';
 import { renderGameFrame } from './renderer';
+import { computeResponsiveCameraZoom } from './viewport';
 
 const SAVE_KEY = 'jianying_jianghu_save_v1';
 const MAX_CONCURRENT_ATTACKERS = 2;
@@ -139,6 +142,7 @@ export function createDefaultSave(): SaveProgress {
   return {
     sectId: 'huashan',
     xp: 60,
+    totalXp: 60,
     silver: 90,
     sectRep: 10,
     unlockedMeridians: [],
@@ -209,11 +213,22 @@ function loadSave(): SaveProgress {
     if (!raw) return createDefaultSave();
     const parsed = JSON.parse(raw) as Partial<SaveProgress>;
     const def = createDefaultSave();
+    const unlockedMeridians = Array.isArray(parsed.unlockedMeridians)
+      ? parsed.unlockedMeridians.filter((id): id is string => typeof id === 'string')
+      : [];
+    const xp =
+      typeof parsed.xp === 'number' && Number.isFinite(parsed.xp) ? Math.max(0, parsed.xp) : def.xp;
+    const totalXp =
+      typeof parsed.totalXp === 'number' && Number.isFinite(parsed.totalXp)
+        ? Math.max(xp, parsed.totalXp)
+        : xp + sumUnlockedMeridianCosts(unlockedMeridians);
     return {
       ...def,
       ...parsed,
       sectId: parsed.sectId && SECTS[parsed.sectId] ? parsed.sectId : def.sectId,
-      unlockedMeridians: Array.isArray(parsed.unlockedMeridians) ? parsed.unlockedMeridians : [],
+      xp,
+      totalXp,
+      unlockedMeridians,
       questProgress: STORY_QUESTS.map((q) => {
         const found = Array.isArray(parsed.questProgress)
           ? parsed.questProgress.find((p) => p.questId === q.id)
@@ -415,6 +430,7 @@ export class JianghuGameLoop {
   private endlessSilver = 0;
   private endlessMaterials: Record<string, number> = createEmptyEndlessMaterials();
   private endlessXp = 0;
+  private endlessTotalXp = 0;
   private endlessUnlockedMeridians: string[] = [];
 
   private resetEndlessState(): void {
@@ -423,6 +439,7 @@ export class JianghuGameLoop {
     this.endlessSilver = 0;
     this.endlessMaterials = createEmptyEndlessMaterials();
     this.endlessXp = 0;
+    this.endlessTotalXp = 0;
     this.endlessUnlockedMeridians = [];
   }
 
@@ -450,6 +467,13 @@ export class JianghuGameLoop {
     return this.isEndlessActive() ? this.endlessXp : this.save.xp;
   }
 
+  private getActiveTotalXp(): number {
+    return Math.max(
+      this.getActiveXp(),
+      this.isEndlessActive() ? this.endlessTotalXp : (this.save.totalXp ?? this.save.xp)
+    );
+  }
+
   private getActiveUnlockedMeridians(): string[] {
     return this.isEndlessActive() ? this.endlessUnlockedMeridians : this.save.unlockedMeridians;
   }
@@ -458,6 +482,7 @@ export class JianghuGameLoop {
     return {
       ...this.save,
       xp: this.getActiveXp(),
+      totalXp: this.getActiveTotalXp(),
       unlockedMeridians: this.getActiveUnlockedMeridians(),
       silver: this.getActiveSilver(),
       materials: this.getActiveMaterials(),
@@ -722,8 +747,8 @@ export class JianghuGameLoop {
       this.save.gameMode === 'endless'
         ? '无尽江湖试炼开启！每三阵迎战宗师，坚守越多波次排名越高！'
         : this.qiyuTriggered
-          ? '松风起处，群敌已至 · 本图石碑奇遇已探寻（每图限 1 次）'
-          : '松风起处，群敌已至 · 金色罗盘指引石碑奇遇'
+          ? '山风起处，群敌已至 · 本图石碑奇遇已探寻（每图限 1 次）'
+          : '山风起处，群敌已至 · 金色罗盘指引石碑奇遇'
     );
     this.emitHud(true);
   }
@@ -776,10 +801,7 @@ export class JianghuGameLoop {
   }
 
   private getCameraZoom(): number {
-    const minDim = Math.min(this.width, this.height);
-    if (this.width < 520) return Math.max(0.68, Math.min(0.82, this.width / 500));
-    if (minDim < 500) return 0.78;
-    return 1;
+    return computeResponsiveCameraZoom(this.width, this.height);
   }
 
   returnToTitle(): void {
@@ -800,13 +822,36 @@ export class JianghuGameLoop {
     this.startGame(nextIdx);
   }
 
+  nextDifficulty(): boolean {
+    if (this.save.gameMode === 'endless') return false;
+    const nextTier = resolveNextDifficultyTier(
+      this.save.difficulty,
+      this.save.unlockedDifficulty
+    );
+    if (!nextTier) {
+      this.showNotice(
+        this.save.difficulty >= 3
+          ? '当前已处于最高难度（难度 3）！'
+          : `请先通关难度 ${this.save.difficulty} 后再挑战下一难度`
+      );
+      this.emitHud(true);
+      return false;
+    }
+    this.save.difficulty = nextTier;
+    persistSave(this.save);
+    this.startGame(this.save.arenaIndex);
+    const tierCfg = getDifficultyTierConfig(nextTier);
+    this.showNotice(`已切换至「${tierCfg.label}」，再战「${this.arena.name}」！`);
+    return true;
+  }
+
   selectArena(arenaIndex: number): void {
     const idx = clamp(Math.floor(arenaIndex), 0, ARENAS.length - 1);
     const targetArena = ARENAS[idx];
     const req = ARENA_LEVEL_REQUIREMENTS[targetArena.id] ?? { level: 1, xp: 0 };
-    const playerLvl = getPlayerLevel(this.save.xp);
+    const playerLvl = getPlayerLevel(this.save.totalXp);
     if (playerLvl < req.level) {
-      this.showNotice(`「${targetArena.name}」需要角色达到 等级 ${req.level}（当前修为 ${Math.round(this.save.xp)}，等级 ${playerLvl}）方可进入！`);
+      this.showNotice(`「${targetArena.name}」需要角色达到 等级 ${req.level}（当前总修为 ${Math.round(this.save.totalXp)}，等级 ${playerLvl}）方可进入！`);
       this.emitHud(true);
       return;
     }
@@ -848,20 +893,27 @@ export class JianghuGameLoop {
   unlockMeridian(nodeId: string): { ok: boolean; reason?: string } {
     const activeMeridians = this.getActiveUnlockedMeridians();
     const activeXp = this.getActiveXp();
-    const check = canUnlockMeridian(nodeId, activeMeridians, activeXp);
-    if (!check.ok) return check;
-    const cost = getEffectiveMeridianCost(nodeId, activeMeridians.length);
+    const activeTotalXp = this.getActiveTotalXp();
+    const playerLvl = getPlayerLevel(activeTotalXp);
+    const res = applyMeridianUnlock(
+      { xp: activeXp, totalXp: activeTotalXp, unlockedMeridians: activeMeridians },
+      nodeId,
+      playerLvl
+    );
+    if (!res.ok) return { ok: false, reason: res.reason };
+    const cost = res.cost;
     if (this.isEndlessActive()) {
-      this.endlessXp -= cost;
-      this.endlessUnlockedMeridians = [...this.endlessUnlockedMeridians, nodeId];
+      this.endlessXp = res.nextState.xp;
+      this.endlessUnlockedMeridians = res.nextState.unlockedMeridians;
       this.reapplyStats();
-      this.showNotice(`本局经脉贯通（耗修为 ${cost}），仅限当前无限试炼生效！`);
+      this.showNotice(`本局经脉贯通（耗修为 ${cost}，等级不变），仅限当前无限试炼生效！`);
     } else {
-      this.save.xp -= cost;
-      this.save.unlockedMeridians = [...this.save.unlockedMeridians, nodeId];
+      this.save.xp = res.nextState.xp;
+      this.save.totalXp = res.nextState.totalXp;
+      this.save.unlockedMeridians = res.nextState.unlockedMeridians;
       persistSave(this.save);
       this.reapplyStats();
-      this.showNotice(`经脉贯通（耗修为 ${cost}），内劲大进！`);
+      this.showNotice(`经脉贯通（耗修为 ${cost}，等级不变），内劲大进！`);
     }
     this.emitHud(true);
     return { ok: true };
@@ -878,6 +930,7 @@ export class JianghuGameLoop {
     if (!def || !prog || prog.claimed || prog.progress < def.target) return false;
     prog.claimed = true;
     this.save.xp += def.rewardXp;
+    this.save.totalXp += def.rewardXp;
     this.save.silver += def.rewardSilver;
     this.save.sectRep += def.rewardSectRep;
     persistSave(this.save);
@@ -920,9 +973,11 @@ export class JianghuGameLoop {
     this.save.qiyuCount += 1;
     if (this.isEndlessActive()) {
       this.endlessXp += choice.xpGain;
+      this.endlessTotalXp += choice.xpGain;
       this.endlessSilver += choice.silverGain;
     } else {
       this.save.xp += choice.xpGain;
+      this.save.totalXp += choice.xpGain;
       this.save.silver += choice.silverGain;
     }
     if (choice.permanentBonus) {
@@ -1201,7 +1256,7 @@ export class JianghuGameLoop {
     if (idx === -1) return;
     const item = inv[idx];
     const reqLevel = item.level ?? 1;
-    const playerLvl = getPlayerLevel(this.getActiveXp());
+    const playerLvl = getPlayerLevel(this.getActiveTotalXp());
     if (playerLvl < reqLevel) {
       this.showNotice(`「${item.name}」需要等级 Lv.${reqLevel}（当前 Lv.${playerLvl}）方可穿戴`);
       this.emitHud(true);
@@ -1284,6 +1339,7 @@ export class JianghuGameLoop {
       this.endlessInventory = nextInv;
       this.endlessSilver += item.sellSilver;
       this.endlessXp += xpGain;
+      this.endlessTotalXp += xpGain;
       if (matId) {
         this.endlessMaterials = addMaterial(this.endlessMaterials, matId, 1);
       }
@@ -1291,6 +1347,7 @@ export class JianghuGameLoop {
       this.save.inventory = nextInv;
       this.save.silver += item.sellSilver;
       this.save.xp += xpGain;
+      this.save.totalXp += xpGain;
       if (matId) {
         this.save.materials = addMaterial(this.save.materials, matId, 1);
       }
@@ -1337,6 +1394,7 @@ export class JianghuGameLoop {
       this.endlessInventory = nextInv;
       this.endlessSilver += totalSilver;
       this.endlessXp += totalXp;
+      this.endlessTotalXp += totalXp;
       let mats = this.endlessMaterials;
       for (const item of targets) {
         const matId = getSalvageMaterialId(item.rarity);
@@ -1350,6 +1408,7 @@ export class JianghuGameLoop {
       this.save.inventory = nextInv;
       this.save.silver += totalSilver;
       this.save.xp += totalXp;
+      this.save.totalXp += totalXp;
       let mats = this.save.materials;
       for (const item of targets) {
         const matId = getSalvageMaterialId(item.rarity);
@@ -1383,9 +1442,18 @@ export class JianghuGameLoop {
 
   craftEquipment(
     tier: ItemRarity,
-    slot: EquipSlot | 'random' = 'random'
+    slot: EquipSlot | 'random' = 'random',
+    targetLevel?: number
   ): { ok: boolean; item?: EquipmentItem; reason?: string } {
-    const recipe = getCraftRecipe(tier);
+    const maxAllowedLevel = Math.max(5, this.arena.levelRange[1]);
+    const effectiveLevel =
+      targetLevel !== undefined
+        ? Math.max(1, Math.floor(targetLevel))
+        : maxAllowedLevel;
+    if (effectiveLevel > maxAllowedLevel) {
+      return { ok: false, reason: `当前章节最高可打造 Lv.${maxAllowedLevel} 装备` };
+    }
+    const recipe = getCraftRecipe(tier, effectiveLevel);
     const activeSilver = this.getActiveSilver();
     const activeMaterials = this.getActiveMaterials();
     if (activeSilver < recipe.silverCost) {
@@ -1399,7 +1467,7 @@ export class JianghuGameLoop {
     const item = rollEquipmentDrop({
       isForge: true,
       arenaChapter: this.arena.chapter,
-      levelRange: this.arena.levelRange,
+      levelRange: [effectiveLevel, effectiveLevel],
       rarityBonus: (this.save.difficulty - 1) * 0.03,
       forcedRarity: rolledRarity,
       slot: slot === 'random' ? undefined : slot,
@@ -2716,7 +2784,7 @@ export class JianghuGameLoop {
       });
       const heal = 18;
       p.hp = Math.min(p.maxHp, p.hp + heal);
-      this.spawnFloatingText(p.x, p.y - 36, `+${heal} 莲华`, '#fda4af', 1.05);
+      this.spawnFloatingText(p.x, p.y - 36, `+${heal} 绯莲`, '#fda4af', 1.05);
       p.hasHitCurrentSwing.clear();
       this.checkPlayerBladeHits(175, Math.PI, 2.05, 580, 0.06, 0.56, true, true);
     }
@@ -2778,7 +2846,7 @@ export class JianghuGameLoop {
         direction: 1,
       });
     } else if (this.save.sectId === 'wudang') {
-      // 两仪剑气: dual yin-yang piercing waves that slow enemies
+      // 清浊双波: dual yin-yang piercing waves that slow enemies
       for (const side of [-1, 1]) {
         const perp = p.facing + Math.PI * 0.5 * side;
         const ox = Math.cos(perp) * 14;
@@ -2874,7 +2942,7 @@ export class JianghuGameLoop {
     this.trauma = Math.min(1, this.trauma + 0.52);
 
     if (this.save.sectId === 'huashan') {
-      // 漫天落英: leap back slightly and launch 8 radial azure swords
+      // 飞花千刃: leap back slightly and launch 8 radial azure swords
       p.z = Math.max(p.z ?? 0, 2);
       p.vz = Math.max(p.vz ?? 0, 240);
       applyImpulse(p, p.facing + Math.PI, 360 * p.mass);
@@ -2910,7 +2978,7 @@ export class JianghuGameLoop {
         lineWidth: 4.5,
       });
     } else if (this.save.sectId === 'wudang') {
-      // 八卦剑阵: stationary spinning array firing 3 pulsing waves + projectile reflect
+      // 天枢星阵: stationary spinning array firing 3 pulsing waves + projectile reflect
       this.baguaArrays.push({
         x: p.x,
         y: p.y,
@@ -2951,10 +3019,10 @@ export class JianghuGameLoop {
       }
       this.smashPropsInCircle(p.x, p.y, 240);
     } else {
-      // 金顶佛光: radiant lotus burst healing 14% HP + stun + 6 radial lotus waves
+      // 绯莲净华: radiant lotus burst healing 14% HP + stun + 6 radial lotus waves
       const heal = Math.max(12, Math.round(p.maxHp * 0.14));
       p.hp = Math.min(p.maxHp, p.hp + heal);
-      this.spawnFloatingText(p.x, p.y - 36, `+${heal} 佛光`, '#ffd4dc', 1.08);
+      this.spawnFloatingText(p.x, p.y - 36, `+${heal} 净华`, '#ffd4dc', 1.08);
       this.shockwaves.push({
         x: p.x,
         y: p.y,
@@ -3030,7 +3098,7 @@ export class JianghuGameLoop {
       case 'purple_aura': {
         const heal = 28;
         p.hp = Math.min(p.maxHp, p.hp + heal);
-        this.spawnFloatingText(p.x, p.y - 40, `+${heal} 紫霞`, '#f0b8ff', 1.15);
+        this.spawnFloatingText(p.x, p.y - 40, `+${heal} 烟岚`, '#f0b8ff', 1.15);
         this.checkPlayerBladeHits(250, Math.PI, 2.8, 860, 0.07, 0.7, true);
         break;
       }
@@ -3178,7 +3246,7 @@ export class JianghuGameLoop {
         }
         const heal = Math.min(72, 18 + hitCount * 14);
         p.hp = Math.min(p.maxHp, p.hp + heal);
-        this.spawnFloatingText(p.x, p.y - 40, `+${heal} 吸星`, manual.accentColor, 1.15);
+        this.spawnFloatingText(p.x, p.y - 40, `+${heal} 噬元`, manual.accentColor, 1.15);
         this.checkPlayerBladeHits(255, Math.PI, 2.95, 520, 0.075, 0.78, true);
         break;
       }
@@ -3277,11 +3345,11 @@ export class JianghuGameLoop {
     if (isFourthHit && boons && boons.thunderComboStacks > 0) {
       effectiveDmgMult *= 1 + boons.thunderComboStacks * 0.35;
     }
-    // Sect passive: 华山派 · 紫霞剑意 (+28% vs stunned/broken-posture enemies)
+    // Sect passive: 苍岳剑宗 · 烟岚剑意 (+28% vs stunned/broken-posture enemies)
     if (this.save.sectId === 'huashan' && e.phase === 'stunned') {
       effectiveDmgMult *= 1.28;
     }
-    // Sect passive: 丐帮 · 铜骨烈酒 (+25% damage below 50% HP)
+    // Sect passive: 四海帮 · 铁骨烈酒 (+25% damage below 50% HP)
     if (this.save.sectId === 'gaibang' && p.hp < p.maxHp * 0.5) {
       effectiveDmgMult *= 1.25;
     }
@@ -3294,12 +3362,12 @@ export class JianghuGameLoop {
     e.squashX = 0.78;
     e.squashY = 1.24;
 
-    // Sect passive: 峨眉派 · 莲华生机 (4th combo hit heals 6% max HP)
+    // Sect passive: 绯莲阁 · 绯莲生机 (4th combo hit heals 6% max HP)
     if (this.save.sectId === 'emei' && isFourthHit && this.emeiHealCooldown <= 0) {
       this.emeiHealCooldown = 1.2;
       const heal = Math.max(4, Math.round(p.maxHp * 0.06));
       p.hp = Math.min(p.maxHp, p.hp + heal);
-      this.spawnFloatingText(p.x, p.y - 44, `+${heal} 莲华`, '#fda4af', 1.0);
+      this.spawnFloatingText(p.x, p.y - 44, `+${heal} 绯莲`, '#fda4af', 1.0);
     }
 
     // Boon: 飞星余劲 launches piercing dart on swing hits
@@ -3410,8 +3478,10 @@ export class JianghuGameLoop {
     this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 5);
     if (this.isEndlessActive()) {
       this.endlessXp += xpGain;
+      this.endlessTotalXp += xpGain;
     } else {
       this.save.xp += xpGain;
+      this.save.totalXp += xpGain;
     }
     this.score += Math.round((def.scoreReward + this.combo * 12) * tierCfg.rewardMult);
     this.save.bestScore = Math.max(this.save.bestScore, this.score);
@@ -3750,7 +3820,7 @@ export class JianghuGameLoop {
       applyImpulse(attacker, pushAng, 520);
     }
 
-    // Sect passive: 武当派 · 太极借力 (+18 extra neili + auto counter qi_wave!)
+    // Sect passive: 栖云观 · 太虚借力 (+18 extra neili + auto counter qi_wave!)
     const boons = this.isEndlessActive() ? compileEndlessBoonEffects(this.endlessBoonIds) : null;
     if (this.save.sectId === 'wudang') {
       this.player.neili = Math.min(this.player.maxNeili, this.player.neili + 18);
@@ -4005,7 +4075,7 @@ export class JianghuGameLoop {
             this.audio.playSwing(3);
           } else if (e.telegraphType === 'ranged') {
             if (e.archetype === 'elder_boss' && e.bossStyle === 'fan_darts') {
-              // 梅超风: 扇形 3 针 / 狂暴 5 针
+              // 柳青煞: 扇形 3 针 / 狂暴 5 针
               const count = e.bossEnraged ? 5 : 3;
               const spread = e.bossEnraged ? 0.24 : 0.26;
               for (let k = 0; k < count; k++) {
@@ -4045,7 +4115,7 @@ export class JianghuGameLoop {
               this.audio.playSwing(2);
             }
           } else if (e.telegraphType === 'slam') {
-            // 谢逊: 狮吼震八方环形气劲 + 冲击波
+            // 雷吼天: 狮吼震八方环形气劲 + 冲击波
             const count = e.bossEnraged ? 8 : 5;
             const ringR = e.telegraphRadius ?? 155;
             this.shockwaves.push({
@@ -4090,7 +4160,7 @@ export class JianghuGameLoop {
               isHeavy: e.archetype === 'elder_boss',
               direction: 1,
             });
-            // 左冷狂暴追加一道寒冰剑气
+            // 厉寒洲狂暴追加一道寒冰剑气
             if (e.archetype === 'elder_boss' && e.bossStyle === 'heavy_slash' && e.bossEnraged) {
               this.projectiles.push({
                 id: `qi_${this.idCounter++}`,
@@ -4132,7 +4202,7 @@ export class JianghuGameLoop {
           }
         }
         if (e.phaseTimer <= 0) {
-          // 裘千仞 rush_slam triggers a ground shockwave burst at end of charge!
+          // 石震岳 rush_slam triggers a ground shockwave burst at end of charge!
           if (e.archetype === 'elder_boss' && e.bossStyle === 'rush_slam' && e.telegraphType === 'charge') {
             this.shockwaves.push({
               x: e.x,
@@ -4311,7 +4381,7 @@ export class JianghuGameLoop {
     this.audio.playTelegraph();
 
     if (e.bossStyle === 'heavy_slash') {
-      // 左冷 · 寒冰剑阵·万剑归宗: 12-way radial frost blade wave + follow-up 6-way burst
+      // 厉寒洲 · 玄霜剑阵·寒星裂空: 12-way radial frost blade wave + follow-up 6-way burst
       const count = 12;
       this.shockwaves.push({
         x: e.x,
@@ -4344,7 +4414,7 @@ export class JianghuGameLoop {
       e.bossUltimateTimer = 0.28;
       e.phaseTimer = 0.62;
     } else if (e.bossStyle === 'fan_darts') {
-      // 梅超风 · 九阴白骨爪·漫天毒雨: blink behind player + 2 spiral waves of 7 toxic needles
+      // 柳青煞 · 冥寒鬼爪·漫天毒雨: blink behind player + 2 spiral waves of 7 toxic needles
       const behindAng = toPlayerAngle + Math.PI;
       e.x = clamp(p.x + Math.cos(behindAng) * 190, 95, this.arena.width - 95);
       e.y = clamp(p.y + Math.sin(behindAng) * 190, 95, this.arena.height - 95);
@@ -4381,7 +4451,7 @@ export class JianghuGameLoop {
       e.bossUltimateTimer = 0.28;
       e.phaseTimer = 0.6;
     } else if (e.bossStyle === 'rush_slam') {
-      // 裘千仞 · 铁掌翻江·震地三连: 3 consecutive ground-cracking dash slams!
+      // 石震岳 · 铁拳崩山·震地三连: 3 consecutive ground-cracking dash slams!
       applyImpulse(e, toPlayerAngle, 1080 * e.mass);
       this.shockwaves.push({
         x: e.x,
@@ -4400,7 +4470,7 @@ export class JianghuGameLoop {
       e.bossUltimateTimer = 0.34;
       e.phaseTimer = 0.92;
     } else {
-      // 谢逊 · 七伤狮吼功·金轮震岳: massive roar shockwave + 16-way golden burst + knockback
+      // 雷吼天 · 震脉吼·金环震岳: massive roar shockwave + 16-way golden burst + knockback
       this.shockwaves.push({
         x: e.x,
         y: e.y,
@@ -4905,6 +4975,7 @@ export class JianghuGameLoop {
     if (!force && this.gameState === 'title') return;
     const boss = this.enemies.find((e) => !e.dead && e.archetype === 'elder_boss');
     const sect = SECTS[this.save.sectId];
+    const powerEval = computeCombatPower(this.getEffectiveSaveForCombat());
 
     this.cb.onHudUpdate({
       gameState: this.gameState,
@@ -4922,9 +4993,12 @@ export class JianghuGameLoop {
       neili: Math.round(this.player.neili),
       maxNeili: Math.round(this.player.maxNeili),
       xp: Math.round(this.getActiveXp()),
+      totalXp: Math.round(this.getActiveTotalXp()),
       silver: Math.round(this.getActiveSilver()),
       sectRep: Math.round(this.save.sectRep),
-      realmLabel: getRealmLabel(this.getActiveXp(), this.getActiveUnlockedMeridians().length),
+      realmLabel: getRealmLabel(this.getActiveTotalXp(), this.getActiveUnlockedMeridians().length),
+      combatPower: powerEval.total,
+      combatPowerTier: powerEval.tierLabel,
       combo: this.combo,
       bestCombo: this.save.bestCombo,
       score: Math.round(this.score),
@@ -4999,6 +5073,7 @@ export class JianghuGameLoop {
       saveProgress: {
         ...this.save,
         xp: Math.round(this.getActiveXp()),
+        totalXp: Math.round(this.getActiveTotalXp()),
         unlockedMeridians: [...this.getActiveUnlockedMeridians()],
         silver: Math.round(this.getActiveSilver()),
         materials: { ...this.getActiveMaterials() },
@@ -5115,7 +5190,21 @@ export class JianghuGameLoop {
     this.heldKeys.delete(e.code);
   };
 
+  private orientationTimer: number | null = null;
+
+  private handleOrientationChange = (): void => {
+    this.handleResize();
+    if (this.orientationTimer !== null) {
+      window.clearTimeout(this.orientationTimer);
+    }
+    this.orientationTimer = window.setTimeout(() => {
+      this.orientationTimer = null;
+      this.handleResize();
+    }, 140);
+  };
+
   private handlePointerMove = (e: PointerEvent): void => {
+    if (e.pointerType === 'touch') return;
     const rect = this.canvas.getBoundingClientRect();
     this.pointerX = e.clientX - rect.left;
     this.pointerY = e.clientY - rect.top;
@@ -5127,6 +5216,7 @@ export class JianghuGameLoop {
     if (this.gameState !== 'playing' || this.modalPaused) return;
     if (e.target !== this.canvas) return;
     this.audio.unlock();
+    if (e.pointerType === 'touch') return;
     const rect = this.canvas.getBoundingClientRect();
     this.pointerX = e.clientX - rect.left;
     this.pointerY = e.clientY - rect.top;
@@ -5163,6 +5253,7 @@ export class JianghuGameLoop {
       this.resizeObs.observe(this.canvas.parentElement);
     }
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleOrientationChange);
   }
 
   private unbindEvents(): void {
@@ -5174,5 +5265,10 @@ export class JianghuGameLoop {
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleOrientationChange);
+    if (this.orientationTimer !== null) {
+      window.clearTimeout(this.orientationTimer);
+      this.orientationTimer = null;
+    }
   }
 }

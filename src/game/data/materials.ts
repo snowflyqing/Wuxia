@@ -30,6 +30,7 @@ export interface CraftRecipe {
   materials: MaterialRequirement[];
   guaranteeDesc: string;
   minRarity: ItemRarity;
+  targetLevel?: number;
 }
 
 export interface EnhanceRecipe {
@@ -66,10 +67,10 @@ export const MATERIALS: MaterialDef[] = [
   },
   {
     id: 'xuantie',
-    name: '天外玄铁',
-    short: '玄',
+    name: '天外乌钢',
+    short: '乌',
     rarity: 'epic',
-    desc: '沉重无比的珍品玄铁，用于珍品打造与高阶 +3~+5 强化。',
+    desc: '沉重无比的珍品乌钢，用于珍品打造与高阶 +3~+5 强化。',
     color: '#79b8e6',
     bg: '#18242f',
     border: '#4d82ab',
@@ -165,8 +166,44 @@ export const CRAFT_RECIPES: CraftRecipe[] = [
   },
 ];
 
-export function getCraftRecipe(tier: ItemRarity): CraftRecipe {
-  return CRAFT_RECIPES.find((r) => r.tier === tier) ?? CRAFT_RECIPES[0];
+export const CRAFT_LEVEL_TIERS = [5, 10, 15, 25, 35, 45, 60] as const;
+
+export function getCraftMaterialCountForLevel(targetLevel: number): number {
+  const lvl = Math.max(1, Math.floor(targetLevel));
+  if (lvl <= 5) return 2;
+  if (lvl <= 10) return 3;
+  if (lvl <= 15) return 4;
+  if (lvl <= 25) return 5;
+  if (lvl <= 35) return 6;
+  if (lvl <= 45) return 7;
+  return 8;
+}
+
+export function getCraftSilverCostForLevel(
+  tier: ItemRarity,
+  baseSilverCost: number,
+  targetLevel: number
+): number {
+  const lvl = Math.max(1, Math.floor(targetLevel));
+  const perLevel = tier === 'legendary' ? 14 : tier === 'epic' ? 9 : tier === 'rare' ? 6 : 4;
+  if (lvl === 5) return baseSilverCost;
+  if (lvl > 5) return Math.round(baseSilverCost + (lvl - 5) * perLevel);
+  return Math.max(20, Math.round(baseSilverCost - (5 - lvl) * perLevel * 0.5));
+}
+
+export function getCraftRecipe(tier: ItemRarity, targetLevel = 5): CraftRecipe {
+  const base = CRAFT_RECIPES.find((r) => r.tier === tier) ?? CRAFT_RECIPES[0];
+  const lvl = Math.max(1, Math.floor(targetLevel));
+  const matCount = getCraftMaterialCountForLevel(lvl);
+  return {
+    ...base,
+    targetLevel: lvl,
+    silverCost: getCraftSilverCostForLevel(base.tier, base.silverCost, lvl),
+    materials: base.materials.map((m) => ({
+      ...m,
+      count: matCount,
+    })),
+  };
 }
 
 export function getEnhanceMultiplier(enhanceLevel: number): number {

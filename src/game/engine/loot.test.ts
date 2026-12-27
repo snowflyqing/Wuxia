@@ -13,12 +13,14 @@ import {
   rollEquipmentDrop,
 } from '../data/equipment';
 import {
+  CRAFT_LEVEL_TIERS,
   CRAFT_RECIPES,
   MATERIALS,
   MAX_ENHANCE_LEVEL,
   applyEnhancementToItem,
   canAffordMaterials,
   consumeMaterials,
+  getCraftRecipe,
   getEnhanceRecipe,
   getSalvageMaterialId,
   rollCraftedRarity,
@@ -69,7 +71,7 @@ test('starter gear in default save matches rebalanced affix counts and lowered s
 test('rebalanceEquipmentItem downgrades legacy overpowered saved items', () => {
   const legacy = {
     id: 'old_1',
-    name: '玄铁重剑',
+    name: '重岳乌钢剑',
     slot: 'weapon' as const,
     rarity: 'legendary' as const,
     desc: '',
@@ -111,7 +113,7 @@ test('aggregateEquipmentBonuses sums bonuses across all three slots', () => {
   const equipped = createEmptyEquipped();
   equipped.weapon = {
     id: 'w1',
-    name: '玄铁重剑',
+    name: '重岳乌钢剑',
     slot: 'weapon',
     rarity: 'legendary',
     desc: '',
@@ -121,7 +123,7 @@ test('aggregateEquipmentBonuses sums bonuses across all three slots', () => {
   };
   equipped.armor = {
     id: 'a1',
-    name: '金丝软猬甲',
+    name: '金鳞软护甲',
     slot: 'armor',
     rarity: 'legendary',
     desc: '',
@@ -145,7 +147,7 @@ test('compileEffectiveStats includes equipped gear stats', () => {
   const base = compileEffectiveStats(save, BUILT_IN_MODS);
   save.equipped.weapon = {
     id: 'w2',
-    name: '倚天剑',
+    name: '镇岳霜锋',
     slot: 'weapon',
     rarity: 'legendary',
     desc: '',
@@ -155,7 +157,7 @@ test('compileEffectiveStats includes equipped gear stats', () => {
   };
   save.equipped.armor = {
     id: 'a2',
-    name: '天蚕宝衣',
+    name: '雪丝软衣',
     slot: 'armor',
     rarity: 'epic',
     desc: '',
@@ -334,7 +336,7 @@ test('forging materials have 4 rarities, craft guarantees, and enhancement escal
 });
 
 test('silver drops follow strict gradient: Diff 1 Ch1 mobs 1-2 and bosses <= 10, rising per map and difficulty', () => {
-  // Difficulty 1, Map 1 (华山论剑台): regular mobs drop 1-2 when dropping, 0 when miss
+  // Difficulty 1, Map 1 (苍岳问剑台): regular mobs drop 1-2 when dropping, 0 when miss
   for (const r of [0.0, 0.2, 0.49, 0.67]) {
     const amt = rollEnemySilverDrop({ isBoss: false, arenaChapter: 1, difficulty: 1, rng: () => r });
     assert.ok(amt === 1 || amt === 2, `Expected Ch1 Diff1 mob silver 1-2, got ${amt}`);
@@ -370,3 +372,43 @@ test('silver drops follow strict gradient: Diff 1 Ch1 mobs 1-2 and bosses <= 10,
   assert.ok(d2 > d1 && d3 > d2);
 });
 
+test('crafting recipes scale material count and silver cost monotonically by target level', () => {
+  const c5 = getCraftRecipe('common', 5);
+  const c10 = getCraftRecipe('common', 10);
+  assert.equal(c5.materials[0].count, 2, 'Lv.5 craft should require 2 iron');
+  assert.ok(c10.materials[0].count >= 3, 'Lv.10 craft should require at least 3 iron');
+  assert.ok(c10.silverCost > c5.silverCost, 'Lv.10 craft should cost more silver than Lv.5');
+
+  const tiers = ['common', 'rare', 'epic', 'legendary'] as const;
+  for (const tier of tiers) {
+    let prevMat = 0;
+    let prevSilver = 0;
+    for (const lvl of CRAFT_LEVEL_TIERS) {
+      const r = getCraftRecipe(tier, lvl);
+      assert.equal(r.targetLevel, lvl);
+      assert.ok(
+        r.materials[0].count > prevMat,
+        `${tier} Lv.${lvl} material count (${r.materials[0].count}) should exceed previous (${prevMat})`
+      );
+      assert.ok(
+        r.silverCost > prevSilver,
+        `${tier} Lv.${lvl} silver (${r.silverCost}) should exceed previous (${prevSilver})`
+      );
+      prevMat = r.materials[0].count;
+      prevSilver = r.silverCost;
+    }
+  }
+
+  for (const lvl of CRAFT_LEVEL_TIERS) {
+    const common = getCraftRecipe('common', lvl);
+    const rare = getCraftRecipe('rare', lvl);
+    const epic = getCraftRecipe('epic', lvl);
+    const leg = getCraftRecipe('legendary', lvl);
+    assert.ok(
+      leg.silverCost > epic.silverCost &&
+        epic.silverCost > rare.silverCost &&
+        rare.silverCost > common.silverCost,
+      `Rarity silver ordering failed at Lv.${lvl}`
+    );
+  }
+});

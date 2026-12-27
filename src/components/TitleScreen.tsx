@@ -1,8 +1,9 @@
-import { Activity, Lock } from 'lucide-react';
+import { Activity, Lock, Swords } from 'lucide-react';
 import { ARENAS } from '../game/data/arenas';
 import { SECT_PASSIVES } from '../game/data/gameplayContent';
 import { getSectExtraSkills } from '../game/data/sectSkills';
 import { SECT_LIST } from '../game/data/sects';
+import { MERIDIAN_UNLOCK_LEVEL } from '../game/data/meridians';
 import {
   ARENA_LEVEL_REQUIREMENTS,
   MAX_PLAYER_LEVEL,
@@ -28,6 +29,8 @@ interface TitleScreenProps {
   clearedArenaDifficulties: Record<string, DifficultyTier[]>;
   usedQiyuArenas: string[];
   currentXp: number;
+  combatPower: number;
+  combatPowerTier: string;
   bestScore: number;
   bestCombo: number;
   bestEndlessWave: number;
@@ -55,6 +58,8 @@ export function TitleScreen({
   clearedArenaDifficulties,
   usedQiyuArenas,
   currentXp,
+  combatPower,
+  combatPowerTier,
   bestScore,
   bestCombo,
   bestEndlessWave,
@@ -77,13 +82,14 @@ export function TitleScreen({
   const lockedByLevel = playerLvl < activeArenaReq.level;
   const underLeveled = currentXp < activeArena.recommendedXp;
   const activeArenaQiyuUsed = usedQiyuArenas.includes(activeArena.id);
+  const meridianLocked = playerLvl < MERIDIAN_UNLOCK_LEVEL;
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto overflow-x-hidden bg-[#ebe2cf]">
       {/* Illustrated Key-Art Backdrop */}
       <img
         src={TITLE_BG_SRC}
-        alt="云海华山论剑台水墨画卷"
+        alt="云海苍岳问剑台水墨画卷"
         referrerPolicy="no-referrer"
         className="pointer-events-none fixed inset-0 h-full w-full object-cover object-right"
       />
@@ -96,37 +102,46 @@ export function TitleScreen({
             'linear-gradient(180deg, rgba(242,235,220,0.92) 0%, rgba(242,235,220,0.90) 64%, rgba(23,32,30,0.68) 100%)',
         }}
       />
+      {/* Warm Xuan-paper full-width readable scrim on landscape phones */}
+      <div
+        className="pointer-events-none fixed inset-0 hidden landscape-phone:block"
+        style={{
+          background:
+            'linear-gradient(90deg, rgba(242,235,220,0.96) 0%, rgba(242,235,220,0.92) 56%, rgba(242,235,220,0.78) 100%)',
+        }}
+      />
       {/* Seamless Xuan-paper gradient scrim blending left scroll margin organically on tablet/desktop */}
       <div
-        className="pointer-events-none fixed inset-0 hidden sm:block"
+        className="pointer-events-none fixed inset-0 hidden sm:block landscape-phone:hidden"
         style={{
           background:
             'linear-gradient(90deg, rgba(242,235,220,0.99) 0%, rgba(242,235,220,0.97) 29%, rgba(242,235,220,0.72) 41%, rgba(242,235,220,0.18) 54%, rgba(242,235,220,0) 64%)',
         }}
       />
       <div
-        className="pointer-events-none fixed inset-x-0 bottom-0 h-28"
+        className="pointer-events-none fixed inset-x-0 bottom-0 h-28 landscape-phone:hidden"
         style={{
           background:
             'linear-gradient(0deg, rgba(23,32,30,0.72) 0%, rgba(23,32,30,0.22) 55%, rgba(23,32,30,0) 100%)',
         }}
       />
 
-      {/* Main Left-Third Editorial Handscroll Composition */}
+      {/* Main Left-Third Editorial Handscroll Composition (2-col cockpit on landscape phone) */}
       <main
-        className="relative z-10 flex flex-1 items-center px-5 py-6 sm:px-14 lg:px-20"
+        className="relative z-10 flex flex-1 items-center px-5 py-6 sm:px-14 lg:px-20 landscape-phone:items-start landscape-phone:px-4 landscape-phone:py-2 landscape-phone:pb-4"
         style={{
-          paddingTop: 'max(20px, env(safe-area-inset-top))',
-          paddingLeft: 'max(20px, env(safe-area-inset-left))',
-          paddingRight: 'max(20px, env(safe-area-inset-right))',
+          paddingTop: 'max(20px, env(safe-area-inset-top, 20px))',
+          paddingLeft: 'max(env(safe-area-inset-left, 16px), 16px)',
+          paddingRight: 'max(env(safe-area-inset-right, 16px), 16px)',
         }}
       >
-        <div className="w-full max-w-lg text-[#17201e]">
+        <div className="w-full max-w-lg text-[#17201e] landscape-phone:grid landscape-phone:max-w-none landscape-phone:grid-cols-12 landscape-phone:items-start landscape-phone:gap-3.5">
+          <div className="landscape-phone:col-span-7">
           {/* Bespoke SVG Title Lockup + Cinnabar Seal */}
-          <div className="mb-3 flex items-end gap-3 sm:mb-4 sm:gap-4">
+          <div className="mb-3 flex items-end gap-3 sm:mb-4 sm:gap-4 landscape-phone:mb-1.5 landscape-phone:items-center landscape-phone:gap-2.5">
             <svg
               viewBox="0 0 360 96"
-              className="h-14 w-auto sm:h-24"
+              className="h-14 w-auto sm:h-24 landscape-phone:h-9"
               role="img"
               aria-label="剑影江湖录"
             >
@@ -160,7 +175,7 @@ export function TitleScreen({
             {/* Traditional vermilion square seal */}
             <svg
               viewBox="0 0 48 48"
-              className="mb-2 h-11 w-11 shrink-0"
+              className="mb-2 h-11 w-11 shrink-0 landscape-phone:mb-0 landscape-phone:h-8 landscape-phone:w-8"
               aria-hidden="true"
             >
               <rect
@@ -209,39 +224,50 @@ export function TitleScreen({
             </svg>
           </div>
 
-          {/* Character Level & Experience Progress Banner */}
-          <div className="mb-3.5 flex items-center justify-between gap-3 border border-[#cfa041]/50 bg-[#222d2b] px-3 py-2 text-xs text-[#f2ebdc] shadow-md">
+          {/* Character Level, Experience Progress & Combat Power Banner */}
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 border border-[#cfa041]/50 bg-[#222d2b] px-3 py-2 text-xs text-[#f2ebdc] shadow-md landscape-phone:mb-2 landscape-phone:px-2.5 landscape-phone:py-1">
             <div className="flex items-center gap-2">
-              <span className="font-serif-wuxia rounded bg-[#cfa041] px-2 py-0.5 text-xs font-bold text-[#17201e]">
+              <span className="font-serif-wuxia rounded bg-[#cfa041] px-2 py-0.5 text-xs font-bold text-[#17201e] landscape-phone:px-1.5 landscape-phone:text-[11px]">
                 等级 Lv.{playerLvl}
               </span>
-              <span className="text-[#b7c2be]">
+              <span className="tabular-nums text-[#b7c2be] landscape-phone:text-[11px]">
                 修为 <strong className="text-[#e8bd63]">{Math.round(currentXp)}</strong>
                 {playerLvl < MAX_PLAYER_LEVEL ? ` / 下级 ${getNextLevelXp(currentXp)}` : ' (已臻化境)'}
               </span>
             </div>
-            <div className="w-24 overflow-hidden rounded-full bg-[#161f1d] sm:w-32">
-              <div
-                className="h-2 bg-gradient-to-r from-[#cfa041] to-[#53b597] transition-all duration-300"
-                style={{
-                  width: `${playerLvl >= MAX_PLAYER_LEVEL ? 100 : Math.max(4, getLevelProgressPct(currentXp))}%`,
-                }}
-              />
+            <div className="flex items-center gap-2">
+              <span
+                data-testid="title-combat-power"
+                className="tabular-nums flex items-center gap-1 border border-[#cfa041]/45 bg-[#151e1c] px-2 py-0.5 text-[11px] font-bold text-[#e8bd63] landscape-phone:px-1.5 landscape-phone:text-[10px]"
+                title={`当前门派与配置综合战力评估：${combatPowerTier}`}
+              >
+                <Swords className="h-3 w-3 text-[#53b597]" aria-hidden="true" />
+                <span>战力 {combatPower}</span>
+                <span className="text-[10px] font-normal text-[#a8f0dc]">· {combatPowerTier}</span>
+              </span>
+              <div className="w-16 overflow-hidden rounded-full bg-[#161f1d] sm:w-20 landscape-phone:hidden">
+                <div
+                  className="h-2 bg-gradient-to-r from-[#cfa041] to-[#53b597] transition-all duration-300"
+                  style={{
+                    width: `${playerLvl >= MAX_PLAYER_LEVEL ? 100 : Math.max(4, getLevelProgressPct(currentXp))}%`,
+                  }}
+                />
+              </div>
             </div>
           </div>
 
-          <p className="font-serif-wuxia mb-4 text-sm tracking-wider text-[#334440] sm:text-base">
+          <p className="font-serif-wuxia mb-4 text-sm tracking-wider text-[#334440] sm:text-base landscape-phone:hidden">
             真实物理击退 · 四段连击招架 · 经脉奇遇 · 实时联机切磋
           </p>
 
           {/* Compact Sect Quick Selection */}
-          <div className="mb-4">
-            <div className="mb-2 flex items-center gap-3 text-xs font-medium text-[#4a5c58]">
+          <div className="mb-4 landscape-phone:mb-2">
+            <div className="mb-2 flex items-center gap-3 text-xs font-medium text-[#4a5c58] landscape-phone:mb-1 landscape-phone:text-[11px]">
               <span>择一门派入世</span>
               <span aria-hidden="true">·</span>
               <span className="font-serif-wuxia text-[#17201e]">{activeSect.skillName}</span>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 landscape-phone:gap-1.5">
               {SECT_LIST.map((sect) => {
                 const isActive = sect.id === selectedSect;
                 return (
@@ -251,14 +277,14 @@ export function TitleScreen({
                     data-sect-id={sect.id}
                     onClick={() => onSelectSect(sect.id)}
                     aria-pressed={isActive}
-                    className={`flex cursor-pointer items-center gap-1.5 border px-2 py-1.5 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b9382c] ${
+                    className={`flex min-w-0 cursor-pointer items-center gap-1.5 overflow-hidden border px-2 py-1.5 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b9382c] landscape-phone:gap-1 landscape-phone:px-1 landscape-phone:py-1 ${
                       isActive
                         ? 'border-[#17201e] bg-[#17201e] text-[#f2ebdc]'
                         : 'border-[#17201e]/25 bg-[#f2ebdc]/80 text-[#17201e] hover:border-[#17201e]/60 hover:bg-[#f2ebdc]'
                     }`}
                   >
                     <span
-                      className={`flex shrink-0 items-center justify-center border p-0.5 ${
+                      className={`flex shrink-0 items-center justify-center overflow-hidden border p-0.5 landscape-phone:h-6 landscape-phone:w-6 landscape-phone:p-0 landscape-phone:[&>*]:scale-[0.62] ${
                         isActive
                           ? 'border-[#e8bd63]/45 bg-[#ebe2cf]'
                           : 'border-[#17201e]/15 bg-[#ebe2cf]/70'
@@ -266,12 +292,12 @@ export function TitleScreen({
                     >
                       <SectPixelPortrait sectId={sect.id} size={38} />
                     </span>
-                    <div className="min-w-0">
-                      <div className="font-serif-wuxia text-sm font-bold whitespace-nowrap">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-serif-wuxia truncate text-sm font-bold landscape-phone:text-[11px] landscape-phone:leading-tight">
                         {sect.name}
                       </div>
                       <div
-                        className={`text-[11px] whitespace-nowrap ${
+                        className={`truncate text-[11px] landscape-phone:text-[9px] landscape-phone:leading-tight ${
                           isActive ? 'text-[#e8bd63]' : 'text-[#52635f]'
                         }`}
                       >
@@ -282,19 +308,21 @@ export function TitleScreen({
                 );
               })}
             </div>
-            <p className="mt-2 text-xs text-[#3b4c48]">{activeSect.skillDesc}</p>
+            <p className="mt-2 text-xs text-[#3b4c48] landscape-phone:mt-1 landscape-phone:truncate landscape-phone:text-[11px]">
+              {activeSect.skillDesc}
+            </p>
             {(() => {
               const extra = getSectExtraSkills(activeSect.id);
               return (
-                <p className="mt-0.5 text-[11px] font-medium text-[#2c4459]">
+                <p className="mt-0.5 text-[11px] font-medium text-[#2c4459] landscape-phone:hidden">
                   进阶招式：[H] {extra.secondary.name}（{extra.secondary.shortDesc}） · [Y] {extra.heavy.name}（{extra.heavy.shortDesc}）
                 </p>
               );
             })()}
-            <p className="mt-0.5 text-[11px] font-medium text-[#8a4526]">
+            <p className="mt-0.5 text-[11px] font-medium text-[#8a4526] landscape-phone:hidden">
               门派被动 · {SECT_PASSIVES[activeSect.id].title}：{SECT_PASSIVES[activeSect.id].desc}
             </p>
-            <p className="tabular-nums mt-1 text-[11px] font-medium text-[#4a5c58]">
+            <p className="tabular-nums mt-1 text-[11px] font-medium text-[#4a5c58] landscape-phone:mt-0.5 landscape-phone:text-[10px]">
               {activeSect.attackStyle === 'ranged' ? '远程剑气' : '近战交锋'}
               {' · '}气血 {activeSect.baseHp}
               {' · '}内力 {activeSect.baseNeili}
@@ -304,17 +332,17 @@ export function TitleScreen({
           </div>
 
           {/* Chapter & Boss Selector */}
-          <div className="mb-3.5">
-            <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#4a5c58]">
+          <div className="mb-3.5 landscape-phone:mb-0">
+            <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#4a5c58] landscape-phone:mb-1 landscape-phone:text-[11px]">
               <span>选择关卡</span>
               <span aria-hidden="true">·</span>
-              <span className="font-serif-wuxia text-[#17201e]">
+              <span className="font-serif-wuxia truncate text-[#17201e]">
                 {activeArena.bosses && activeArena.bosses.length > 0
                   ? `${activeArena.bosses.map((b) => b.name.split('·').pop()).join(' → ')}（${activeArena.difficultyLabel}）`
                   : `${activeArena.bossProfile.name}（${activeArena.difficultyLabel}）`}
               </span>
             </div>
-            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6 landscape-phone:gap-1">
               {ARENAS.map((arena, idx) => {
                 const isSelected = idx === selectedArenaIndex;
                 const clearedTiers = clearedArenaDifficulties[arena.id] ?? [];
@@ -374,7 +402,7 @@ export function TitleScreen({
               })}
             </div>
             <p
-              className={`mt-1 text-[11px] ${
+              className={`mt-1 text-[11px] landscape-phone:truncate landscape-phone:text-[10px] ${
                 underLeveled ? 'font-medium text-[#9e3326]' : 'text-[#3b4c48]'
               }`}
             >
@@ -386,13 +414,16 @@ export function TitleScreen({
               </span>
             </p>
           </div>
+          </div>
 
+          {/* Right Column on Landscape Phone: Mode, Difficulty & Actions */}
+          <div className="landscape-phone:col-span-5">
           {/* Story vs Endless Mode Selector */}
-          <div className="mb-3.5">
-            <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#4a5c58]">
+          <div className="mb-3.5 landscape-phone:mb-2">
+            <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#4a5c58] landscape-phone:mb-1 landscape-phone:text-[11px]">
               <span>试炼模式</span>
               <span aria-hidden="true">·</span>
-              <span className="font-serif-wuxia text-[#17201e]">
+              <span className="font-serif-wuxia truncate text-[#17201e]">
                 {gameMode === 'endless' ? '无尽阵法（每三阵战宗师 · 等级与资源全部独立）' : '江湖闯关（十阵三帅）'}
               </span>
             </div>
@@ -441,12 +472,12 @@ export function TitleScreen({
           </div>
 
           {/* Difficulty Tier 1 / 2 / 3 Progression Selector */}
-          <div className="mb-4">
-            <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#4a5c58]">
+          <div className="mb-4 landscape-phone:mb-2">
+            <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#4a5c58] landscape-phone:mb-1 landscape-phone:text-[11px]">
               <span>选择难度</span>
               <span aria-hidden="true">·</span>
               <span className="font-serif-wuxia text-[#17201e]">{activeTier.label}</span>
-              <span className="text-[11px] text-[#52635f]">
+              <span className="text-[11px] text-[#52635f] landscape-phone:text-[10px]">
                 奖励 ×{activeTier.rewardMult.toFixed(2).replace(/\.00$/, '')}
                 {activeTier.dropBonus > 0 ? ` · 掉落+${Math.round(activeTier.dropBonus * 100)}%` : ''}
               </span>
@@ -466,7 +497,7 @@ export function TitleScreen({
                     data-difficulty-tier={cfg.tier}
                     onClick={() => onSelectDifficulty(cfg.tier)}
                     title={cfg.desc}
-                    className={`flex items-center justify-center gap-1 border px-2 py-1.5 text-center transition-colors ${
+                    className={`flex items-center justify-center gap-1 border px-2 py-1.5 text-center transition-colors landscape-phone:px-1.5 landscape-phone:py-1 ${
                       locked
                         ? 'cursor-not-allowed border-[#17201e]/15 bg-[#d9d0bd]/60 text-[#6e7774]'
                         : isActive
@@ -489,17 +520,17 @@ export function TitleScreen({
                 );
               })}
             </div>
-            <p className="mt-1 text-[11px] text-[#3b4c48]">{activeTier.desc}</p>
+            <p className="mt-1 text-[11px] text-[#3b4c48] landscape-phone:truncate landscape-phone:text-[10px]">{activeTier.desc}</p>
           </div>
 
           {/* Primary Start CTA + Quiet Secondary Triggers */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5 landscape-phone:flex-col landscape-phone:items-stretch landscape-phone:gap-1.5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2.5 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-1.5">
               <button
                 type="button"
                 data-start="true"
                 onClick={onStart}
-                className="font-serif-wuxia w-full cursor-pointer border-2 border-[#8e281f] bg-[#b9382c] px-6 py-2.5 text-center text-base font-bold tracking-widest text-[#f2ebdc] shadow-md transition-colors duration-150 hover:bg-[#9f2e24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17201e] sm:w-auto sm:px-7 sm:py-3 sm:text-lg whitespace-nowrap"
+                className="font-serif-wuxia w-full cursor-pointer border-2 border-[#8e281f] bg-[#b9382c] px-6 py-2.5 text-center text-base font-bold tracking-widest text-[#f2ebdc] shadow-md transition-colors duration-150 hover:bg-[#9f2e24] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#17201e] sm:w-auto sm:px-7 sm:py-3 sm:text-lg whitespace-nowrap landscape-phone:w-full landscape-phone:px-3 landscape-phone:py-2 landscape-phone:text-sm"
               >
                 {gameMode === 'endless' ? '开启无尽试炼' : '踏入江湖'}
               </button>
@@ -507,39 +538,57 @@ export function TitleScreen({
                 type="button"
                 data-open-meridian="true"
                 onClick={onOpenMeridian}
-                className="font-serif-wuxia flex w-full cursor-pointer items-center justify-center gap-1.5 border-2 border-[#cfa041] bg-[#172e29] px-5 py-2.5 text-center text-base font-bold tracking-wider text-[#e8bd63] shadow-md transition-colors duration-150 hover:border-[#e8bd63] hover:bg-[#204039] sm:w-auto sm:py-3 sm:text-base whitespace-nowrap"
+                title={
+                  meridianLocked
+                    ? `需角色达到 Lv.${MERIDIAN_UNLOCK_LEVEL} 开启经脉修炼（可先预览穴位图）`
+                    : '开启经脉修炼'
+                }
+                className={`font-serif-wuxia flex w-full cursor-pointer items-center justify-center gap-1.5 border-2 px-5 py-2.5 text-center text-base font-bold tracking-wider shadow-md transition-colors duration-150 sm:w-auto sm:py-3 sm:text-base whitespace-nowrap landscape-phone:w-full landscape-phone:px-2 landscape-phone:py-2 landscape-phone:text-xs ${
+                  meridianLocked
+                    ? 'border-[#4d5d59] bg-[#1b2422] text-[#bcc7c3] hover:border-[#cfa041]/60 hover:text-[#e8bd63]'
+                    : 'border-[#cfa041] bg-[#172e29] text-[#e8bd63] hover:border-[#e8bd63] hover:bg-[#204039]'
+                }`}
               >
-                <Activity className="h-4 w-4 text-[#53b597]" />
-                经脉修炼
+                {meridianLocked ? (
+                  <Lock className="h-4 w-4 text-[#9fb0aa] landscape-phone:h-3.5 landscape-phone:w-3.5" aria-hidden="true" />
+                ) : (
+                  <Activity className="h-4 w-4 text-[#53b597] landscape-phone:h-3.5 landscape-phone:w-3.5" aria-hidden="true" />
+                )}
+                <span>经脉修炼</span>
+                {meridianLocked && (
+                  <span className="border border-[#cfa041]/40 bg-[#121918] px-1.5 py-0.5 text-[10px] font-medium tracking-normal text-[#e8bd63] landscape-phone:px-1 landscape-phone:text-[9px]">
+                    Lv.{MERIDIAN_UNLOCK_LEVEL}开启
+                  </span>
+                )}
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2 landscape-phone:grid landscape-phone:grid-cols-4 landscape-phone:gap-1.5">
               <button
                 type="button"
                 data-open-leaderboard="true"
                 onClick={onOpenLeaderboard}
-                className="cursor-pointer border border-[#8e281f]/55 bg-[#2a1d1b] px-2 py-2.5 text-center text-xs font-bold text-[#e8bd63] transition-colors duration-150 hover:bg-[#3a2724] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap"
+                className="cursor-pointer border border-[#8e281f]/55 bg-[#2a1d1b] px-2 py-2.5 text-center text-xs font-bold text-[#e8bd63] transition-colors duration-150 hover:bg-[#3a2724] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
               >
                 排行榜
               </button>
               <button
                 type="button"
                 onClick={onOpenMultiplayer}
-                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap"
+                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
               >
                 联机切磋
               </button>
               <button
                 type="button"
                 onClick={onOpenMods}
-                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap"
+                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
               >
                 MOD工坊
               </button>
               <button
                 type="button"
                 onClick={onOpenDrive}
-                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap"
+                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
               >
                 网盘备份
               </button>
@@ -548,7 +597,7 @@ export function TitleScreen({
 
           {/* Quiet record line when player has prior runs */}
           {(bestScore > 0 || bestCombo > 0 || bestEndlessWave > 0) && (
-            <div className="tabular-nums mt-3.5 flex flex-wrap items-center gap-2 text-xs text-[#3e4e4a]">
+            <div className="tabular-nums mt-3.5 flex flex-wrap items-center gap-2 text-xs text-[#3e4e4a] landscape-phone:mt-1.5 landscape-phone:text-[11px]">
               <span>最高战绩 {Math.round(bestScore)}</span>
               <span aria-hidden="true">·</span>
               <span>最高连击 {bestCombo}</span>
@@ -560,12 +609,13 @@ export function TitleScreen({
               )}
             </div>
           )}
+          </div>
         </div>
       </main>
 
       {/* Control Hint Line adapted for mobile vs desktop */}
       <footer
-        className="relative z-10 px-5 pb-4 text-[11px] tracking-wide text-[#f2ebdc]/90 sm:px-14 sm:pb-5 sm:text-xs lg:px-20"
+        className="relative z-10 px-5 pb-4 text-[11px] tracking-wide text-[#f2ebdc]/90 sm:px-14 sm:pb-5 sm:text-xs lg:px-20 landscape-phone:hidden"
         style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}
       >
         <span className="sm:hidden">触屏支持：左摇杆移动 · 右弧键出招/技能/绝学/招架/轻功</span>

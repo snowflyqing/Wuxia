@@ -15,22 +15,22 @@ export function EndlessBoonModal({
 }: EndlessBoonModalProps) {
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#121817]/75 px-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#121817]/75 px-4 backdrop-blur-[2px] landscape-phone:px-3 landscape-phone:py-2"
       role="dialog"
       aria-modal="true"
       aria-label="无尽心法三选一"
     >
-      <div className="w-full max-w-2xl border-2 border-[#17201e] bg-[#f2ebdc] p-5 text-[#17201e] shadow-2xl sm:p-6">
-        <div className="mb-4 border-b border-[#17201e]/20 pb-3 text-center">
+      <div className="wuxia-scroll max-h-[92dvh] w-full max-w-2xl overflow-y-auto border-2 border-[#17201e] bg-[#f2ebdc] p-5 text-[#17201e] shadow-2xl sm:p-6 landscape-phone:max-h-[95dvh] landscape-phone:p-3.5">
+        <div className="mb-4 border-b border-[#17201e]/20 pb-3 text-center landscape-phone:mb-2.5 landscape-phone:pb-2">
           <div className="text-xs font-medium tracking-widest text-[#b9382c]">
             无尽第 {wave} 阵已破 · 临时心法机缘
           </div>
-          <h2 className="font-serif-wuxia mt-1 text-2xl font-bold text-[#17201e]">
+          <h2 className="font-serif-wuxia mt-1 text-2xl font-bold text-[#17201e] landscape-phone:mt-0.5 landscape-phone:text-lg">
             择一秘法 · 仅限本局无尽生效
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 landscape-phone:grid-cols-3 landscape-phone:gap-2">
           {choices.map((boon) => {
             const stacks = getBoonStackCount(currentBoonIds, boon.id);
             return (
@@ -39,7 +39,7 @@ export function EndlessBoonModal({
                 type="button"
                 data-boon-id={boon.id}
                 onClick={() => onPick(boon)}
-                className="group flex cursor-pointer flex-col justify-between border border-[#17201e]/30 bg-[#fbf7ef] p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#b9382c] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b9382c]"
+                className="group flex cursor-pointer flex-col justify-between border border-[#17201e]/30 bg-[#fbf7ef] p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-[#b9382c] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b9382c] landscape-phone:p-2.5"
               >
                 <div>
                   <div className="mb-2 flex items-center justify-between gap-2">

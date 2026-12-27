@@ -1,4 +1,5 @@
 import { RARITY_META } from '../game/data/equipment';
+import { getDifficultyTierConfig, resolveNextDifficultyTier } from '../game/engine/combat';
 import { HudSnapshot } from '../game/types';
 
 interface StatusModalProps {
@@ -6,6 +7,7 @@ interface StatusModalProps {
   onResume: () => void;
   onRestart: () => void;
   onNextArena: () => void;
+  onNextDifficulty: () => void;
   onOpenLeaderboard: () => void;
   onReturnTitle: () => void;
 }
@@ -15,6 +17,7 @@ export function StatusModal({
   onResume,
   onRestart,
   onNextArena,
+  onNextDifficulty,
   onOpenLeaderboard,
   onReturnTitle,
 }: StatusModalProps) {
@@ -22,6 +25,13 @@ export function StatusModal({
   const isVictory = hud.gameState === 'victory';
   const isEndless = hud.gameMode === 'endless';
   const deathPenalty = !isPause && !isVictory ? hud.lastDeathPenalty : null;
+  const nextDifficultyTier =
+    isVictory && !isEndless
+      ? resolveNextDifficultyTier(hud.difficultyTier, hud.unlockedDifficulty)
+      : null;
+  const nextDifficultyConfig = nextDifficultyTier
+    ? getDifficultyTierConfig(nextDifficultyTier)
+    : null;
 
   const heading = isPause ? '暂歇收剑' : isVictory ? '武林称雄' : '力竭退避';
   const sub = isPause
@@ -36,20 +46,20 @@ export function StatusModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center p-4"
+      className="fixed inset-0 z-30 flex items-center justify-center p-4 landscape-phone:p-2"
       style={{ backgroundColor: 'rgba(12, 18, 17, 0.78)' }}
       role="dialog"
       aria-modal="true"
       aria-label={heading}
     >
-      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-md overflow-y-auto border-2 border-[#cfa041]/60 bg-[#17201e] p-5 text-[#f2ebdc] shadow-2xl sm:p-6">
+      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-md overflow-y-auto border-2 border-[#cfa041]/60 bg-[#17201e] p-5 text-[#f2ebdc] shadow-2xl sm:p-6 landscape-phone:max-h-[95dvh] landscape-phone:max-w-lg landscape-phone:p-3.5">
         <div className="text-center">
-          <h2 className="font-calligraphy text-4xl tracking-widest text-[#e8bd63]">
+          <h2 className="font-calligraphy text-4xl tracking-widest text-[#e8bd63] landscape-phone:text-2xl">
             {heading}
           </h2>
-          <p className="mt-1.5 text-sm text-[#c8cfc9]">{sub}</p>
+          <p className="mt-1.5 text-sm text-[#c8cfc9] landscape-phone:mt-0.5 landscape-phone:text-xs">{sub}</p>
           {isVictory && hud.lastUnlockedDifficulty && (
-            <div className="mt-3 border border-[#e8bd63]/70 bg-[#2a2a1d] px-3 py-1.5 text-xs font-medium tracking-wider text-[#f2d892]">
+            <div className="mt-3 border border-[#e8bd63]/70 bg-[#2a2a1d] px-3 py-1.5 text-xs font-medium tracking-wider text-[#f2d892] landscape-phone:mt-1.5 landscape-phone:py-1 landscape-phone:text-[11px]">
               已解锁更高难度：难度 {hud.lastUnlockedDifficulty}
             </div>
           )}
@@ -94,40 +104,40 @@ export function StatusModal({
         </div>
 
         {/* Stat Summary Grid */}
-        <div className="tabular-nums my-6 grid grid-cols-3 gap-3 border-y border-[#cfa041]/25 py-4 text-center">
+        <div className="tabular-nums my-6 grid grid-cols-3 gap-3 border-y border-[#cfa041]/25 py-4 text-center landscape-phone:my-2.5 landscape-phone:gap-2 landscape-phone:py-2">
           <div>
-            <div className="text-xs text-[#9ba8a3]">本局得分</div>
-            <div className="font-serif-wuxia mt-1 text-2xl font-bold text-[#f2ebdc]">
+            <div className="text-xs text-[#9ba8a3] landscape-phone:text-[11px]">本局得分</div>
+            <div className="font-serif-wuxia mt-1 text-2xl font-bold text-[#f2ebdc] landscape-phone:mt-0.5 landscape-phone:text-lg">
               {hud.score}
             </div>
-            <div className="text-[11px] text-[#e8bd63]">最高 {hud.bestScore}</div>
+            <div className="text-[11px] text-[#e8bd63] landscape-phone:text-[10px]">最高 {hud.bestScore}</div>
           </div>
           <div>
-            <div className="text-xs text-[#9ba8a3]">击敌 / 弹反</div>
-            <div className="font-serif-wuxia mt-1 text-2xl font-bold text-[#f2ebdc]">
+            <div className="text-xs text-[#9ba8a3] landscape-phone:text-[11px]">击敌 / 弹反</div>
+            <div className="font-serif-wuxia mt-1 text-2xl font-bold text-[#f2ebdc] landscape-phone:mt-0.5 landscape-phone:text-lg">
               {hud.killCount}/{hud.parryCount}
             </div>
-            <div className="text-[11px] text-[#53b597]">
+            <div className="text-[11px] text-[#53b597] landscape-phone:text-[10px]">
               {isEndless || hud.bestEndlessWave > 0
                 ? `无尽最高 ${hud.bestEndlessWave} 阵`
                 : `最高连击 ${hud.bestCombo}`}
             </div>
           </div>
           <div>
-            <div className="text-xs text-[#9ba8a3]">用时</div>
-            <div className="font-serif-wuxia mt-1 text-2xl font-bold text-[#f2ebdc]">
+            <div className="text-xs text-[#9ba8a3] landscape-phone:text-[11px]">用时</div>
+            <div className="font-serif-wuxia mt-1 text-2xl font-bold text-[#f2ebdc] landscape-phone:mt-0.5 landscape-phone:text-lg">
               {Math.round(hud.elapsedTime)}s
             </div>
-            <div className="text-[11px] text-[#c8cfc9]">受创 {hud.damageTaken}</div>
+            <div className="text-[11px] text-[#c8cfc9] landscape-phone:text-[10px]">受创 {hud.damageTaken}</div>
           </div>
         </div>
 
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-2.5 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-2">
           {isPause && (
             <button
               type="button"
               onClick={onResume}
-              className="font-serif-wuxia cursor-pointer border border-[#8e281f] bg-[#b9382c] py-2.5 text-base font-bold tracking-widest text-[#f2ebdc] hover:bg-[#9f2e24]"
+              className="font-serif-wuxia cursor-pointer border border-[#8e281f] bg-[#b9382c] py-2.5 text-base font-bold tracking-widest text-[#f2ebdc] hover:bg-[#9f2e24] landscape-phone:col-span-2 landscape-phone:py-2 landscape-phone:text-sm"
             >
               继续闯荡
             </button>
@@ -137,18 +147,28 @@ export function StatusModal({
               type="button"
               data-start="true"
               onClick={onNextArena}
-              className="font-serif-wuxia cursor-pointer border border-[#8e281f] bg-[#b9382c] py-2.5 text-base font-bold tracking-widest text-[#f2ebdc] hover:bg-[#9f2e24]"
+              className="font-serif-wuxia cursor-pointer border border-[#8e281f] bg-[#b9382c] py-2.5 text-base font-bold tracking-widest text-[#f2ebdc] hover:bg-[#9f2e24] landscape-phone:py-2 landscape-phone:text-sm"
             >
               前往下一重境
+            </button>
+          )}
+          {isVictory && nextDifficultyConfig && (
+            <button
+              type="button"
+              data-testid="next-difficulty-btn"
+              onClick={onNextDifficulty}
+              className="font-serif-wuxia cursor-pointer border border-[#e8bd63]/75 bg-[#203830] py-2.5 text-base font-bold tracking-widest text-[#f2d892] hover:bg-[#2a493f] landscape-phone:py-2 landscape-phone:text-sm"
+            >
+              前往下一难度（{nextDifficultyConfig.shortLabel}）
             </button>
           )}
           <button
             type="button"
             data-start={!isVictory ? 'true' : undefined}
             onClick={onRestart}
-            className={`font-serif-wuxia cursor-pointer border py-2.5 text-base font-bold tracking-widest ${
+            className={`font-serif-wuxia cursor-pointer border py-2.5 text-base font-bold tracking-widest landscape-phone:py-2 landscape-phone:text-sm ${
               !isPause && !isVictory
-                ? 'border-[#8e281f] bg-[#b9382c] text-[#f2ebdc] hover:bg-[#9f2e24]'
+                ? 'border-[#8e281f] bg-[#b9382c] text-[#f2ebdc] hover:bg-[#9f2e24] landscape-phone:col-span-2'
                 : 'border-[#cfa041]/45 bg-[#22302d] text-[#f2ebdc] hover:bg-[#2c3d39]'
             }`}
           >
@@ -158,7 +178,7 @@ export function StatusModal({
             <button
               type="button"
               onClick={onOpenLeaderboard}
-              className="font-serif-wuxia cursor-pointer border border-[#cfa041]/55 bg-[#222018] py-2 text-sm font-bold tracking-wider text-[#e8bd63] hover:bg-[#2e2a1f]"
+              className="font-serif-wuxia cursor-pointer border border-[#cfa041]/55 bg-[#222018] py-2 text-sm font-bold tracking-wider text-[#e8bd63] hover:bg-[#2e2a1f] landscape-phone:py-2 landscape-phone:text-xs"
             >
               查看江湖风云榜
             </button>
@@ -166,7 +186,9 @@ export function StatusModal({
           <button
             type="button"
             onClick={onReturnTitle}
-            className="cursor-pointer border border-[#f2ebdc]/20 bg-transparent py-2 text-sm text-[#c8cfc9] hover:border-[#f2ebdc]/50 hover:text-[#f2ebdc]"
+            className={`cursor-pointer border border-[#f2ebdc]/20 bg-transparent py-2 text-sm text-[#c8cfc9] hover:border-[#f2ebdc]/50 hover:text-[#f2ebdc] landscape-phone:py-2 landscape-phone:text-xs ${
+              isVictory && !nextDifficultyConfig ? 'landscape-phone:col-span-2' : ''
+            }`}
           >
             返回主界面
           </button>

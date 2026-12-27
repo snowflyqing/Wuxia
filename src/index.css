@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant landscape-phone (@media (orientation: landscape) and (max-height: 540px));
+
 @theme {
   --font-display: "Ma Shan Zheng", "Noto Serif SC", "Songti SC", Georgia, serif;
   --font-serif-sc: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;

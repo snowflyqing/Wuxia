@@ -66,7 +66,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
     anchorY: 0.88,
     defaultFacesRight: true,
   },
-  // Chapter 2: 桃花林渡口
+  // Chapter 2: 绯樱渡口
   enemy_peach_bandit: {
     key: 'enemy_peach_bandit',
     src: '/src/assets/images/enemies_peach_lineup_1798129361294.jpg',
@@ -91,7 +91,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
     anchorY: 0.88,
     defaultFacesRight: true,
   },
-  // Chapter 3: 聚贤庄庭院
+  // Chapter 3: 啸风山庄
   enemy_juxian_bandit: {
     key: 'enemy_juxian_bandit',
     src: '/src/assets/images/enemies_juxian_lineup_1798129361458.jpg',
@@ -116,7 +116,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
     anchorY: 0.88,
     defaultFacesRight: true,
   },
-  // Chapter 4: 光明顶圣坛
+  // Chapter 4: 赤霄古坛
   enemy_bright_bandit: {
     key: 'enemy_bright_bandit',
     src: '/src/assets/images/enemies_bright_lineup_1798129363237.jpg',
@@ -141,7 +141,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
     anchorY: 0.88,
     defaultFacesRight: true,
   },
-  // Chapter 5: 黑木崖绝顶
+  // Chapter 5: 断云崖顶
   enemy_blackwood_bandit: {
     key: 'enemy_blackwood_bandit',
     src: '/src/assets/images/enemies_blackwood_lineup_1798129363269.jpg',
@@ -166,7 +166,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
     anchorY: 0.88,
     defaultFacesRight: true,
   },
-  // Chapter 6: 少林藏经阁
+  // Chapter 6: 古刹梵音阁
   enemy_shaolin_bandit: {
     key: 'enemy_shaolin_bandit',
     src: '/src/assets/images/enemies_shaolin_lineup_1798129363389.jpg',

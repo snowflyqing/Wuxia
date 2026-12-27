@@ -20,6 +20,8 @@ import { StatusModal } from './components/StatusModal';
 import { TitleScreen } from './components/TitleScreen';
 import { EndlessBoonDef } from './game/data/endlessBoons';
 import { JianghuGameLoop } from './game/engine/gameLoop';
+import { getPlayerLevel } from './game/engine/levelSystem';
+import { shouldAutoEnableTouchControls } from './game/engine/viewport';
 import { HudSnapshot, QiyuChoice, QiyuEventDef, SectId, WuxiaModConfig } from './game/types';
 import { subscribeAuth, testConnection } from './services/firebase';
 import { submitLeaderboardEntry } from './services/leaderboard';
@@ -37,13 +39,19 @@ type ActiveModal =
 function detectTouchPreferred(): boolean {
   if (typeof window === 'undefined') return false;
   const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-  return coarse || window.innerWidth < 768 || navigator.maxTouchPoints > 0;
+  return shouldAutoEnableTouchControls({
+    width: window.innerWidth,
+    height: window.innerHeight,
+    coarsePointer: coarse,
+    maxTouchPoints: navigator.maxTouchPoints ?? 0,
+  });
 }
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const loopRef = useRef<JianghuGameLoop | null>(null);
   const lastSyncedRunKeyRef = useRef<string | null>(null);
+  const manualTouchOverrideRef = useRef<boolean>(false);
 
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
@@ -61,13 +69,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const onResize = () => {
-      if (window.innerWidth < 768) {
-        setTouchMode(true);
-      }
+    let orientTimer: number | null = null;
+    const syncTouchMode = () => {
+      if (manualTouchOverrideRef.current) return;
+      setTouchMode(detectTouchPreferred());
     };
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
+    const onOrientationChange = () => {
+      syncTouchMode();
+      if (orientTimer !== null) window.clearTimeout(orientTimer);
+      orientTimer = window.setTimeout(() => {
+        orientTimer = null;
+        syncTouchMode();
+      }, 150);
+    };
+    window.addEventListener('resize', syncTouchMode);
+    window.addEventListener('orientationchange', onOrientationChange);
+    return () => {
+      window.removeEventListener('resize', syncTouchMode);
+      window.removeEventListener('orientationchange', onOrientationChange);
+      if (orientTimer !== null) window.clearTimeout(orientTimer);
+    };
   }, []);
 
   useEffect(() => {
@@ -115,7 +136,7 @@ export default function App() {
     if (!firebaseUser || !firebaseUser.emailVerified) return;
     if (hud.bestScore <= 0 && hud.bestEndlessWave <= 0) return;
 
-    const runKey = `${hud.gameState}:${hud.gameMode}:${hud.wave}:${hud.score}:${hud.bestScore}:${hud.bestEndlessWave}`;
+    const runKey = `${hud.gameState}:${hud.gameMode}:${hud.wave}:${hud.score}:${hud.bestScore}:${hud.bestEndlessWave}:${getPlayerLevel(hud.totalXp)}:${hud.combatPower}`;
     if (lastSyncedRunKeyRef.current === runKey) return;
     lastSyncedRunKeyRef.current = runKey;
 
@@ -126,6 +147,8 @@ export default function App() {
       bestEndlessWave: hud.bestEndlessWave,
       bestCombo: hud.bestCombo,
       difficultyTier: hud.difficultyTier,
+      level: getPlayerLevel(hud.totalXp),
+      combatPower: hud.combatPower,
     }).catch(() => {
       // Auto-sync stays non-intrusive; explicit errors are surfaced in LeaderboardModal
     });
@@ -187,7 +210,9 @@ export default function App() {
           clearedArenas={hud.saveProgress.clearedArenas}
           clearedArenaDifficulties={hud.saveProgress.clearedArenaDifficulties}
           usedQiyuArenas={hud.saveProgress.usedQiyuArenas}
-          currentXp={hud.xp}
+          currentXp={hud.totalXp}
+          combatPower={hud.combatPower}
+          combatPowerTier={hud.combatPowerTier}
           bestScore={hud.bestScore}
           bestCombo={hud.bestCombo}
           bestEndlessWave={hud.bestEndlessWave}
@@ -210,6 +235,7 @@ export default function App() {
           hud={hud}
           touchMode={touchMode}
           onToggleTouchMode={() => {
+            manualTouchOverrideRef.current = true;
             setTouchMode((v) => {
               if (v) loopRef.current?.setTouchMove(0, 0);
               return !v;
@@ -249,6 +275,7 @@ export default function App() {
             onResume={() => loopRef.current?.togglePause()}
             onRestart={() => loopRef.current?.startGame()}
             onNextArena={() => loopRef.current?.nextArena()}
+            onNextDifficulty={() => loopRef.current?.nextDifficulty()}
             onOpenLeaderboard={() => openModal('leaderboard')}
             onReturnTitle={() => {
               openModal(null);
@@ -309,7 +336,9 @@ export default function App() {
           onSalvageCommon={() => loopRef.current?.salvageCommonItems() ?? 0}
           onSalvageRareAndBelow={() => loopRef.current?.salvageUpToRarity('rare') ?? 0}
           onForge={() => loopRef.current?.forgeEquipment() ?? { ok: false }}
-          onCraft={(tier, slot) => loopRef.current?.craftEquipment(tier, slot) ?? { ok: false }}
+          onCraft={(tier, slot, targetLevel) =>
+            loopRef.current?.craftEquipment(tier, slot, targetLevel) ?? { ok: false }
+          }
           onEnhance={(id) => loopRef.current?.enhanceEquipment(id) ?? { ok: false }}
           onSynthesizeManual={(id) => loopRef.current?.synthesizeManual(id) ?? { ok: false }}
           onEquipManual={(id) => loopRef.current?.equipManual(id)}

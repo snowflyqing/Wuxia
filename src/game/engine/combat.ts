@@ -161,7 +161,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetype, EnemyArchetypeDef> = {
   },
   elder_boss: {
     archetype: 'elder_boss',
-    name: '天魔长老·左冷',
+    name: '玄霜盟主·厉寒洲',
     hp: 360,
     posture: 140,
     speed: 162,
@@ -260,6 +260,15 @@ export const DIFFICULTY_TIER_LIST: DifficultyTier[] = [1, 2, 3];
 
 export function getDifficultyTierConfig(tier: DifficultyTier): DifficultyTierConfig {
   return DIFFICULTY_TIERS[tier] ?? DIFFICULTY_TIERS[1];
+}
+
+export function resolveNextDifficultyTier(
+  currentTier: DifficultyTier,
+  unlockedDifficulty: DifficultyTier
+): DifficultyTier | null {
+  if (currentTier >= 3) return null;
+  const candidate = (currentTier + 1) as DifficultyTier;
+  return unlockedDifficulty >= candidate ? candidate : null;
 }
 
 export function getDifficultyMultiplier(

@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENAS } from '../data/arenas';
-import { aggregateMeridianBonuses, canUnlockMeridian, getEffectiveMeridianCost } from '../data/meridians';
+import {
+  MERIDIAN_UNLOCK_LEVEL,
+  aggregateMeridianBonuses,
+  applyMeridianUnlock,
+  canUnlockMeridian,
+  getEffectiveMeridianCost,
+  sumUnlockedMeridianCosts,
+} from '../data/meridians';
+import { LEVEL_EXP_TABLE, getPlayerLevel } from './levelSystem';
 import { BUILT_IN_MODS, CUSTOM_MOD_TEMPLATE, validateModJson } from '../data/mods';
 import { SECTS } from '../data/sects';
 import {
@@ -12,7 +20,14 @@ import {
   rollFinalBossManualFragment,
   synthesizeManual,
 } from '../data/manuals';
-import { DASH_NEILI_COST, computeDamage, computeMitigatedDamage, getDifficultyMultiplier, getNextComboStep } from './combat';
+import {
+  DASH_NEILI_COST,
+  computeDamage,
+  computeMitigatedDamage,
+  getDifficultyMultiplier,
+  getNextComboStep,
+  resolveNextDifficultyTier,
+} from './combat';
 import { compileEffectiveStats } from './modEngine';
 import {
   PIXEL_SPRITES,
@@ -128,21 +143,61 @@ test('difficulty tiers scale hp, damage, and speed monotonically and start locke
   assert.deepEqual(def.clearedArenaDifficulties, {});
 });
 
-test('meridian unlock checks prerequisites, 10x base XP cost, and 2x growth per unlocked node', () => {
-  assert.equal(canUnlockMeridian('ren_dantian', [], 5000).ok, false);
+test('meridian system unlocks at Lv.15, enforces prerequisites/2x cost, and never reduces player level', () => {
+  assert.equal(MERIDIAN_UNLOCK_LEVEL, 15);
+  assert.equal(canUnlockMeridian('ren_huiyin', [], 100000, 1).ok, false);
+  assert.equal(canUnlockMeridian('ren_huiyin', [], 100000, 14).ok, false);
+  assert.match(canUnlockMeridian('ren_huiyin', [], 100000, 14).reason ?? '', /Lv\.15/);
+
+  assert.equal(canUnlockMeridian('ren_dantian', [], 5000, 15).ok, false);
   assert.equal(getEffectiveMeridianCost('ren_huiyin', 0), 400);
-  assert.equal(canUnlockMeridian('ren_huiyin', [], 399).ok, false);
-  assert.equal(canUnlockMeridian('ren_huiyin', [], 400).ok, true);
+  assert.equal(canUnlockMeridian('ren_huiyin', [], 399, 15).ok, false);
+  assert.equal(canUnlockMeridian('ren_huiyin', [], 400, 15).ok, true);
 
   // After 1 node unlocked, cost doubles (700 * 2 = 1400)
   assert.equal(getEffectiveMeridianCost('ren_dantian', 1), 1400);
-  assert.equal(canUnlockMeridian('ren_dantian', ['ren_huiyin'], 1399).ok, false);
-  assert.equal(canUnlockMeridian('ren_dantian', ['ren_huiyin'], 1400).ok, true);
+  assert.equal(canUnlockMeridian('ren_dantian', ['ren_huiyin'], 1399, 15).ok, false);
+  assert.equal(canUnlockMeridian('ren_dantian', ['ren_huiyin'], 1400, 15).ok, true);
 
   // After 2 nodes unlocked, cost quadruples (500 * 4 = 2000)
   assert.equal(getEffectiveMeridianCost('du_mingmen', 2), 2000);
-  assert.equal(canUnlockMeridian('du_mingmen', ['ren_huiyin', 'ren_dantian'], 1999).ok, false);
-  assert.equal(canUnlockMeridian('du_mingmen', ['ren_huiyin', 'ren_dantian'], 2000).ok, true);
+  assert.equal(canUnlockMeridian('du_mingmen', ['ren_huiyin', 'ren_dantian'], 1999, 15).ok, false);
+  assert.equal(canUnlockMeridian('du_mingmen', ['ren_huiyin', 'ren_dantian'], 2000, 15).ok, true);
+
+  // Exact Lv.15 threshold: spending XP to open meridians reduces spendable xp, NEVER totalXp or level
+  const lv15Threshold = LEVEL_EXP_TABLE[14];
+  assert.equal(getPlayerLevel(lv15Threshold), 15);
+  const belowCap = applyMeridianUnlock(
+    { xp: lv15Threshold, totalXp: lv15Threshold, unlockedMeridians: [] },
+    'ren_huiyin',
+    14
+  );
+  assert.equal(belowCap.ok, false);
+  assert.equal(belowCap.nextState.xp, lv15Threshold);
+
+  const step1 = applyMeridianUnlock(
+    { xp: lv15Threshold, totalXp: lv15Threshold, unlockedMeridians: [] },
+    'ren_huiyin',
+    getPlayerLevel(lv15Threshold)
+  );
+  assert.equal(step1.ok, true);
+  assert.equal(step1.cost, 400);
+  assert.equal(step1.nextState.xp, lv15Threshold - 400);
+  assert.equal(step1.nextState.totalXp, lv15Threshold);
+  assert.equal(getPlayerLevel(step1.nextState.totalXp), 15);
+  assert.equal(getPlayerLevel(step1.nextState.xp), 14, 'Raw remaining xp drops below Lv.15 threshold while totalXp stays Lv.15');
+
+  const step2 = applyMeridianUnlock(
+    step1.nextState,
+    'ren_dantian',
+    getPlayerLevel(step1.nextState.totalXp)
+  );
+  assert.equal(step2.ok, true);
+  assert.equal(step2.cost, 1400);
+  assert.equal(step2.nextState.xp, lv15Threshold - 1800);
+  assert.equal(step2.nextState.totalXp, lv15Threshold);
+  assert.equal(getPlayerLevel(step2.nextState.totalXp), 15);
+  assert.equal(sumUnlockedMeridianCosts(['ren_huiyin', 'ren_dantian']), 1800);
 
   const bonus = aggregateMeridianBonuses(['ren_huiyin', 'du_mingmen']);
   assert.equal(bonus.maxNeiliFlat, 6);
@@ -356,6 +411,7 @@ import {
   sanitizePlayerName,
   sortLeaderboardEntries,
 } from './leaderboardRules';
+import { computeCombatPower, getCombatPowerTier } from './combatPower';
 
 test('endless mode scales waves monotonically and rotates bosses every 3 waves', () => {
   const def = createDefaultSave();
@@ -385,9 +441,9 @@ test('endless mode scales waves monotonically and rotates bosses every 3 waves',
   assert.equal(getEndlessBossIndex(21), 0);
 });
 
-test('leaderboard payload validation clamps lengths/bounds and sorts entries accurately', () => {
+test('leaderboard payload validation clamps lengths/bounds and sorts across wave, score, level, and combatPower', () => {
   assert.equal(sanitizePlayerName('   '), '江湖少侠');
-  assert.equal(sanitizePlayerName('令狐冲\n独孤九剑'), '令狐冲 独孤九剑');
+  assert.equal(sanitizePlayerName('沈青河\n破虚九式'), '沈青河 破虚九式');
   assert.equal(Array.from(sanitizePlayerName('一二三四五六七八九十一二三四五六七八九十超长')).length, 20);
 
   const payload = prepareLeaderboardPayload('user_123-abc', {
@@ -397,6 +453,8 @@ test('leaderboard payload validation clamps lengths/bounds and sorts entries acc
     bestEndlessWave: 99999,
     bestCombo: -5,
     difficultyTier: 3,
+    level: 99,
+    combatPower: -42,
   });
   assert.equal(payload.playerName, '江湖少侠');
   assert.equal(payload.sectId, 'wudang');
@@ -404,36 +462,104 @@ test('leaderboard payload validation clamps lengths/bounds and sorts entries acc
   assert.equal(payload.bestEndlessWave, 9999);
   assert.equal(payload.bestCombo, 0);
   assert.equal(payload.difficultyTier, 3);
+  assert.equal(payload.level, 60);
+  assert.equal(payload.combatPower, 0);
 
-  const sortedByWave = sortLeaderboardEntries(
-    [
-      {
-        uid: 'a',
-        playerName: '甲',
-        sectId: 'huashan',
-        bestScore: 9000,
-        bestEndlessWave: 3,
-        bestCombo: 20,
-        difficultyTier: 1,
-        updatedAtMs: 1,
-      },
-      {
-        uid: 'b',
-        playerName: '乙',
-        sectId: 'emei',
-        bestScore: 4500,
-        bestEndlessWave: 7,
-        bestCombo: 32,
-        difficultyTier: 2,
-        updatedAtMs: 2,
-      },
-    ],
-    'bestEndlessWave'
-  );
+  const sampleEntries = [
+    {
+      uid: 'a',
+      playerName: '甲',
+      sectId: 'huashan' as const,
+      bestScore: 9000,
+      bestEndlessWave: 3,
+      bestCombo: 20,
+      difficultyTier: 1 as const,
+      level: 12,
+      combatPower: 4200,
+      updatedAtMs: 1,
+    },
+    {
+      uid: 'b',
+      playerName: '乙',
+      sectId: 'emei' as const,
+      bestScore: 4500,
+      bestEndlessWave: 7,
+      bestCombo: 32,
+      difficultyTier: 2 as const,
+      level: 28,
+      combatPower: 3100,
+      updatedAtMs: 2,
+    },
+    {
+      uid: 'c',
+      playerName: '丙',
+      sectId: 'gaibang' as const,
+      bestScore: 2200,
+      bestEndlessWave: 2,
+      bestCombo: 15,
+      difficultyTier: 1 as const,
+      level: 28,
+      combatPower: 5600,
+      updatedAtMs: 3,
+    },
+  ];
+
+  const sortedByWave = sortLeaderboardEntries(sampleEntries, 'bestEndlessWave');
   assert.equal(sortedByWave[0].uid, 'b');
 
-  const sortedByScore = sortLeaderboardEntries(sortedByWave, 'bestScore');
+  const sortedByScore = sortLeaderboardEntries(sampleEntries, 'bestScore');
   assert.equal(sortedByScore[0].uid, 'a');
+
+  const sortedByLevel = sortLeaderboardEntries(sampleEntries, 'level');
+  assert.equal(sortedByLevel[0].uid, 'c', 'Tied Lv.28 ranks higher combatPower first');
+  assert.equal(sortedByLevel[1].uid, 'b');
+  assert.equal(sortedByLevel[2].uid, 'a');
+
+  const sortedByPower = sortLeaderboardEntries(sampleEntries, 'combatPower');
+  assert.equal(sortedByPower[0].uid, 'c');
+  assert.equal(sortedByPower[1].uid, 'a');
+  assert.equal(sortedByPower[2].uid, 'b');
+});
+
+test('combat power evaluation grows with progression, ignores sandbox MODs, and assigns tier labels', () => {
+  const baseSave = createDefaultSave();
+  const baseEval = computeCombatPower(baseSave);
+  assert.ok(baseEval.total > 400);
+  assert.equal(baseEval.tierLabel, getCombatPowerTier(baseEval.total).label);
+
+  // Active sandbox MODs must NOT inflate official Combat Power
+  const moddedSave = { ...baseSave, activeModIds: ['mod_swift_blade', 'mod_iron_stance'] };
+  assert.equal(computeCombatPower(moddedSave).total, baseEval.total);
+
+  // Leveling up, equipping gear, unlocking meridians, and learning manuals increase Combat Power
+  const gearedSave = {
+    ...baseSave,
+    xp: 22650,
+    totalXp: 22650,
+    unlockedMeridians: ['ren_huiyin', 'du_mingmen'],
+    ownedManualIds: ['zixia_shengong'],
+    equippedManualId: 'zixia_shengong',
+    equipped: {
+      ...baseSave.equipped,
+      weapon: {
+        id: 'test_epic_blade',
+        name: '青冥紫锋剑',
+        slot: 'weapon' as const,
+        rarity: 'epic' as const,
+        level: 15,
+        enhanceLevel: 3,
+        desc: '测试神兵',
+        sellSilver: 90,
+        sellXp: 40,
+        bonuses: { damagePct: 0.24, critChanceFlat: 0.06 },
+      },
+    },
+  };
+  const gearedEval = computeCombatPower(gearedSave);
+  assert.ok(gearedEval.total > baseEval.total + 1500);
+  assert.ok(gearedEval.gear > baseEval.gear);
+  assert.ok(gearedEval.mastery > baseEval.mastery);
+  assert.ok(gearedEval.offense > baseEval.offense);
 });
 
 test('sects match requested archetypes: balanced Huashan, ranged fragile high-neili Wudang, high-HP high-def Gaibang', () => {
@@ -460,7 +586,6 @@ test('sects match requested archetypes: balanced Huashan, ranged fragile high-ne
 });
 
 import { EquipmentItem } from '../types';
-import { getPlayerLevel } from './levelSystem';
 import {
   createEmptyEndlessEquipment,
   createEmptyEndlessResources,
@@ -476,7 +601,7 @@ test('endless mode strictly isolates equipment: cannot bring in story gear, cann
   // Equip a powerful weapon in story mode
   storySave.equipped.weapon = {
     id: 'legendary_story_sword',
-    name: '玄铁重剑',
+    name: '重岳乌钢剑',
     slot: 'weapon',
     rarity: 'legendary',
     desc: '重剑无锋，大巧不工。',
@@ -488,7 +613,7 @@ test('endless mode strictly isolates equipment: cannot bring in story gear, cann
 
   // 1. In title screen or story mode, resolveActiveEquipment resolves story gear
   const titleEquip = resolveActiveEquipment(storySave, false, createEmptyEndlessEquipment());
-  assert.equal(titleEquip.equipped.weapon?.name, '玄铁重剑');
+  assert.equal(titleEquip.equipped.weapon?.name, '重岳乌钢剑');
   assert.equal(titleEquip.inventory.length, storyInventoryCount);
 
   // 2. Entering Endless Mode: story equipment CANNOT be brought in
@@ -518,7 +643,7 @@ test('endless mode strictly isolates equipment: cannot bring in story gear, cann
   endlessState.equipped = equipRes.equipped;
   endlessState.inventory = equipRes.inventory;
   assert.equal(endlessState.equipped.weapon?.name, '青锋短剑');
-  assert.equal(storySave.equipped.weapon?.name, '玄铁重剑', 'Story equipped weapon must remain玄铁重剑');
+  assert.equal(storySave.equipped.weapon?.name, '重岳乌钢剑', 'Story equipped weapon must remain 重岳乌钢剑');
 
   // 5. Unequipping in endless mode
   const unequipRes = unequipSlotInState(endlessState, 'weapon');
@@ -530,15 +655,15 @@ test('endless mode strictly isolates equipment: cannot bring in story gear, cann
   // 6. Exiting / dying in Endless Mode: endless gear CANNOT be brought out
   // When run ends, endless state is reset and returning to story mode restores story gear intact
   const finalStoryEquip = resolveActiveEquipment(storySave, false, createEmptyEndlessEquipment());
-  assert.equal(finalStoryEquip.equipped.weapon?.name, '玄铁重剑', 'Story weapon intact');
+  assert.equal(finalStoryEquip.equipped.weapon?.name, '重岳乌钢剑', 'Story weapon intact');
   assert.equal(finalStoryEquip.inventory.length, storyInventoryCount, 'Endless drops did not leak into story inventory');
 });
 
 test('sect skills are ordinary techniques and supreme manuals require fragments 1-5 to synthesize', () => {
-  assert.equal(SECTS.huashan.skillName, '华山剑法');
-  assert.equal(SECTS.wudang.skillName, '武当剑法');
-  assert.equal(SECTS.gaibang.skillName, '丐帮掌法');
-  assert.equal(SECTS.emei.skillName, '峨眉剑法');
+  assert.equal(SECTS.huashan.skillName, '苍岳剑法');
+  assert.equal(SECTS.wudang.skillName, '栖云剑法');
+  assert.equal(SECTS.gaibang.skillName, '四海掌法');
+  assert.equal(SECTS.emei.skillName, '绯莲剑法');
 
   const def = createDefaultSave();
   assert.deepEqual(def.manualFragments, {});
@@ -586,6 +711,7 @@ test('endless mode strictly isolates silver, materials, XP/level, and meridians 
   const storySave = createDefaultSave();
   storySave.silver = 500;
   storySave.xp = 3800; // Lv.6 in story mode
+  storySave.totalXp = 3800;
   storySave.unlockedMeridians = ['ren_zhongfu', 'ren_danzhong'];
   storySave.materials = {
     iron_sand: 12,
@@ -599,6 +725,7 @@ test('endless mode strictly isolates silver, materials, XP/level, and meridians 
   assert.equal(storyActive.silver, 500);
   assert.equal(storyActive.materials.iron_sand, 12);
   assert.equal(storyActive.xp, 3800);
+  assert.equal(storyActive.totalXp, 3800);
   assert.deepEqual(storyActive.unlockedMeridians, ['ren_zhongfu', 'ren_danzhong']);
 
   // Entering Endless Mode starts from 0 XP (Lv.1), empty meridians, 0 silver, and 0 materials
@@ -611,19 +738,23 @@ test('endless mode strictly isolates silver, materials, XP/level, and meridians 
   assert.equal(endlessActive.materials.xuantie, 0);
   assert.equal(endlessActive.materials.shenbing_sui, 0);
   assert.equal(endlessActive.xp, 0, 'Endless mode must start from 0 XP');
-  assert.equal(getPlayerLevel(endlessActive.xp), 1, 'Endless mode must start at base level Lv.1');
+  assert.equal(endlessActive.totalXp, 0, 'Endless mode must start from 0 totalXp');
+  assert.equal(getPlayerLevel(endlessActive.totalXp), 1, 'Endless mode must start at base level Lv.1');
   assert.deepEqual(endlessActive.unlockedMeridians, [], 'Story meridians must NOT enter endless mode');
 
   // Leveling up, unlocking meridians, or acquiring resources inside endless mode stays scoped to endlessRun
   endlessRun.silver += 45;
   endlessRun.materials.iron_sand += 2;
   endlessRun.xp += 1200; // Levels up inside endless mode
+  endlessRun.totalXp += 1200;
   endlessRun.unlockedMeridians = ['ren_zhongfu'];
   assert.equal(resolveActiveResources(storySave, true, endlessRun).silver, 45);
   assert.equal(resolveActiveResources(storySave, true, endlessRun).materials.iron_sand, 2);
   assert.equal(resolveActiveResources(storySave, true, endlessRun).xp, 1200);
-  assert.ok(getPlayerLevel(resolveActiveResources(storySave, true, endlessRun).xp) > 1);
+  assert.equal(resolveActiveResources(storySave, true, endlessRun).totalXp, 1200);
+  assert.ok(getPlayerLevel(resolveActiveResources(storySave, true, endlessRun).totalXp) > 1);
   assert.equal(storySave.xp, 3800, 'Endless XP gain must NOT leak into story save');
+  assert.equal(storySave.totalXp, 3800);
   assert.deepEqual(storySave.unlockedMeridians, ['ren_zhongfu', 'ren_danzhong']);
 
   // Exiting endless mode resets temporary resources and leaves story save completely untouched
@@ -632,5 +763,65 @@ test('endless mode strictly isolates silver, materials, XP/level, and meridians 
   assert.equal(afterExit.materials.iron_sand, 12);
   assert.equal(afterExit.materials.shenbing_sui, 1);
   assert.equal(afterExit.xp, 3800, 'Story XP must remain intact after exiting endless mode');
+  assert.equal(afterExit.totalXp, 3800);
   assert.deepEqual(afterExit.unlockedMeridians, ['ren_zhongfu', 'ren_danzhong']);
+});
+
+import {
+  computeResponsiveCameraZoom,
+  isLandscapePhoneViewport,
+  shouldAutoEnableTouchControls,
+} from './viewport';
+
+test('resolveNextDifficultyTier advances 1->2->3 when unlocked and stops at difficulty 3', () => {
+  assert.equal(resolveNextDifficultyTier(1, 1), null, 'Cannot advance if tier 2 is still locked');
+  assert.equal(resolveNextDifficultyTier(1, 2), 2, 'Advances 1 -> 2 once unlocked');
+  assert.equal(resolveNextDifficultyTier(1, 3), 2, 'Advances step-by-step from 1 -> 2');
+  assert.equal(resolveNextDifficultyTier(2, 2), null, 'Cannot advance if tier 3 is still locked');
+  assert.equal(resolveNextDifficultyTier(2, 3), 3, 'Advances 2 -> 3 once unlocked');
+  assert.equal(resolveNextDifficultyTier(3, 3), null, 'Difficulty 3 is max tier');
+});
+
+test('viewport helpers detect landscape phones, auto-enable touch controls, and scale camera zoom', () => {
+  // Desktop 1440x900
+  assert.equal(isLandscapePhoneViewport(1440, 900), false);
+  assert.equal(
+    shouldAutoEnableTouchControls({ width: 1440, height: 900, coarsePointer: false, maxTouchPoints: 0 }),
+    false
+  );
+  // Touch laptop 1440x900 (fine pointer + touch screen)
+  assert.equal(
+    shouldAutoEnableTouchControls({ width: 1440, height: 900, coarsePointer: false, maxTouchPoints: 10 }),
+    false
+  );
+  assert.equal(computeResponsiveCameraZoom(1440, 900), 1);
+
+  // Portrait phone 390x844
+  assert.equal(isLandscapePhoneViewport(390, 844), false);
+  assert.equal(
+    shouldAutoEnableTouchControls({ width: 390, height: 844, coarsePointer: true, maxTouchPoints: 5 }),
+    true
+  );
+  assert.ok(computeResponsiveCameraZoom(390, 844) < 0.82);
+
+  // Landscape phones: 844x390, 667x375, 932x430 (even when desktop-emulated with coarsePointer=false)
+  assert.equal(isLandscapePhoneViewport(844, 390), true);
+  assert.equal(isLandscapePhoneViewport(667, 375), true);
+  assert.equal(isLandscapePhoneViewport(932, 430), true);
+  assert.equal(
+    shouldAutoEnableTouchControls({ width: 844, height: 390, coarsePointer: false, maxTouchPoints: 0 }),
+    true
+  );
+  assert.equal(
+    shouldAutoEnableTouchControls({ width: 932, height: 430, coarsePointer: true, maxTouchPoints: 5 }),
+    true
+  );
+  const zoom844 = computeResponsiveCameraZoom(844, 390);
+  const zoom667 = computeResponsiveCameraZoom(667, 375);
+  assert.ok(zoom844 >= 0.68 && zoom844 <= 0.8);
+  assert.ok(zoom667 >= 0.68 && zoom667 <= 0.8);
+
+  // Tablet 1024x768 (landscape but height > 540, not a landscape phone)
+  assert.equal(isLandscapePhoneViewport(1024, 768), false);
+  assert.equal(computeResponsiveCameraZoom(1024, 768), 1);
 });
