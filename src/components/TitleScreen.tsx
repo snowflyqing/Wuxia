@@ -23,6 +23,7 @@ import {
   getDifficultyTierConfig,
 } from '../game/engine/combat';
 import { DifficultyTier, GameMode, SectId } from '../game/types';
+import { PWAInstallButton } from './PWAInstallButton';
 import { SectPixelPortrait } from './SectPixelPortrait';
 
 interface TitleScreenProps {
@@ -40,19 +41,21 @@ interface TitleScreenProps {
   bestScore: number;
   bestCombo: number;
   bestEndlessWave: number;
+  claimableQuests: number;
   onSelectSect: (sectId: SectId) => void;
   onSelectArena: (arenaIndex: number) => void;
   onSelectDifficulty: (tier: DifficultyTier) => void;
   onSelectGameMode: (mode: GameMode) => void;
   onStart: () => void;
   onOpenMeridian: () => void;
+  onOpenQuest: () => void;
   onOpenLeaderboard: () => void;
   onOpenMultiplayer: () => void;
   onOpenMods: () => void;
   onOpenDrive: () => void;
 }
 
-const TITLE_BG_SRC = '/src/assets/images/title_bg_1798040344440.jpg';
+const TITLE_BG_SRC = '/src/assets/images/title_bg_1798040344440.webp';
 
 export function TitleScreen({
   selectedSect,
@@ -69,12 +72,14 @@ export function TitleScreen({
   bestScore,
   bestCombo,
   bestEndlessWave,
+  claimableQuests,
   onSelectSect,
   onSelectArena,
   onSelectDifficulty,
   onSelectGameMode,
   onStart,
   onOpenMeridian,
+  onOpenQuest,
   onOpenLeaderboard,
   onOpenMultiplayer,
   onOpenMods,
@@ -148,33 +153,36 @@ export function TitleScreen({
         }}
       />
 
-      {/* Landscape Phone Quick Fullscreen Toggle */}
+      {/* Top-Right Quick Utility Strip (Install App + Landscape Phone Fullscreen Toggle) */}
       <div
-        className="pointer-events-auto fixed right-3 top-2 z-30 hidden items-center gap-2 landscape-phone:flex"
+        className="pointer-events-auto fixed right-3 top-2 z-30 flex items-center gap-2"
         style={{
           top: 'max(8px, env(safe-area-inset-top))',
           right: 'max(10px, env(safe-area-inset-right))',
         }}
       >
-        {fullscreenHint && (
-          <span className="max-w-[230px] border border-[#cfa041]/55 bg-[#17201e]/95 px-2 py-1 text-[10px] text-[#f2d892] shadow-md">
-            {fullscreenHint}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={() => void handleToggleFullscreen()}
-          aria-label={isFullscreen ? '退出全屏' : '全屏模式'}
-          title={isFullscreen ? '退出全屏' : '全屏模式'}
-          className={`flex cursor-pointer items-center gap-1 border px-2 py-1 text-[11px] font-bold shadow-sm transition-colors ${
-            isFullscreen
-              ? 'border-[#53b597] bg-[#1e3d34] text-[#a8f0dc]'
-              : 'border-[#17201e]/35 bg-[#f2ebdc]/90 text-[#17201e] hover:border-[#17201e]'
-          }`}
-        >
-          {isFullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
-          <span>{isFullscreen ? '退出全屏' : '全屏'}</span>
-        </button>
+        <PWAInstallButton compact />
+        <div className="hidden items-center gap-2 landscape-phone:flex">
+          {fullscreenHint && (
+            <span className="max-w-[230px] border border-[#cfa041]/55 bg-[#17201e]/95 px-2 py-1 text-[10px] text-[#f2d892] shadow-md">
+              {fullscreenHint}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleToggleFullscreen()}
+            aria-label={isFullscreen ? '退出全屏' : '全屏模式'}
+            title={isFullscreen ? '退出全屏' : '全屏模式'}
+            className={`flex cursor-pointer items-center gap-1 border px-2 py-1 text-[11px] font-bold shadow-sm transition-colors ${
+              isFullscreen
+                ? 'border-[#53b597] bg-[#1e3d34] text-[#a8f0dc]'
+                : 'border-[#17201e]/35 bg-[#f2ebdc]/90 text-[#17201e] hover:border-[#17201e]'
+            }`}
+          >
+            {isFullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
+            <span>{isFullscreen ? '退出全屏' : '全屏'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Main Left-Third Editorial Handscroll Composition (2-col cockpit on landscape phone) */}
@@ -621,35 +629,51 @@ export function TitleScreen({
                 )}
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-2 landscape-phone:grid landscape-phone:grid-cols-4 landscape-phone:gap-1.5">
+            <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-2 landscape-phone:grid landscape-phone:grid-cols-5 landscape-phone:gap-1.5">
+              <button
+                type="button"
+                data-open-quest="true"
+                onClick={onOpenQuest}
+                className="relative cursor-pointer border border-[#cfa041]/65 bg-[#1e2c28] px-2 py-2.5 text-center text-xs font-bold text-[#e8bd63] transition-colors duration-150 hover:bg-[#273a35] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
+              >
+                <span className="landscape-phone:hidden">主线</span>任务
+                {claimableQuests > 0 && (
+                  <span
+                    data-testid="title-quest-badge"
+                    className="tabular-nums absolute -right-1.5 -top-1.5 border border-[#8e281f] bg-[#b9382c] px-1 text-[9px] leading-[14px] font-bold text-[#f2ebdc]"
+                  >
+                    {claimableQuests}
+                  </span>
+                )}
+              </button>
               <button
                 type="button"
                 data-open-leaderboard="true"
                 onClick={onOpenLeaderboard}
                 className="cursor-pointer border border-[#8e281f]/55 bg-[#2a1d1b] px-2 py-2.5 text-center text-xs font-bold text-[#e8bd63] transition-colors duration-150 hover:bg-[#3a2724] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
               >
-                排行榜
+                排行<span className="landscape-phone:hidden">榜</span>
               </button>
               <button
                 type="button"
                 onClick={onOpenMultiplayer}
                 className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
               >
-                联机切磋
+                联机<span className="landscape-phone:hidden">切磋</span>
               </button>
               <button
                 type="button"
                 onClick={onOpenMods}
                 className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
               >
-                MOD工坊
+                MOD<span className="landscape-phone:hidden">工坊</span>
               </button>
               <button
                 type="button"
                 onClick={onOpenDrive}
                 className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
               >
-                网盘备份
+                <span className="landscape-phone:hidden">网盘</span>备份
               </button>
             </div>
           </div>

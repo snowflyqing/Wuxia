@@ -43,7 +43,14 @@ import {
   resolveBossTrait,
 } from '../data/gameplayContent';
 import { BUILT_IN_MODS } from '../data/mods';
-import { QIYU_EVENTS, STORY_QUESTS } from '../data/quests';
+import { QIYU_EVENTS } from '../data/quests';
+import {
+  claimQuestInSave,
+  formatRewardMaterials,
+  incrementQuestProgressList,
+  normalizeQuestProgress,
+  syncRetroactiveQuestProgress,
+} from './questSystem';
 import {
   computeCombatNeiliGain,
   getSectExtraSkills,
@@ -134,6 +141,7 @@ import { computeActorCombatPose } from './combatPose';
 import { resolveActorSpriteKey } from './pixelSprites';
 import { renderGameFrame } from './renderer';
 import { computeResponsiveCameraZoom } from './viewport';
+import { parseAndValidateSaveImport } from './saveCodec';
 
 const SAVE_KEY = 'jianying_jianghu_save_v1';
 const MAX_CONCURRENT_ATTACKERS = 2;
@@ -146,11 +154,7 @@ export function createDefaultSave(): SaveProgress {
     silver: 90,
     sectRep: 10,
     unlockedMeridians: [],
-    questProgress: STORY_QUESTS.map((q) => ({
-      questId: q.id,
-      progress: 0,
-      claimed: false,
-    })),
+    questProgress: normalizeQuestProgress([]),
     bestCombo: 0,
     bestScore: 0,
     bestEndlessWave: 0,
@@ -229,11 +233,21 @@ function loadSave(): SaveProgress {
       xp,
       totalXp,
       unlockedMeridians,
-      questProgress: STORY_QUESTS.map((q) => {
-        const found = Array.isArray(parsed.questProgress)
-          ? parsed.questProgress.find((p) => p.questId === q.id)
-          : undefined;
-        return found ? { questId: q.id, progress: found.progress ?? 0, claimed: Boolean(found.claimed) } : { questId: q.id, progress: 0, claimed: false };
+      questProgress: syncRetroactiveQuestProgress({
+        ...def,
+        ...parsed,
+        unlockedMeridians,
+        questProgress: normalizeQuestProgress(parsed.questProgress),
+        clearedArenas: Array.isArray(parsed.clearedArenas)
+          ? parsed.clearedArenas.filter((id): id is string => typeof id === 'string')
+          : [],
+        clearedArenaDifficulties:
+          parsed.clearedArenaDifficulties && typeof parsed.clearedArenaDifficulties === 'object'
+            ? parsed.clearedArenaDifficulties
+            : {},
+        usedQiyuArenas: Array.isArray(parsed.usedQiyuArenas)
+          ? parsed.usedQiyuArenas.filter((id): id is string => typeof id === 'string')
+          : [],
       }),
       difficulty:
         parsed.difficulty === 2 || parsed.difficulty === 3 ? parsed.difficulty : 1,
@@ -766,6 +780,29 @@ export class JianghuGameLoop {
     this.emitHud(true);
   }
 
+  importSaveProgress(rawJson: string): { ok: boolean; error?: string } {
+    const res = parseAndValidateSaveImport(rawJson, createDefaultSave());
+    if (!res.ok) return { ok: false, error: res.error };
+    this.save = res.save;
+    persistSave(this.save);
+    this.arena = ARENAS[clamp(this.save.arenaIndex, 0, ARENAS.length - 1)];
+    this.qiyuTriggered = hasUsedArenaQiyu(this.save.usedQiyuArenas, this.arena.id);
+    this.stats = compileEffectiveStats(this.getEffectiveSaveForCombat(), this.getAllMods());
+    this.player.sectId = this.save.sectId;
+    this.player.maxHp = this.stats.maxHp;
+    this.player.maxNeili = this.stats.maxNeili;
+    if (this.gameState === 'title') {
+      this.player.hp = this.player.maxHp;
+      this.player.neili = this.player.maxNeili;
+      this.ghostHp = this.player.maxHp;
+    } else {
+      this.player.hp = Math.min(this.player.hp, this.player.maxHp);
+      this.player.neili = Math.min(this.player.neili, this.player.maxNeili);
+    }
+    this.emitHud(true);
+    return { ok: true };
+  }
+
   togglePause(): void {
     if (this.gameState === 'playing') {
       this.gameState = 'paused';
@@ -911,6 +948,7 @@ export class JianghuGameLoop {
       this.save.xp = res.nextState.xp;
       this.save.totalXp = res.nextState.totalXp;
       this.save.unlockedMeridians = res.nextState.unlockedMeridians;
+      this.incrementQuestProgress('meridian_unlock', 1);
       persistSave(this.save);
       this.reapplyStats();
       this.showNotice(`经脉贯通（耗修为 ${cost}，等级不变），内劲大进！`);
@@ -921,20 +959,20 @@ export class JianghuGameLoop {
 
   claimQuest(questId: string): boolean {
     if (this.isEndlessActive()) {
-      this.showNotice('无限模式升级与奖励独立，请返回闯关模式或主界面领取剧情任务');
+      this.showNotice('无限模式升级与奖励独立，请返回闯关模式或主界面领取任务赏赐');
       this.emitHud(true);
       return false;
     }
-    const def = STORY_QUESTS.find((q) => q.id === questId);
-    const prog = this.save.questProgress.find((p) => p.questId === questId);
-    if (!def || !prog || prog.claimed || prog.progress < def.target) return false;
-    prog.claimed = true;
-    this.save.xp += def.rewardXp;
-    this.save.totalXp += def.rewardXp;
-    this.save.silver += def.rewardSilver;
-    this.save.sectRep += def.rewardSectRep;
+    const res = claimQuestInSave(this.save, questId);
+    if (!res.ok) return false;
+    this.save = res.nextSave;
     persistSave(this.save);
-    this.showNotice(`完成「${def.title}」，修为 +${def.rewardXp}`);
+    const matLabel = formatRewardMaterials(res.def.rewardMaterials);
+    this.showNotice(
+      matLabel
+        ? `完成「${res.def.title}」，修为 +${res.def.rewardXp} · ${matLabel}`
+        : `完成「${res.def.title}」，修为 +${res.def.rewardXp}`
+    );
     this.emitHud(true);
     return true;
   }
@@ -1223,6 +1261,7 @@ export class JianghuGameLoop {
     if (!this.save.equippedManualId && res.manual) {
       this.save.equippedManualId = res.manual.id;
     }
+    this.incrementQuestProgress('manual_own', 1);
     persistSave(this.save);
     if (res.manual) {
       this.showNotice(`合成绝学秘笈「${res.manual.name}」！`);
@@ -1480,6 +1519,7 @@ export class JianghuGameLoop {
       this.save.silver -= recipe.silverCost;
       this.save.materials = consumeMaterials(this.save.materials, recipe.materials);
       this.save.inventory = [item, ...this.save.inventory];
+      this.incrementQuestProgress('craft_or_enhance', 1);
       persistSave(this.save);
     }
     this.audio.playParry();
@@ -1535,6 +1575,7 @@ export class JianghuGameLoop {
         this.endlessEquipped = nextEquipped;
       } else {
         this.save.equipped = nextEquipped;
+        this.incrementQuestProgress('craft_or_enhance', 1);
         persistSave(this.save);
       }
       this.reapplyStats();
@@ -1544,6 +1585,7 @@ export class JianghuGameLoop {
         this.endlessInventory = nextInv;
       } else {
         this.save.inventory = nextInv;
+        this.incrementQuestProgress('craft_or_enhance', 1);
         persistSave(this.save);
       }
     }
@@ -1616,17 +1658,21 @@ export class JianghuGameLoop {
     this.player.neili = Math.min(this.player.neili, this.player.maxNeili);
   }
 
-  private incrementQuestProgress(kind: 'kills' | 'parries' | 'combos' | 'qiyu' | 'boss', value: number): void {
-    for (const def of STORY_QUESTS) {
-      if (def.kind !== kind) continue;
-      const prog = this.save.questProgress.find((p) => p.questId === def.id);
-      if (!prog || prog.claimed) continue;
-      if (kind === 'combos') {
-        prog.progress = Math.max(prog.progress, value);
-      } else {
-        prog.progress = Math.min(def.target, prog.progress + value);
-      }
-    }
+  private incrementQuestProgress(
+    kind:
+      | 'kills'
+      | 'parries'
+      | 'combos'
+      | 'qiyu'
+      | 'boss'
+      | 'arena_clear'
+      | 'craft_or_enhance'
+      | 'meridian_unlock'
+      | 'manual_own'
+      | 'difficulty_clear',
+    value: number
+  ): void {
+    this.save.questProgress = incrementQuestProgressList(this.save.questProgress, kind, value);
   }
 
   private isNearQiyu(): boolean {
@@ -2147,6 +2193,7 @@ export class JianghuGameLoop {
             this.save.unlockedDifficulty = 3;
             this.lastUnlockedDifficulty = 3;
           }
+          this.save.questProgress = syncRetroactiveQuestProgress(this.save);
           persistSave(this.save);
           this.pendingEndState = 'victory';
           this.defeatDelay = 0.55;

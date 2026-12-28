@@ -16,11 +16,13 @@ import { ModModal } from './components/ModModal';
 import { MultiplayerModal } from './components/MultiplayerModal';
 import { QiyuModal } from './components/QiyuModal';
 import { QuestModal } from './components/QuestModal';
+import { RuntimeNotices } from './components/RuntimeNotices';
 import { StatusModal } from './components/StatusModal';
 import { TitleScreen } from './components/TitleScreen';
 import { EndlessBoonDef } from './game/data/endlessBoons';
 import { JianghuGameLoop } from './game/engine/gameLoop';
 import { getPlayerLevel } from './game/engine/levelSystem';
+import { countClaimableQuests } from './game/engine/questSystem';
 import { shouldAutoEnableTouchControls } from './game/engine/viewport';
 import { HudSnapshot, QiyuChoice, QiyuEventDef, SectId, WuxiaModConfig } from './game/types';
 import { subscribeAuth, testConnection } from './services/firebase';
@@ -191,6 +193,7 @@ export default function App() {
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-[#161f1d]">
+      <RuntimeNotices />
       {/* Isolated full-viewport game canvas mount */}
       <canvas
         ref={canvasRef}
@@ -216,12 +219,14 @@ export default function App() {
           bestScore={hud.bestScore}
           bestCombo={hud.bestCombo}
           bestEndlessWave={hud.bestEndlessWave}
+          claimableQuests={countClaimableQuests(hud.saveProgress.questProgress, 'all')}
           onSelectSect={handleSelectSect}
           onSelectArena={(idx) => loopRef.current?.selectArena(idx)}
           onSelectDifficulty={(tier) => loopRef.current?.selectDifficulty(tier)}
           onSelectGameMode={(mode) => loopRef.current?.setGameMode(mode)}
           onStart={handleStart}
           onOpenMeridian={() => openModal('meridian')}
+          onOpenQuest={() => openModal('quest')}
           onOpenLeaderboard={() => openModal('leaderboard')}
           onOpenMultiplayer={() => openModal('multiplayer')}
           onOpenMods={() => openModal('mod')}
@@ -346,9 +351,15 @@ export default function App() {
         />
       )}
 
-      {/* Google Drive Cloud Backup Modal */}
+      {/* Google Drive Cloud Backup & Local Save Import/Export Modal */}
       {hud && activeModal === 'drive' && (
-        <CloudDriveModal hud={hud} onClose={() => openModal(null)} />
+        <CloudDriveModal
+          hud={hud}
+          onImportSave={(rawJson) =>
+            loopRef.current?.importSaveProgress(rawJson) ?? { ok: false, error: '游戏尚未就绪。' }
+          }
+          onClose={() => openModal(null)}
+        />
       )}
 
       {/* Shared Global Leaderboard Modal */}

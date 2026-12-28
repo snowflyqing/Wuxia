@@ -12,7 +12,7 @@ export interface SpriteAssetSpec {
 export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   sect_huashan: {
     key: 'sect_huashan',
-    src: '/src/assets/images/hero_huashan_wuxia_1798073984746.jpg',
+    src: '/src/assets/images/hero_huashan_wuxia_1798073984746.webp',
     crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
     worldHeight: 84,
     anchorY: 0.88,
@@ -20,7 +20,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   sect_wudang: {
     key: 'sect_wudang',
-    src: '/src/assets/images/hero_wudang_wuxia_1798073984628.jpg',
+    src: '/src/assets/images/hero_wudang_wuxia_1798073984628.webp',
     crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
     worldHeight: 84,
     anchorY: 0.88,
@@ -28,7 +28,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   sect_gaibang: {
     key: 'sect_gaibang',
-    src: '/src/assets/images/hero_gaibang_wuxia_1798073984434.jpg',
+    src: '/src/assets/images/hero_gaibang_wuxia_1798073984434.webp',
     crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
     worldHeight: 84,
     anchorY: 0.88,
@@ -36,7 +36,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   sect_emei: {
     key: 'sect_emei',
-    src: '/src/assets/images/hero_emei_wuxia_1798073986988.jpg',
+    src: '/src/assets/images/hero_emei_wuxia_1798073986988.webp',
     crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
     worldHeight: 86,
     anchorY: 0.88,
@@ -44,7 +44,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_bandit: {
     key: 'enemy_bandit',
-    src: '/src/assets/images/enemies_wuxia_lineup_1798073987340.jpg',
+    src: '/src/assets/images/enemies_wuxia_lineup_1798073987340.webp',
     crop: { x: 0.0, y: 0.05, w: 0.34, h: 0.9 },
     worldHeight: 78,
     anchorY: 0.88,
@@ -52,7 +52,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_assassin: {
     key: 'enemy_assassin',
-    src: '/src/assets/images/enemies_wuxia_lineup_1798073987340.jpg',
+    src: '/src/assets/images/enemies_wuxia_lineup_1798073987340.webp',
     crop: { x: 0.34, y: 0.05, w: 0.33, h: 0.9 },
     worldHeight: 78,
     anchorY: 0.88,
@@ -60,7 +60,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_charger: {
     key: 'enemy_charger',
-    src: '/src/assets/images/enemies_wuxia_lineup_1798073987340.jpg',
+    src: '/src/assets/images/enemies_wuxia_lineup_1798073987340.webp',
     crop: { x: 0.67, y: 0.05, w: 0.33, h: 0.9 },
     worldHeight: 92,
     anchorY: 0.88,
@@ -69,7 +69,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   // Chapter 2: 绯樱渡口
   enemy_peach_bandit: {
     key: 'enemy_peach_bandit',
-    src: '/src/assets/images/enemies_peach_lineup_1798129361294.jpg',
+    src: '/src/assets/images/enemies_peach_lineup_1798129361294.webp',
     crop: { x: 0.005, y: 0.03, w: 0.318, h: 0.94 },
     worldHeight: 82,
     anchorY: 0.88,
@@ -77,7 +77,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_peach_assassin: {
     key: 'enemy_peach_assassin',
-    src: '/src/assets/images/enemies_peach_lineup_1798129361294.jpg',
+    src: '/src/assets/images/enemies_peach_lineup_1798129361294.webp',
     crop: { x: 0.343, y: 0.03, w: 0.315, h: 0.94 },
     worldHeight: 82,
     anchorY: 0.88,
@@ -85,7 +85,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_peach_charger: {
     key: 'enemy_peach_charger',
-    src: '/src/assets/images/enemies_peach_lineup_1798129361294.jpg',
+    src: '/src/assets/images/enemies_peach_lineup_1798129361294.webp',
     crop: { x: 0.676, y: 0.03, w: 0.32, h: 0.94 },
     worldHeight: 94,
     anchorY: 0.88,
@@ -94,7 +94,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   // Chapter 3: 啸风山庄
   enemy_juxian_bandit: {
     key: 'enemy_juxian_bandit',
-    src: '/src/assets/images/enemies_juxian_lineup_1798129361458.jpg',
+    src: '/src/assets/images/enemies_juxian_lineup_1798129361458.webp',
     crop: { x: 0.005, y: 0.03, w: 0.318, h: 0.94 },
     worldHeight: 82,
     anchorY: 0.88,
@@ -102,7 +102,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_juxian_assassin: {
     key: 'enemy_juxian_assassin',
-    src: '/src/assets/images/enemies_juxian_lineup_1798129361458.jpg',
+    src: '/src/assets/images/enemies_juxian_lineup_1798129361458.webp',
     crop: { x: 0.343, y: 0.03, w: 0.315, h: 0.94 },
     worldHeight: 80,
     anchorY: 0.88,
@@ -110,7 +110,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_juxian_charger: {
     key: 'enemy_juxian_charger',
-    src: '/src/assets/images/enemies_juxian_lineup_1798129361458.jpg',
+    src: '/src/assets/images/enemies_juxian_lineup_1798129361458.webp',
     crop: { x: 0.676, y: 0.03, w: 0.32, h: 0.94 },
     worldHeight: 96,
     anchorY: 0.88,
@@ -119,7 +119,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   // Chapter 4: 赤霄古坛
   enemy_bright_bandit: {
     key: 'enemy_bright_bandit',
-    src: '/src/assets/images/enemies_bright_lineup_1798129363237.jpg',
+    src: '/src/assets/images/enemies_bright_lineup_1798129363237.webp',
     crop: { x: 0.005, y: 0.03, w: 0.318, h: 0.94 },
     worldHeight: 82,
     anchorY: 0.88,
@@ -127,7 +127,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_bright_assassin: {
     key: 'enemy_bright_assassin',
-    src: '/src/assets/images/enemies_bright_lineup_1798129363237.jpg',
+    src: '/src/assets/images/enemies_bright_lineup_1798129363237.webp',
     crop: { x: 0.343, y: 0.03, w: 0.315, h: 0.94 },
     worldHeight: 80,
     anchorY: 0.88,
@@ -135,7 +135,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_bright_charger: {
     key: 'enemy_bright_charger',
-    src: '/src/assets/images/enemies_bright_lineup_1798129363237.jpg',
+    src: '/src/assets/images/enemies_bright_lineup_1798129363237.webp',
     crop: { x: 0.676, y: 0.03, w: 0.32, h: 0.94 },
     worldHeight: 96,
     anchorY: 0.88,
@@ -144,7 +144,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   // Chapter 5: 断云崖顶
   enemy_blackwood_bandit: {
     key: 'enemy_blackwood_bandit',
-    src: '/src/assets/images/enemies_blackwood_lineup_1798129363269.jpg',
+    src: '/src/assets/images/enemies_blackwood_lineup_1798129363269.webp',
     crop: { x: 0.005, y: 0.03, w: 0.318, h: 0.94 },
     worldHeight: 82,
     anchorY: 0.88,
@@ -152,7 +152,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_blackwood_assassin: {
     key: 'enemy_blackwood_assassin',
-    src: '/src/assets/images/enemies_blackwood_lineup_1798129363269.jpg',
+    src: '/src/assets/images/enemies_blackwood_lineup_1798129363269.webp',
     crop: { x: 0.343, y: 0.03, w: 0.315, h: 0.94 },
     worldHeight: 84,
     anchorY: 0.88,
@@ -160,7 +160,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_blackwood_charger: {
     key: 'enemy_blackwood_charger',
-    src: '/src/assets/images/enemies_blackwood_lineup_1798129363269.jpg',
+    src: '/src/assets/images/enemies_blackwood_lineup_1798129363269.webp',
     crop: { x: 0.676, y: 0.03, w: 0.32, h: 0.94 },
     worldHeight: 96,
     anchorY: 0.88,
@@ -169,7 +169,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   // Chapter 6: 古刹梵音阁
   enemy_shaolin_bandit: {
     key: 'enemy_shaolin_bandit',
-    src: '/src/assets/images/enemies_shaolin_lineup_1798129363389.jpg',
+    src: '/src/assets/images/enemies_shaolin_lineup_1798129363389.webp',
     crop: { x: 0.005, y: 0.03, w: 0.318, h: 0.94 },
     worldHeight: 84,
     anchorY: 0.88,
@@ -177,7 +177,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_shaolin_assassin: {
     key: 'enemy_shaolin_assassin',
-    src: '/src/assets/images/enemies_shaolin_lineup_1798129363389.jpg',
+    src: '/src/assets/images/enemies_shaolin_lineup_1798129363389.webp',
     crop: { x: 0.343, y: 0.03, w: 0.315, h: 0.94 },
     worldHeight: 82,
     anchorY: 0.88,
@@ -185,7 +185,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   enemy_shaolin_charger: {
     key: 'enemy_shaolin_charger',
-    src: '/src/assets/images/enemies_shaolin_lineup_1798129363389.jpg',
+    src: '/src/assets/images/enemies_shaolin_lineup_1798129363389.webp',
     crop: { x: 0.676, y: 0.03, w: 0.322, h: 0.94 },
     worldHeight: 98,
     anchorY: 0.88,
@@ -193,7 +193,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_zuoleng: {
     key: 'boss_zuoleng',
-    src: '/src/assets/images/bosses_wuxia_grid_1798073987892.jpg',
+    src: '/src/assets/images/bosses_wuxia_grid_1798073987892.webp',
     crop: { x: 0.0, y: 0.0, w: 0.5, h: 0.5 },
     worldHeight: 112,
     anchorY: 0.88,
@@ -201,7 +201,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_meichaofeng: {
     key: 'boss_meichaofeng',
-    src: '/src/assets/images/bosses_wuxia_grid_1798073987892.jpg',
+    src: '/src/assets/images/bosses_wuxia_grid_1798073987892.webp',
     crop: { x: 0.5, y: 0.0, w: 0.5, h: 0.5 },
     worldHeight: 110,
     anchorY: 0.88,
@@ -209,7 +209,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_qiuqianren: {
     key: 'boss_qiuqianren',
-    src: '/src/assets/images/boss_tiemian_sprite_1798128204781.jpg',
+    src: '/src/assets/images/boss_tiemian_sprite_1798128204781.webp',
     crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
     worldHeight: 114,
     anchorY: 0.88,
@@ -217,7 +217,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_xiexun: {
     key: 'boss_xiexun',
-    src: '/src/assets/images/bosses_wuxia_grid_1798073987892.jpg',
+    src: '/src/assets/images/bosses_wuxia_grid_1798073987892.webp',
     crop: { x: 0.5, y: 0.5, w: 0.5, h: 0.5 },
     worldHeight: 116,
     anchorY: 0.88,
@@ -225,7 +225,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_dongfang: {
     key: 'boss_dongfang',
-    src: '/src/assets/images/boss_dongfang_sprite_1798128205185.jpg',
+    src: '/src/assets/images/boss_dongfang_sprite_1798128205185.webp',
     crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
     worldHeight: 114,
     anchorY: 0.88,
@@ -233,7 +233,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_saodi: {
     key: 'boss_saodi',
-    src: '/src/assets/images/boss_saodi_sprite_1798128204968.jpg',
+    src: '/src/assets/images/boss_saodi_sprite_1798128204968.webp',
     crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
     worldHeight: 116,
     anchorY: 0.88,
@@ -241,7 +241,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_yucanghai: {
     key: 'boss_yucanghai',
-    src: '/src/assets/images/bosses_huashan_peach_lineup_1798129804697.jpg',
+    src: '/src/assets/images/bosses_huashan_peach_lineup_1798129804697.webp',
     crop: { x: 0.01, y: 0.02, w: 0.35, h: 0.96 },
     worldHeight: 108,
     anchorY: 0.88,
@@ -249,7 +249,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_yuebuqun: {
     key: 'boss_yuebuqun',
-    src: '/src/assets/images/bosses_huashan_peach_lineup_1798129804697.jpg',
+    src: '/src/assets/images/bosses_huashan_peach_lineup_1798129804697.webp',
     crop: { x: 0.37, y: 0.02, w: 0.31, h: 0.96 },
     worldHeight: 114,
     anchorY: 0.88,
@@ -257,7 +257,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_ouyangke: {
     key: 'boss_ouyangke',
-    src: '/src/assets/images/bosses_huashan_peach_lineup_1798129804697.jpg',
+    src: '/src/assets/images/bosses_huashan_peach_lineup_1798129804697.webp',
     crop: { x: 0.685, y: 0.02, w: 0.305, h: 0.96 },
     worldHeight: 110,
     anchorY: 0.88,
@@ -265,7 +265,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_ouyangfeng: {
     key: 'boss_ouyangfeng',
-    src: '/src/assets/images/bosses_peach_juxian_lineup_1798129806878.jpg',
+    src: '/src/assets/images/bosses_peach_juxian_lineup_1798129806878.webp',
     crop: { x: 0.005, y: 0.02, w: 0.38, h: 0.96 },
     worldHeight: 116,
     anchorY: 0.88,
@@ -273,7 +273,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_murongfu: {
     key: 'boss_murongfu',
-    src: '/src/assets/images/bosses_peach_juxian_lineup_1798129806878.jpg',
+    src: '/src/assets/images/bosses_peach_juxian_lineup_1798129806878.webp',
     crop: { x: 0.388, y: 0.02, w: 0.255, h: 0.96 },
     worldHeight: 112,
     anchorY: 0.88,
@@ -281,7 +281,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_dingchunqiu: {
     key: 'boss_dingchunqiu',
-    src: '/src/assets/images/bosses_peach_juxian_lineup_1798129806878.jpg',
+    src: '/src/assets/images/bosses_peach_juxian_lineup_1798129806878.webp',
     crop: { x: 0.648, y: 0.02, w: 0.35, h: 0.96 },
     worldHeight: 114,
     anchorY: 0.88,
@@ -289,7 +289,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_luzhangke: {
     key: 'boss_luzhangke',
-    src: '/src/assets/images/bosses_bright_blackwood_lineup_1798129805301.jpg',
+    src: '/src/assets/images/bosses_bright_blackwood_lineup_1798129805301.webp',
     crop: { x: 0.02, y: 0.02, w: 0.31, h: 0.96 },
     worldHeight: 112,
     anchorY: 0.88,
@@ -297,7 +297,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_chengkun: {
     key: 'boss_chengkun',
-    src: '/src/assets/images/bosses_bright_blackwood_lineup_1798129805301.jpg',
+    src: '/src/assets/images/bosses_bright_blackwood_lineup_1798129805301.webp',
     crop: { x: 0.338, y: 0.02, w: 0.322, h: 0.96 },
     worldHeight: 116,
     anchorY: 0.88,
@@ -305,7 +305,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_tongbaixiong: {
     key: 'boss_tongbaixiong',
-    src: '/src/assets/images/bosses_bright_blackwood_lineup_1798129805301.jpg',
+    src: '/src/assets/images/bosses_bright_blackwood_lineup_1798129805301.webp',
     crop: { x: 0.665, y: 0.02, w: 0.33, h: 0.96 },
     worldHeight: 114,
     anchorY: 0.88,
@@ -313,7 +313,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_renwoxing: {
     key: 'boss_renwoxing',
-    src: '/src/assets/images/bosses_blackwood_shaolin_lineup_1798129805899.jpg',
+    src: '/src/assets/images/bosses_blackwood_shaolin_lineup_1798129805899.webp',
     crop: { x: 0.005, y: 0.02, w: 0.365, h: 0.96 },
     worldHeight: 116,
     anchorY: 0.88,
@@ -321,7 +321,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_jiumozhi: {
     key: 'boss_jiumozhi',
-    src: '/src/assets/images/bosses_blackwood_shaolin_lineup_1798129805899.jpg',
+    src: '/src/assets/images/bosses_blackwood_shaolin_lineup_1798129805899.webp',
     crop: { x: 0.372, y: 0.02, w: 0.315, h: 0.96 },
     worldHeight: 114,
     anchorY: 0.88,
@@ -329,7 +329,7 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
   boss_murongbo: {
     key: 'boss_murongbo',
-    src: '/src/assets/images/bosses_blackwood_shaolin_lineup_1798129805899.jpg',
+    src: '/src/assets/images/bosses_blackwood_shaolin_lineup_1798129805899.webp',
     crop: { x: 0.695, y: 0.02, w: 0.3, h: 0.96 },
     worldHeight: 116,
     anchorY: 0.88,
@@ -565,6 +565,29 @@ export function getPreparedWuxiaSprite(key: PixelSpriteKey): PreparedWuxiaSprite
 }
 
 let allSpritesPreloaded = false;
+let sectSpritesPreloaded = false;
+const SECT_SPRITE_KEYS: readonly PixelSpriteKey[] = [
+  'sect_huashan',
+  'sect_wudang',
+  'sect_gaibang',
+  'sect_emei',
+];
+
+export function preloadSectSprites(): void {
+  if (sectSpritesPreloaded) return;
+  sectSpritesPreloaded = true;
+  for (const key of SECT_SPRITE_KEYS) {
+    getPreparedWuxiaSprite(key);
+  }
+}
+
+export function preloadSpritesForKeys(keys: readonly (string | undefined)[]): void {
+  for (const key of keys) {
+    if (key && key in WUXIA_SPRITE_ASSETS) {
+      getPreparedWuxiaSprite(key as PixelSpriteKey);
+    }
+  }
+}
 
 export function preloadAllWuxiaSprites(): void {
   if (allSpritesPreloaded) return;

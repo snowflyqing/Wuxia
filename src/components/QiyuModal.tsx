@@ -5,7 +5,7 @@ interface QiyuModalProps {
   onChoose: (choice: QiyuChoice) => void;
 }
 
-const QIYU_IMG_SRC = '/src/assets/images/qiyu_scroll_1798040344809.jpg';
+const QIYU_IMG_SRC = '/src/assets/images/qiyu_scroll_1798040344809.webp';
 
 export function QiyuModal({ event, onChoose }: QiyuModalProps) {
   return (

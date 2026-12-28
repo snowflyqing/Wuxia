@@ -10,6 +10,7 @@ import {
   LogOut,
   RefreshCw,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -28,9 +29,11 @@ import {
   uploadFileToDrive,
 } from '../services/googleDrive';
 import { HudSnapshot } from '../game/types';
+import { MAX_SAVE_FILE_BYTES, serializeSaveExport } from '../game/engine/saveCodec';
 
 interface CloudDriveModalProps {
   hud: HudSnapshot;
+  onImportSave: (rawJson: string) => { ok: boolean; error?: string };
   onClose: () => void;
 }
 
@@ -40,7 +43,7 @@ function makeTimestampStamp(): string {
   return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
 }
 
-export function CloudDriveModal({ hud, onClose }: CloudDriveModalProps) {
+export function CloudDriveModal({ hud, onImportSave, onClose }: CloudDriveModalProps) {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [needsAuth, setNeedsAuth] = useState(true);
   const [user, setUser] = useState<User | null>(null);
@@ -54,6 +57,7 @@ export function CloudDriveModal({ hud, onClose }: CloudDriveModalProps) {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<DriveFileEntry | null>(null);
+  const [localInputKey, setLocalInputKey] = useState(0);
 
   const loadFolderAndFiles = useCallback(async (accessToken: string) => {
     setIsLoadingFiles(true);
@@ -202,15 +206,7 @@ export function CloudDriveModal({ hud, onClose }: CloudDriveModalProps) {
   };
 
   const handleDownloadLocalSave = () => {
-    const payload = JSON.stringify(
-      {
-        game: '剑影江湖录 · Blade Shadow',
-        exportedAt: new Date().toISOString(),
-        saveProgress: hud.saveProgress,
-      },
-      null,
-      2
-    );
+    const payload = serializeSaveExport(hud.saveProgress);
     const blob = new Blob([payload], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -220,7 +216,34 @@ export function CloudDriveModal({ hud, onClose }: CloudDriveModalProps) {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
+    setErrorMessage(null);
     setStatusMessage('已导出当前存档到本地设备。');
+  };
+
+  const handleImportLocalFile = (file: File | null | undefined) => {
+    if (!file) return;
+    setLocalInputKey((k) => k + 1);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    if (file.size > MAX_SAVE_FILE_BYTES) {
+      setErrorMessage('存档文件过大（上限 512KB），请选择本游戏导出的 .json 文件。');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      const res = onImportSave(text);
+      if (res.ok) {
+        setStatusMessage(`已成功恢复存档「${file.name}」。`);
+        setErrorMessage(null);
+      } else {
+        setErrorMessage(res.error || '存档导入失败，请检查文件格式。');
+      }
+    };
+    reader.onerror = () => {
+      setErrorMessage('读取存档文件失败，请重试。');
+    };
+    reader.readAsText(file, 'utf-8');
   };
 
   const handleDownloadLocalZip = async () => {
@@ -363,14 +386,32 @@ export function CloudDriveModal({ hud, onClose }: CloudDriveModalProps) {
                 <span>{isLoggingIn ? '正在连接 Google...' : 'Sign in with Google'}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handleDownloadLocalSave}
-                className="mt-4 flex cursor-pointer items-center gap-1.5 text-xs text-[#e8bd63] underline-offset-4 hover:underline"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>不登录网盘？也可先将存档下载到本机</span>
-              </button>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs">
+                <button
+                  type="button"
+                  onClick={handleDownloadLocalSave}
+                  className="flex cursor-pointer items-center gap-1.5 border border-[#cfa041]/40 px-3 py-1.5 text-[#e8bd63] transition-colors hover:border-[#e8bd63] hover:bg-[#1f2c29]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>导出本地存档</span>
+                </button>
+                <label className="flex cursor-pointer items-center gap-1.5 border border-[#53b597]/45 px-3 py-1.5 text-[#a8f0dc] transition-colors hover:border-[#53b597] hover:bg-[#193029]">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>导入本地存档</span>
+                  <input
+                    key={`out-${localInputKey}`}
+                    type="file"
+                    accept=".json,application/json"
+                    className="sr-only"
+                    onChange={(e) => handleImportLocalFile(e.target.files?.[0])}
+                  />
+                </label>
+              </div>
+              {statusMessage && (
+                <div className="mt-3 w-full border border-[#53b597]/45 bg-[#193029] px-3 py-2 text-xs text-[#b5f0de]">
+                  {statusMessage}
+                </div>
+              )}
             </div>
           ) : (
             <div className="space-y-4">
@@ -461,6 +502,17 @@ export function CloudDriveModal({ hud, onClose }: CloudDriveModalProps) {
                   <Download className="h-3.5 w-3.5 text-[#53b597]" />
                   <span>直接导出存档</span>
                 </button>
+                <label className="flex cursor-pointer items-center gap-1.5 border border-[#53b597]/40 px-3 py-1.5 text-[#a8f0dc] transition-colors hover:border-[#53b597]">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>导入本地存档</span>
+                  <input
+                    key={`in-${localInputKey}`}
+                    type="file"
+                    accept=".json,application/json"
+                    className="sr-only"
+                    onChange={(e) => handleImportLocalFile(e.target.files?.[0])}
+                  />
+                </label>
                 <button
                   type="button"
                   disabled={isLoadingFiles || !token}

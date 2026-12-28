@@ -774,6 +774,7 @@ import {
   isLandscapePhoneViewport,
   shouldAutoEnableTouchControls,
 } from './viewport';
+import { computeReconnectDelayMs } from './network';
 
 test('resolveNextDifficultyTier advances 1->2->3 when unlocked and stops at difficulty 3', () => {
   assert.equal(resolveNextDifficultyTier(1, 1), null, 'Cannot advance if tier 2 is still locked');
@@ -838,5 +839,15 @@ test('landscape phone radial action buttons keep >= 44px targets, fit in 174x158
   }
   const { minGap, pair } = computeMinActionGap(LANDSCAPE_ACTION_BUTTONS);
   assert.ok(minGap >= 10, `minimum gap between buttons should be >= 10px (got ${minGap}px for ${pair?.join(' <-> ')})`);
+});
+
+test('computeReconnectDelayMs scales exponentially and caps at 20s', () => {
+  assert.equal(computeReconnectDelayMs(0), 1500);
+  assert.equal(computeReconnectDelayMs(1), 3000);
+  assert.equal(computeReconnectDelayMs(2), 6000);
+  assert.equal(computeReconnectDelayMs(3), 12_000);
+  assert.equal(computeReconnectDelayMs(4), 20_000);
+  assert.equal(computeReconnectDelayMs(99), 20_000);
+  assert.equal(computeReconnectDelayMs(-5), 1500);
 });
 

@@ -16,7 +16,8 @@ import { ParticlePool } from './particles';
 import { drawPixelSprite, type PixelSpriteKey, resolveActorSpriteKey } from './pixelSprites';
 import {
   drawWuxiaCharacterSprite,
-  preloadAllWuxiaSprites,
+  preloadSectSprites,
+  preloadSpritesForKeys,
   WUXIA_SPRITE_ASSETS,
 } from './wuxiaSprites';
 
@@ -97,13 +98,36 @@ function getRadialGlowSprite(
  * silk-sash martial artists with conical hats, sweeping calligraphy slash ribbons,
  * telegraph sightlines, and an authentic corner courtyard minimap.
  */
+const preloadedArenaIds = new Set<string>();
+
+function preloadArenaSprites(arena: ArenaTheme): void {
+  preloadSectSprites();
+  if (preloadedArenaIds.has(arena.id)) return;
+  preloadedArenaIds.add(arena.id);
+  const keys: (string | undefined)[] = [];
+  if (arena.enemyThemes) {
+    keys.push(
+      arena.enemyThemes.bandit?.spriteKey,
+      arena.enemyThemes.assassin?.spriteKey,
+      arena.enemyThemes.charger?.spriteKey
+    );
+  }
+  keys.push(arena.bossProfile?.spriteKey);
+  if (arena.bosses) {
+    for (const b of arena.bosses) {
+      keys.push(b.spriteKey);
+    }
+  }
+  preloadSpritesForKeys(keys);
+}
+
 export function renderGameFrame(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   s: RenderFrameState
 ): void {
-  preloadAllWuxiaSprites();
+  preloadArenaSprites(s.arena);
   ctx.save();
 
   // Base ink backdrop outside courtyard wall

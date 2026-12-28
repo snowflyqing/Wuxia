@@ -5,6 +5,12 @@ export interface NetworkCallbacks {
   onChat: (msg: ChatMessage) => void;
   onRemoteHit?: (payload: { attackerId: string; targetId: string; damage: number; knockAngle: number }) => void;
   onRemoteAction?: (payload: { id: string; action: 'slash' | 'skill' | 'parry'; facing: number; comboStep: number }) => void;
+  onError?: (message: string) => void;
+}
+
+export function computeReconnectDelayMs(attempt: number): number {
+  const safeAttempt = Math.max(0, Math.min(6, Math.floor(attempt)));
+  return Math.min(20_000, 1500 * 2 ** safeAttempt);
 }
 
 /**
@@ -19,6 +25,7 @@ export class JianghuNetworkClient {
   private selfSect: SectId = 'huashan';
   private connected = false;
   private shouldReconnect = false;
+  private reconnectAttempt = 0;
   private reconnectTimer: number | null = null;
   private lastSendAt = 0;
   private cb: NetworkCallbacks;
@@ -40,6 +47,7 @@ export class JianghuNetworkClient {
     this.selfName = name.trim() || '执剑侠客';
     this.selfSect = sectId;
     this.shouldReconnect = true;
+    this.reconnectAttempt = 0;
     this.openSocket();
   }
 
@@ -73,7 +81,9 @@ export class JianghuNetworkClient {
         this.connected = false;
         this.cb.onStatus(false, this.room, []);
         if (this.shouldReconnect) {
-          this.reconnectTimer = window.setTimeout(() => this.openSocket(), 2600);
+          const delay = computeReconnectDelayMs(this.reconnectAttempt);
+          this.reconnectAttempt += 1;
+          this.reconnectTimer = window.setTimeout(() => this.openSocket(), delay);
         }
       });
 
@@ -96,9 +106,21 @@ export class JianghuNetworkClient {
 
     const type = msg.type;
     if (type === 'room:welcome') {
+      this.reconnectAttempt = 0;
       this.selfId = String(msg.id ?? '');
       const players = Array.isArray(msg.players) ? (msg.players as RemotePlayerMeta[]) : [];
       this.cb.onStatus(true, String(msg.room ?? this.room), players);
+    } else if (type === 'room:error') {
+      const message = String(msg.message ?? '无法加入房间，请稍后再试。');
+      this.shouldReconnect = false;
+      this.cb.onError?.(message);
+      this.cb.onChat({
+        id: `sys_err_${Date.now()}`,
+        sender: '江湖传书',
+        text: message,
+        timestamp: Date.now(),
+        isSystem: true,
+      });
     } else if (type === 'room:state') {
       const players = Array.isArray(msg.players) ? (msg.players as RemotePlayerMeta[]) : [];
       this.cb.onStatus(true, String(msg.room ?? this.room), players);

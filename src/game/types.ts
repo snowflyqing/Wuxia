@@ -170,7 +170,17 @@ export interface EffectiveStats {
   rainMood: boolean;
 }
 
-export type QuestKind = 'kills' | 'parries' | 'combos' | 'qiyu' | 'boss';
+export type QuestKind =
+  | 'kills'
+  | 'parries'
+  | 'combos'
+  | 'qiyu'
+  | 'boss'
+  | 'arena_clear'
+  | 'craft_or_enhance'
+  | 'meridian_unlock'
+  | 'manual_own'
+  | 'difficulty_clear';
 
 export type EquipSlot = 'weapon' | 'armor' | 'jade';
 
@@ -239,6 +249,10 @@ export interface QuestDef {
   rewardXp: number;
   rewardSilver: number;
   rewardSectRep: number;
+  arenaId?: ArenaId;
+  difficultyMin?: DifficultyTier;
+  rewardMaterials?: Partial<Record<'iron_sand' | 'cold_steel' | 'xuantie' | 'shenbing_sui', number>>;
+  isBounty?: boolean;
 }
 
 export interface QuestProgress {

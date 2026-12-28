@@ -3,7 +3,7 @@ import { drawPixelSprite, resolveSectSpriteKey } from '../game/engine/pixelSprit
 import {
   drawWuxiaCharacterSprite,
   onWuxiaSpriteLoaded,
-  preloadAllWuxiaSprites,
+  preloadSectSprites,
 } from '../game/engine/wuxiaSprites';
 import { SectId } from '../game/types';
 
@@ -17,7 +17,7 @@ export function SectPixelPortrait({ sectId, size = 38 }: SectPixelPortraitProps)
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    preloadAllWuxiaSprites();
+    preloadSectSprites();
     return onWuxiaSpriteLoaded(() => setTick((n) => n + 1));
   }, []);
 

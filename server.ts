@@ -23,6 +23,11 @@ interface RoomMember {
   phase: string;
   comboStep: number;
   ws: WebSocket;
+  isAlive: boolean;
+  windowStart: number;
+  msgCount: number;
+  lastChatMs: number;
+  lastHitMs: number;
 }
 
 interface RoomState {
@@ -31,7 +36,21 @@ interface RoomState {
 }
 
 const VALID_SECTS = new Set<SectId>(['huashan', 'wudang', 'gaibang', 'emei']);
+const MAX_ROOMS = 200;
+const MAX_PLAYERS_PER_ROOM = 12;
+const MAX_WS_PAYLOAD_BYTES = 8 * 1024;
+const HEARTBEAT_INTERVAL_MS = 25_000;
+const RATE_WINDOW_MS = 1000;
+const MAX_MSGS_PER_WINDOW = 40;
+const CHAT_COOLDOWN_MS = 800;
+const HIT_COOLDOWN_MS = 180;
 const rooms = new Map<string, RoomState>();
+
+function clampNum(val: unknown, fallback: number, min: number, max: number): number {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
 
 function sanitizeRoomId(raw: unknown): string {
   const s = typeof raw === 'string' ? raw.trim() : '';
@@ -235,7 +254,10 @@ async function startServer() {
   });
 
   const server = http.createServer(app);
-  const wss = new WebSocketServer({ noServer: true });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_WS_PAYLOAD_BYTES,
+  });
 
   server.on('upgrade', (request, socket, head) => {
     try {
@@ -253,10 +275,35 @@ async function startServer() {
 
   let nextClientSeq = 1;
 
+  const heartbeatTimer = setInterval(() => {
+    for (const room of rooms.values()) {
+      for (const member of room.members.values()) {
+        if (!member.isAlive) {
+          member.ws.terminate();
+          continue;
+        }
+        member.isAlive = false;
+        if (member.ws.readyState === WebSocket.OPEN) {
+          member.ws.ping();
+        }
+      }
+    }
+  }, HEARTBEAT_INTERVAL_MS);
+
+  server.on('close', () => {
+    clearInterval(heartbeatTimer);
+  });
+
   wss.on('connection', (ws) => {
     const clientId = `wuxia_${Date.now()}_${nextClientSeq++}`;
     let currentRoom: RoomState | null = null;
     let currentMember: RoomMember | null = null;
+    let windowStart = Date.now();
+    let msgCount = 0;
+
+    ws.on('pong', () => {
+      if (currentMember) currentMember.isAlive = true;
+    });
 
     const leaveCurrentRoom = () => {
       if (!currentRoom || !currentMember) return;
@@ -283,9 +330,25 @@ async function startServer() {
     };
 
     ws.on('message', (data) => {
+      const now = Date.now();
+      if (now - windowStart >= RATE_WINDOW_MS) {
+        windowStart = now;
+        msgCount = 0;
+      }
+      msgCount += 1;
+      if (msgCount > MAX_MSGS_PER_WINDOW) {
+        return;
+      }
+
+      if (currentMember) {
+        currentMember.isAlive = true;
+      }
+
       let msg: Record<string, unknown>;
       try {
-        msg = JSON.parse(String(data)) as Record<string, unknown>;
+        const parsed = JSON.parse(String(data));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+        msg = parsed as Record<string, unknown>;
       } catch {
         return;
       }
@@ -300,8 +363,15 @@ async function startServer() {
 
         let room = rooms.get(roomId);
         if (!room) {
+          if (rooms.size >= MAX_ROOMS) {
+            ws.send(JSON.stringify({ type: 'room:error', message: '比武房间已满，请稍后再试。' }));
+            return;
+          }
           room = { id: roomId, members: new Map() };
           rooms.set(roomId, room);
+        } else if (room.members.size >= MAX_PLAYERS_PER_ROOM) {
+          ws.send(JSON.stringify({ type: 'room:error', message: '该房间人数已达上限（12人）。' }));
+          return;
         }
 
         const spawnOffset = (room.members.size % 6) * 58;
@@ -317,6 +387,11 @@ async function startServer() {
           phase: 'idle',
           comboStep: 0,
           ws,
+          isAlive: true,
+          windowStart: now,
+          msgCount: 0,
+          lastChatMs: 0,
+          lastHitMs: 0,
         };
         room.members.set(clientId, member);
         currentRoom = room;
@@ -346,17 +421,13 @@ async function startServer() {
           isSystem: true,
         });
       } else if (type === 'player:move' && currentRoom && currentMember) {
-        currentMember.x = Number.isFinite(Number(msg.x)) ? Number(msg.x) : currentMember.x;
-        currentMember.y = Number.isFinite(Number(msg.y)) ? Number(msg.y) : currentMember.y;
-        currentMember.facing = Number.isFinite(Number(msg.facing))
-          ? Number(msg.facing)
-          : currentMember.facing;
-        currentMember.hp = Number.isFinite(Number(msg.hp)) ? Number(msg.hp) : currentMember.hp;
-        currentMember.maxHp = Number.isFinite(Number(msg.maxHp))
-          ? Math.max(1, Number(msg.maxHp))
-          : currentMember.maxHp;
+        currentMember.x = clampNum(msg.x, currentMember.x, 0, 2400);
+        currentMember.y = clampNum(msg.y, currentMember.y, 0, 1600);
+        currentMember.facing = clampNum(msg.facing, currentMember.facing, -Math.PI * 2, Math.PI * 2);
+        currentMember.maxHp = clampNum(msg.maxHp, currentMember.maxHp, 1, 9999);
+        currentMember.hp = clampNum(msg.hp, currentMember.hp, 0, currentMember.maxHp);
         currentMember.phase = typeof msg.phase === 'string' ? msg.phase.slice(0, 12) : 'idle';
-        currentMember.comboStep = Math.max(0, Math.min(4, Number(msg.comboStep ?? 0)));
+        currentMember.comboStep = clampNum(msg.comboStep, 0, 0, 4);
         const rawSect = String(msg.sectId ?? currentMember.sectId) as SectId;
         if (VALID_SECTS.has(rawSect)) currentMember.sectId = rawSect;
 
@@ -378,18 +449,21 @@ async function startServer() {
               type: 'combat:action',
               id: clientId,
               action,
-              facing: Number(msg.facing ?? 0),
-              comboStep: Math.max(1, Math.min(4, Number(msg.comboStep ?? 1))),
+              facing: clampNum(msg.facing, 0, -Math.PI * 2, Math.PI * 2),
+              comboStep: Math.round(clampNum(msg.comboStep, 1, 1, 4)),
             },
             clientId
           );
         }
       } else if (type === 'combat:hit' && currentRoom && currentMember) {
-        const targetId = String(msg.targetId ?? '');
+        if (now - currentMember.lastHitMs < HIT_COOLDOWN_MS) return;
+        const targetId = typeof msg.targetId === 'string' ? msg.targetId : '';
+        if (!targetId || targetId === clientId) return;
         const target = currentRoom.members.get(targetId);
         if (target) {
-          const damage = Math.max(1, Math.min(80, Math.round(Number(msg.damage ?? 10))));
-          const knockAngle = Number.isFinite(Number(msg.knockAngle)) ? Number(msg.knockAngle) : 0;
+          currentMember.lastHitMs = now;
+          const damage = Math.round(clampNum(msg.damage, 10, 1, 80));
+          const knockAngle = clampNum(msg.knockAngle, 0, -Math.PI * 2, Math.PI * 2);
           broadcast(currentRoom, {
             type: 'combat:hit',
             attackerId: clientId,
@@ -399,8 +473,10 @@ async function startServer() {
           });
         }
       } else if (type === 'chat:send' && currentRoom && currentMember) {
+        if (now - currentMember.lastChatMs < CHAT_COOLDOWN_MS) return;
         const text = typeof msg.text === 'string' ? msg.text.trim().slice(0, 80) : '';
         if (!text) return;
+        currentMember.lastChatMs = now;
         broadcast(currentRoom, {
           type: 'chat:message',
           id: `msg_${Date.now()}_${clientId}`,

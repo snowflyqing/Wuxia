@@ -7,6 +7,7 @@ import {
   getNextLevelXp,
   getPlayerLevel,
 } from '../game/engine/levelSystem';
+import { countClaimableQuests, getActiveMainQuest } from '../game/engine/questSystem';
 import { HudSnapshot } from '../game/types';
 import {
   Activity,
@@ -93,9 +94,8 @@ export function HudOverlay({
     hud.ultimateCooldown <= 0.05 &&
     hud.neili >= hud.ultimateNeiliCost;
   const dashReady = hud.dashCooldown <= 0.05 && hud.neili >= hud.dashNeiliCost;
-  const unclaimedQuests = hud.saveProgress.questProgress.filter((p) => {
-    return !p.claimed && p.progress > 0;
-  }).length;
+  const unclaimedQuests = countClaimableQuests(hud.saveProgress.questProgress, 'all');
+  const activeMainQuest = getActiveMainQuest(hud.saveProgress.questProgress);
 
   const handleMobileItem = (fn: () => void) => {
     setMobileMenuOpen(false);
@@ -253,6 +253,46 @@ export function HudOverlay({
               <span>战力 {hud.combatPower}</span>
             </div>
           </div>
+
+          {activeMainQuest && (
+            <button
+              type="button"
+              tabIndex={-1}
+              data-testid="hud-quest-tracker"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenQuest();
+              }}
+              aria-label={`当前主线：${activeMainQuest.def.title} ${activeMainQuest.progress}/${activeMainQuest.def.target}`}
+              className={`pointer-events-auto flex w-full max-w-[238px] cursor-pointer items-center justify-between gap-2 border px-2 py-1 text-left transition-colors sm:max-w-[290px] landscape-phone:max-w-[205px] landscape-phone:px-1.5 landscape-phone:py-0.5 ${
+                activeMainQuest.claimable
+                  ? 'border-[#e8bd63] text-[#f2d892] hover:bg-[#2d2517]'
+                  : 'border-[#cfa041]/35 text-[#dce4e1] hover:border-[#cfa041]/70 hover:bg-[#1e2a27]'
+              }`}
+              style={{ backgroundColor: 'rgba(20, 29, 27, 0.86)' }}
+            >
+              <span className="flex min-w-0 items-center gap-1">
+                <ScrollText
+                  className={`h-3 w-3 shrink-0 landscape-phone:h-2.5 landscape-phone:w-2.5 ${
+                    activeMainQuest.claimable ? 'text-[#e8bd63]' : 'text-[#53b597]'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="font-serif-wuxia truncate text-[11px] font-medium landscape-phone:text-[10px]">
+                  {activeMainQuest.def.title}
+                </span>
+              </span>
+              <span
+                className={`tabular-nums shrink-0 text-[10px] font-bold landscape-phone:text-[9px] ${
+                  activeMainQuest.claimable ? 'text-[#ffdf70]' : 'text-[#e8bd63]'
+                }`}
+              >
+                {activeMainQuest.claimable
+                  ? '可领赏'
+                  : `${activeMainQuest.progress}/${activeMainQuest.def.target}`}
+              </span>
+            </button>
+          )}
           </div>
 
           {/* Top-Center (Desktop/Wide Tablet & Landscape Phone): Quiet Region / Wave + Boss Bar */}
