@@ -184,7 +184,7 @@ export type QuestKind =
 
 export type EquipSlot = 'weapon' | 'armor' | 'jade';
 
-export type ItemRarity = 'common' | 'rare' | 'epic' | 'legendary';
+export type ItemRarity = 'common' | 'rare' | 'epic' | 'legendary' | 'immortal';
 
 export interface EquipmentItem {
   id: string;
@@ -193,6 +193,8 @@ export interface EquipmentItem {
   rarity: ItemRarity;
   level?: number;
   enhanceLevel?: number;
+  setId?: string;
+  setName?: string;
   baseBonuses?: Partial<StatModifiers>;
   desc: string;
   bladeColor?: string;

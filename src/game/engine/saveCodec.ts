@@ -52,7 +52,8 @@ function isPlainEquipmentLike(val: unknown): val is EquipmentItem {
     (obj.rarity === 'common' ||
       obj.rarity === 'rare' ||
       obj.rarity === 'epic' ||
-      obj.rarity === 'legendary')
+      obj.rarity === 'legendary' ||
+      obj.rarity === 'immortal')
   );
 }
 

@@ -100,6 +100,7 @@ export function getMaterialById(id: string): MaterialDef | undefined {
 
 export function getMaterialIdForRarity(rarity: ItemRarity): MaterialId {
   switch (rarity) {
+    case 'immortal':
     case 'legendary':
       return 'shenbing_sui';
     case 'epic':
@@ -117,9 +118,12 @@ export function getMaterialIdForRarity(rarity: ItemRarity): MaterialId {
  *   rare (绿色/良品)     -> iron_sand (凡品)
  *   epic (蓝色/珍品)     -> cold_steel (良品)
  *   legendary (金色/神品)-> xuantie (珍品)
+ *   immortal (红色/仙品) -> shenbing_sui (神品)
  */
 export function getSalvageMaterialId(rarity: ItemRarity): MaterialId | null {
   switch (rarity) {
+    case 'immortal':
+      return 'shenbing_sui';
     case 'legendary':
       return 'xuantie';
     case 'epic':

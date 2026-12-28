@@ -42,6 +42,7 @@ import {
   evaluateGroundWaveHit,
   resolveBossTrait,
 } from '../data/gameplayContent';
+import { rollImmortalSetDrop } from '../data/immortalSets';
 import { BUILT_IN_MODS } from '../data/mods';
 import { QIYU_EVENTS } from '../data/quests';
 import {
@@ -3638,6 +3639,18 @@ export class JianghuGameLoop {
           })
         );
       }
+      // Extremely rare map-exclusive red Immortal set piece (Difficulty 3 story bosses only)
+      const immortalDrop = rollImmortalSetDrop({
+        arenaId: this.arena.id,
+        levelRange: this.arena.levelRange,
+        isBoss: true,
+        difficulty: this.save.difficulty,
+        isStoryMode: this.save.gameMode === 'story',
+      });
+      if (immortalDrop) {
+        pop('equipment', immortalDrop);
+        this.showNotice(`天地异象！首领掉落仙品「${immortalDrop.name}」！`);
+      }
       popMaterial(true, isFinalWaveBoss);
       if (isFinalWaveBoss) {
         const frag = rollFinalBossManualFragment(this.arena.id);
@@ -3766,13 +3779,29 @@ export class JianghuGameLoop {
         persistSave(this.save);
       }
       const meta = RARITY_META[d.item.rarity];
-      this.spawnFloatingText(p.x, p.y - 48, `获得 ${d.item.name}`, meta.color, d.item.rarity === 'legendary' ? 1.25 : 1.08, d.item.rarity === 'legendary');
+      const isImmortal = d.item.rarity === 'immortal';
+      const isLegendOrImmortal = isImmortal || d.item.rarity === 'legendary';
+      this.spawnFloatingText(
+        p.x,
+        p.y - 48,
+        isImmortal ? `获得仙品 ${d.item.name}` : `获得 ${d.item.name}`,
+        meta.color,
+        isImmortal ? 1.38 : d.item.rarity === 'legendary' ? 1.25 : 1.08,
+        isLegendOrImmortal
+      );
       this.showNotice(
         this.isEndlessActive()
           ? `拾获试炼专属${meta.label}「${d.item.name}」（按 B 打开行囊）`
           : `拾获${meta.label}「${d.item.name}」（按 B 打开行囊）`
       );
-      this.particles.burstSparks(p.x, p.y, -Math.PI * 0.5, d.item.rarity === 'legendary' ? 20 : 12, meta.color, 260);
+      this.particles.burstSparks(
+        p.x,
+        p.y,
+        -Math.PI * 0.5,
+        isImmortal ? 32 : d.item.rarity === 'legendary' ? 20 : 12,
+        meta.color,
+        isImmortal ? 320 : 260
+      );
     } else if (d.kind === 'material' && d.materialInfo) {
       const m = d.materialInfo;
       if (this.isEndlessActive()) {

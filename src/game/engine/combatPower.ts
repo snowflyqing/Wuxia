@@ -1,3 +1,4 @@
+import { computeActiveImmortalSetBonus } from '../data/immortalSets';
 import { ItemRarity, SaveProgress } from '../types';
 import { getPlayerLevel } from './levelSystem';
 import { compileEffectiveStats } from './modEngine';
@@ -18,6 +19,7 @@ const RARITY_POWER_BONUS: Record<ItemRarity, number> = {
   rare: 60,
   epic: 150,
   legendary: 320,
+  immortal: 520,
 };
 
 export function getCombatPowerTier(score: number): { label: string; color: string } {
@@ -69,7 +71,9 @@ export function computeCombatPower(save: SaveProgress): CombatPowerBreakdown {
     return sum + lvl * 12 + enhance * 45 + rarityBonus;
   }, 0);
 
-  const total = Math.max(0, Math.round(offense + defense + internal + mastery + gear));
+  const activeSet = computeActiveImmortalSetBonus(save.equipped);
+  const setBonusPower = activeSet?.isComplete ? 480 : 0;
+  const total = Math.max(0, Math.round(offense + defense + internal + mastery + gear + setBonusPower));
   const tier = getCombatPowerTier(total);
 
   return {

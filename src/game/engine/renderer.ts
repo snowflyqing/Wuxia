@@ -971,25 +971,34 @@ function drawLootDrops(
       isFrag
     ) {
       const matRarity = isMat ? d.materialInfo!.rarity : null;
-      const beamH = isFrag
-        ? 78
-        : (isEquip && d.item!.rarity === 'legendary') || matRarity === 'legendary'
-          ? 68
-          : (isEquip && d.item!.rarity === 'epic') || matRarity === 'epic'
-            ? 48
-            : 32;
+      const isImmortalDrop = isEquip && d.item!.rarity === 'immortal';
+      const beamH = isImmortalDrop
+        ? 92
+        : isFrag
+          ? 78
+          : (isEquip && d.item!.rarity === 'legendary') || matRarity === 'legendary'
+            ? 68
+            : (isEquip && d.item!.rarity === 'epic') || matRarity === 'epic'
+              ? 48
+              : 32;
       const grad = ctx.createLinearGradient(0, -bob, 0, -bob - beamH);
       grad.addColorStop(0, mainColor);
       grad.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.save();
-      ctx.globalAlpha =
-        isFrag ||
-        (isEquip && d.item!.rarity === 'legendary') ||
-        matRarity === 'legendary'
+      ctx.globalAlpha = isImmortalDrop
+        ? 0.78
+        : isFrag ||
+            (isEquip && d.item!.rarity === 'legendary') ||
+            matRarity === 'legendary'
           ? 0.62
           : 0.36;
       ctx.fillStyle = grad;
-      ctx.fillRect(isFrag ? -9 : -7, -bob - beamH, isFrag ? 18 : 14, beamH);
+      ctx.fillRect(
+        isImmortalDrop ? -11 : isFrag ? -9 : -7,
+        -bob - beamH,
+        isImmortalDrop ? 22 : isFrag ? 18 : 14,
+        beamH
+      );
       ctx.restore();
     }
 

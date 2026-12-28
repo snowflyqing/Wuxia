@@ -184,13 +184,20 @@ const RARITY_RANK: Record<ItemRarity, number> = {
   rare: 1,
   epic: 2,
   legendary: 3,
+  immortal: 4,
 };
 
 /**
  * Simple rarity set resonance rewarding players who match 2 or 3 rare+ equipped pieces.
  */
 export function computeEquipmentResonance(equipped: EquippedSlots): EquipmentResonance {
-  const counts: Record<ItemRarity, number> = { common: 0, rare: 0, epic: 0, legendary: 0 };
+  const counts: Record<ItemRarity, number> = {
+    common: 0,
+    rare: 0,
+    epic: 0,
+    legendary: 0,
+    immortal: 0,
+  };
   const slots = [equipped.weapon, equipped.armor, equipped.jade];
   for (const item of slots) {
     if (item) counts[item.rarity] += 1;
@@ -198,7 +205,7 @@ export function computeEquipmentResonance(equipped: EquippedSlots): EquipmentRes
 
   let bestRarity: ItemRarity | null = null;
   let bestCount = 0;
-  for (const r of ['legendary', 'epic', 'rare'] as ItemRarity[]) {
+  for (const r of ['immortal', 'legendary', 'epic', 'rare'] as ItemRarity[]) {
     if (counts[r] >= 2 && (counts[r] > bestCount || (bestRarity && RARITY_RANK[r] > RARITY_RANK[bestRarity]))) {
       bestRarity = r;
       bestCount = counts[r];
@@ -210,9 +217,22 @@ export function computeEquipmentResonance(equipped: EquippedSlots): EquipmentRes
   }
 
   const rarityLabel =
-    bestRarity === 'legendary' ? '传说' : bestRarity === 'epic' ? '精良' : '良品';
+    bestRarity === 'immortal'
+      ? '仙品'
+      : bestRarity === 'legendary'
+        ? '传说'
+        : bestRarity === 'epic'
+          ? '精良'
+          : '良品';
   if (bestCount >= 3) {
-    const mult = bestRarity === 'legendary' ? 2.2 : bestRarity === 'epic' ? 1.5 : 1.0;
+    const mult =
+      bestRarity === 'immortal'
+        ? 3.0
+        : bestRarity === 'legendary'
+          ? 2.2
+          : bestRarity === 'epic'
+            ? 1.5
+            : 1.0;
     return {
       pieces: 3,
       rarity: bestRarity,
@@ -223,7 +243,14 @@ export function computeEquipmentResonance(equipped: EquippedSlots): EquipmentRes
     };
   }
 
-  const mult = bestRarity === 'legendary' ? 1.8 : bestRarity === 'epic' ? 1.3 : 1.0;
+  const mult =
+    bestRarity === 'immortal'
+      ? 2.4
+      : bestRarity === 'legendary'
+        ? 1.8
+        : bestRarity === 'epic'
+          ? 1.3
+          : 1.0;
   return {
     pieces: 2,
     rarity: bestRarity,

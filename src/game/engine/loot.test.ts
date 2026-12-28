@@ -37,12 +37,13 @@ import { compileEffectiveStats } from './modEngine';
 import { rollEnemySilverDrop } from './combat';
 import { createDefaultSave } from './gameLoop';
 
-test('every equipment template has exact affix count by rarity (1/2/3/4)', () => {
+test('every equipment template has exact affix count by rarity (1/2/3/4/5)', () => {
   assert.deepEqual(RARITY_AFFIX_COUNT, {
     common: 1,
     rare: 2,
     epic: 3,
     legendary: 4,
+    immortal: 5,
   });
   for (const tpl of ITEM_TEMPLATES) {
     const count = Object.keys(tpl.bonuses).length;

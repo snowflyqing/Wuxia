@@ -1,4 +1,5 @@
 import { aggregateEquipmentBonuses } from '../data/equipment';
+import { computeActiveImmortalSetBonus } from '../data/immortalSets';
 import { aggregateMeridianBonuses, mergeStatModifiers } from '../data/meridians';
 import { SECTS } from '../data/sects';
 import { EffectiveStats, SaveProgress, WuxiaModConfig } from '../types';
@@ -49,9 +50,13 @@ export function compileEffectiveStats(
   const sect = SECTS[save.sectId];
   const meridianMods = aggregateMeridianBonuses(save.unlockedMeridians);
   const gearMods = aggregateEquipmentBonuses(save.equipped);
+  const immortalSetBonus = computeActiveImmortalSetBonus(save.equipped);
+  const baseWithSet = immortalSetBonus?.isComplete
+    ? mergeStatModifiers(gearMods, immortalSetBonus.activeBonuses)
+    : gearMods;
   const totalMods = mergeStatModifiers(
     mergeStatModifiers(meridianMods, save.qiyuBonuses),
-    gearMods
+    baseWithSet
   );
 
   let frictionMult = 1.0;
@@ -86,7 +91,7 @@ export function compileEffectiveStats(
     maxHp: Math.round(sect.baseHp + totalMods.maxHpFlat),
     maxNeili: Math.round(sect.baseNeili + totalMods.maxNeiliFlat),
     damage: Math.max(8, Math.round(sect.baseDamage * (1 + totalMods.damagePct) * playerDamageMult)),
-    defensePct: Math.min(0.6, Math.max(0, sect.baseDefense)),
+    defensePct: Math.min(0.65, Math.max(0, sect.baseDefense + (immortalSetBonus?.activeDefensePct ?? 0))),
     attackSpeed: Math.min(2.2, Math.max(0.5, (1 + totalMods.attackSpeedPct) * attackSpeedMult)),
     moveSpeed: Math.round(sect.baseSpeed * (1 + totalMods.moveSpeedPct)),
     critChance: Math.min(0.85, Math.max(0.05, sect.critChance + totalMods.critChanceFlat + critChanceBonus)),

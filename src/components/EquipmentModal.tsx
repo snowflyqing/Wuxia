@@ -30,6 +30,10 @@ import {
   getSalvageMaterialId,
 } from '../game/data/materials';
 import { computeEquipmentResonance } from '../game/data/gameplayContent';
+import {
+  computeActiveImmortalSetBonus,
+  getImmortalSetByArena,
+} from '../game/data/immortalSets';
 import { ARENA_LEVEL_RANGES, getPlayerLevel } from '../game/engine/levelSystem';
 import { computeCombatPower } from '../game/engine/combatPower';
 import { EquipSlot, EquipmentItem, HudSnapshot, ItemRarity } from '../game/types';
@@ -98,6 +102,8 @@ export function EquipmentModal({
   const filtered = filter === 'all' ? inventory : inventory.filter((i) => i.slot === filter);
   const totalBonuses = formatBonusesList(aggregateEquipmentBonuses(equipped));
   const resonance = computeEquipmentResonance(equipped);
+  const activeImmortalSet = computeActiveImmortalSetBonus(equipped);
+  const currentMapImmortalSet = getImmortalSetByArena(hud.arenaId);
   const commonCount = inventory.filter((i) => i.rarity === 'common' && !i.locked).length;
   const rareBelowCount = inventory.filter(
     (i) => (i.rarity === 'common' || i.rarity === 'rare') && !i.locked
@@ -963,6 +969,29 @@ export function EquipmentModal({
               </div>
             </div>
 
+            {activeImmortalSet && (
+              <div
+                data-testid="immortal-set-panel"
+                className={`border p-2.5 text-[11px] ${
+                  activeImmortalSet.isComplete
+                    ? 'border-[#ff5247] bg-[#361515] text-[#ffb8b3]'
+                    : 'border-[#d9382e]/45 bg-[#241313] text-[#d9a7a3]'
+                }`}
+              >
+                <div className="flex items-center justify-between font-bold">
+                  <span className="text-[#ff6a60]">
+                    仙品套装 · {activeImmortalSet.set.name}
+                  </span>
+                  <span className="tabular-nums text-[#ffd470]">
+                    {activeImmortalSet.count}/3 {activeImmortalSet.isComplete ? '已激活' : '未凑齐'}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[10px] leading-relaxed">
+                  三件套：{activeImmortalSet.set.threePieceLabel}
+                </div>
+              </div>
+            )}
+
             <h3 className="font-serif-wuxia text-sm font-bold text-[#e8bd63]">
               已佩装备
             </h3>
@@ -981,7 +1010,7 @@ export function EquipmentModal({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="flex items-center gap-1.5 text-[11px] text-[#9eb0aa]">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[#9eb0aa]">
                           <span>{SLOT_META[slot].label}</span>
                           {item && (
                             <span className="border border-[#cfa041]/40 bg-[#121918] px-1 text-[10px] font-bold text-[#e8bd63]">
@@ -991,6 +1020,11 @@ export function EquipmentModal({
                           {meta && (
                             <span style={{ color: meta.color }}>
                               · {meta.label}
+                            </span>
+                          )}
+                          {item?.setName && (
+                            <span className="border border-[#d9382e]/70 bg-[#3a1615] px-1 text-[10px] font-bold text-[#ff7c73]">
+                              套装·{item.setName}
                             </span>
                           )}
                         </div>
@@ -1042,6 +1076,11 @@ export function EquipmentModal({
               {resonance.pieces >= 2 && (
                 <div className="mt-2 border-t border-[#cfa041]/25 pt-1.5 text-[11px] font-medium text-[#ffd470]">
                   {resonance.label}
+                </div>
+              )}
+              {!activeImmortalSet && (
+                <div className="mt-2 border-t border-[#d9382e]/25 pt-1.5 text-[10px] text-[#d48b86]">
+                  本图仙品套装「{currentMapImmortalSet.name}」：仅难度 3 首领极低概率掉落（集齐 3 件激活：{currentMapImmortalSet.threePieceLabel}）
                 </div>
               )}
             </div>
@@ -1146,6 +1185,11 @@ export function EquipmentModal({
                           <span className="text-[11px] text-[#a7b7b2]">
                             {SLOT_META[item.slot].label} · {meta.label}
                           </span>
+                          {item.setName && (
+                            <span className="border border-[#d9382e]/70 bg-[#3a1615] px-1.5 py-0.5 text-[10px] font-bold text-[#ff7c73]">
+                              套装·{item.setName}
+                            </span>
+                          )}
                           {item.locked && (
                             <span className="inline-flex items-center gap-0.5 border border-[#e8bd63]/45 bg-[#2d2312] px-1.5 py-0.5 text-[10px] text-[#f2d892]">
                               <Lock className="h-2.5 w-2.5" />

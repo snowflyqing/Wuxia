@@ -11,6 +11,7 @@ import {
   getLevelStatScale,
 } from '../engine/levelSystem';
 import { computeEnhancedBonuses } from './materials';
+import { findImmortalPieceByName } from './immortalSets';
 
 export const RARITY_META: Record<
   ItemRarity,
@@ -48,6 +49,14 @@ export const RARITY_META: Record<
     mult: 2.75,
     sellBase: 135,
   },
+  immortal: {
+    label: '仙品',
+    color: '#ff5247',
+    bg: '#2c1414',
+    border: '#d9382e',
+    mult: 3.6,
+    sellBase: 280,
+  },
 };
 
 export const SLOT_META: Record<EquipSlot, { label: string; short: string }> = {
@@ -63,6 +72,7 @@ export const RARITY_AFFIX_COUNT: Record<ItemRarity, number> = {
   rare: 2,
   epic: 3,
   legendary: 4,
+  immortal: 5,
 };
 
 export const ENEMY_EQUIPMENT_DROP_CHANCE = 0.06;
@@ -732,8 +742,27 @@ export const ITEM_TEMPLATES: ItemTemplate[] = [
 ];
 
 export function rebalanceEquipmentItem(item: EquipmentItem): EquipmentItem {
-  const tpl = ITEM_TEMPLATES.find((t) => t.name === item.name);
+  const immortalHit = findImmortalPieceByName(item.name);
   const enhanceLevel = Math.max(0, Math.min(5, Math.floor(item.enhanceLevel ?? 0)));
+  if (immortalHit) {
+    const { set, piece } = immortalHit;
+    const lvl = item.level ?? set.levelRange[0];
+    const base = item.baseBonuses ? { ...item.baseBonuses } : { ...piece.bonuses };
+    return {
+      ...item,
+      slot: piece.slot,
+      rarity: 'immortal',
+      setId: set.id,
+      setName: set.name,
+      level: lvl,
+      enhanceLevel,
+      baseBonuses: base,
+      desc: piece.desc,
+      bladeColor: piece.bladeColor,
+      bonuses: enhanceLevel > 0 ? computeEnhancedBonuses(base, enhanceLevel) : { ...base },
+    };
+  }
+  const tpl = ITEM_TEMPLATES.find((t) => t.name === item.name);
   if (!tpl) {
     const base = item.baseBonuses ? { ...item.baseBonuses } : { ...item.bonuses };
     return {

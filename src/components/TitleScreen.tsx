@@ -587,7 +587,14 @@ export function TitleScreen({
                 );
               })}
             </div>
-            <p className="mt-1 text-[11px] text-[#3b4c48] landscape-phone:truncate landscape-phone:text-[10px]">{activeTier.desc}</p>
+            <p className="mt-1 text-[11px] text-[#3b4c48] landscape-phone:truncate landscape-phone:text-[10px]">
+              {activeTier.desc}
+              {selectedDifficulty === 3 ? (
+                <span className="ml-1 font-bold text-[#b9382c]">· 首领极低概率掉落红色仙品套装</span>
+              ) : (
+                <span className="ml-1 text-[#8e281f] landscape-phone:hidden">· 难度 3 首领概率掉落仙品套装</span>
+              )}
+            </p>
           </div>
 
           {/* Primary Start CTA + Quiet Secondary Triggers */}

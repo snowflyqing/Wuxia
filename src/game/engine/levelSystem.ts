@@ -155,6 +155,7 @@ export const EQUIPMENT_TIER_SCALING: Record<ItemRarity, { minLevel: number; stat
   rare: { minLevel: 1, statMult: 1.45 },
   epic: { minLevel: 1, statMult: 2.0 },
   legendary: { minLevel: 1, statMult: 2.75 },
+  immortal: { minLevel: 1, statMult: 3.6 },
 };
 
 /**
