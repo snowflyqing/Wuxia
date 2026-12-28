@@ -768,6 +768,8 @@ test('endless mode strictly isolates silver, materials, XP/level, and meridians 
 });
 
 import {
+  LANDSCAPE_ACTION_BUTTONS,
+  computeMinActionGap,
   computeResponsiveCameraZoom,
   isLandscapePhoneViewport,
   shouldAutoEnableTouchControls,
@@ -825,3 +827,16 @@ test('viewport helpers detect landscape phones, auto-enable touch controls, and 
   assert.equal(isLandscapePhoneViewport(1024, 768), false);
   assert.equal(computeResponsiveCameraZoom(1024, 768), 1);
 });
+
+test('landscape phone radial action buttons keep >= 44px targets, fit in 174x158, and maintain >= 10px gap', () => {
+  assert.equal(LANDSCAPE_ACTION_BUTTONS.length, 7);
+  for (const btn of LANDSCAPE_ACTION_BUTTONS) {
+    assert.ok(btn.size >= 44, `${btn.id} touch target should be >= 44px (got ${btn.size})`);
+    assert.ok(btn.right >= 0 && btn.bottom >= 0, `${btn.id} offsets must be non-negative`);
+    assert.ok(btn.right + btn.size <= 174, `${btn.id} exceeds 174px cluster width`);
+    assert.ok(btn.bottom + btn.size <= 158, `${btn.id} exceeds 158px cluster height`);
+  }
+  const { minGap, pair } = computeMinActionGap(LANDSCAPE_ACTION_BUTTONS);
+  assert.ok(minGap >= 10, `minimum gap between buttons should be >= 10px (got ${minGap}px for ${pair?.join(' <-> ')})`);
+});
+

@@ -1,4 +1,10 @@
-import { Activity, Lock, Swords } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Activity, Lock, Maximize, Minimize, Swords } from 'lucide-react';
+import {
+  isFullscreenActive,
+  subscribeFullscreenChange,
+  toggleFullscreen,
+} from '../utils/fullscreen';
 import { ARENAS } from '../game/data/arenas';
 import { SECT_PASSIVES } from '../game/data/gameplayContent';
 import { getSectExtraSkills } from '../game/data/sectSkills';
@@ -83,6 +89,22 @@ export function TitleScreen({
   const underLeveled = currentXp < activeArena.recommendedXp;
   const activeArenaQiyuUsed = usedQiyuArenas.includes(activeArena.id);
   const meridianLocked = playerLvl < MERIDIAN_UNLOCK_LEVEL;
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() => isFullscreenActive());
+  const [fullscreenHint, setFullscreenHint] = useState<string | null>(null);
+
+  useEffect(() => {
+    return subscribeFullscreenChange(setIsFullscreen);
+  }, []);
+
+  const handleToggleFullscreen = async () => {
+    const res = await toggleFullscreen();
+    if (res === 'unsupported') {
+      setFullscreenHint('此浏览器不支持网页全屏，可点「分享 → 添加到主屏幕」全屏游玩');
+      window.setTimeout(() => setFullscreenHint(null), 4200);
+    } else {
+      setFullscreenHint(null);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto overflow-x-hidden bg-[#ebe2cf]">
@@ -126,11 +148,41 @@ export function TitleScreen({
         }}
       />
 
+      {/* Landscape Phone Quick Fullscreen Toggle */}
+      <div
+        className="pointer-events-auto fixed right-3 top-2 z-30 hidden items-center gap-2 landscape-phone:flex"
+        style={{
+          top: 'max(8px, env(safe-area-inset-top))',
+          right: 'max(10px, env(safe-area-inset-right))',
+        }}
+      >
+        {fullscreenHint && (
+          <span className="max-w-[230px] border border-[#cfa041]/55 bg-[#17201e]/95 px-2 py-1 text-[10px] text-[#f2d892] shadow-md">
+            {fullscreenHint}
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => void handleToggleFullscreen()}
+          aria-label={isFullscreen ? '退出全屏' : '全屏模式'}
+          title={isFullscreen ? '退出全屏' : '全屏模式'}
+          className={`flex cursor-pointer items-center gap-1 border px-2 py-1 text-[11px] font-bold shadow-sm transition-colors ${
+            isFullscreen
+              ? 'border-[#53b597] bg-[#1e3d34] text-[#a8f0dc]'
+              : 'border-[#17201e]/35 bg-[#f2ebdc]/90 text-[#17201e] hover:border-[#17201e]'
+          }`}
+        >
+          {isFullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
+          <span>{isFullscreen ? '退出全屏' : '全屏'}</span>
+        </button>
+      </div>
+
       {/* Main Left-Third Editorial Handscroll Composition (2-col cockpit on landscape phone) */}
       <main
-        className="relative z-10 flex flex-1 items-center px-5 py-6 sm:px-14 lg:px-20 landscape-phone:items-start landscape-phone:px-4 landscape-phone:py-2 landscape-phone:pb-4"
+        className="relative z-10 flex flex-1 items-center px-5 py-6 sm:px-14 lg:px-20 landscape-phone:items-center landscape-phone:px-4 landscape-phone:py-2"
         style={{
-          paddingTop: 'max(20px, env(safe-area-inset-top, 20px))',
+          paddingTop: 'max(10px, env(safe-area-inset-top, 10px))',
+          paddingBottom: 'max(10px, env(safe-area-inset-bottom, 10px))',
           paddingLeft: 'max(env(safe-area-inset-left, 16px), 16px)',
           paddingRight: 'max(env(safe-area-inset-right, 16px), 16px)',
         }}
@@ -402,13 +454,18 @@ export function TitleScreen({
               })}
             </div>
             <p
-              className={`mt-1 text-[11px] landscape-phone:truncate landscape-phone:text-[10px] ${
+              className={`mt-1 text-[11px] landscape-phone:leading-tight landscape-phone:text-[10px] ${
                 underLeveled ? 'font-medium text-[#9e3326]' : 'text-[#3b4c48]'
               }`}
             >
-              {activeArena.recommendedNote}
-              {underLeveled ? `（当前修为 ${currentXp}，挑战偏险）` : ''}
-              {' · '}
+              <span className="landscape-phone:hidden">
+                {activeArena.recommendedNote}
+                {underLeveled ? `（当前修为 ${currentXp}，挑战偏险）` : ''}
+                {' · '}
+              </span>
+              <span className="hidden landscape-phone:inline">
+                Lv.{activeArena.levelRange[0]}-{activeArena.levelRange[1]} · 掉落同级神兵 ·{' '}
+              </span>
               <span className={activeArenaQiyuUsed ? 'text-[#6c7572]' : 'text-[#8a5d14]'}>
                 {activeArenaQiyuUsed ? '本图奇遇已探寻' : '本图奇遇未探（限1次）'}
               </span>
@@ -417,14 +474,14 @@ export function TitleScreen({
           </div>
 
           {/* Right Column on Landscape Phone: Mode, Difficulty & Actions */}
-          <div className="landscape-phone:col-span-5">
+          <div className="landscape-phone:col-span-5 landscape-phone:pt-1">
           {/* Story vs Endless Mode Selector */}
           <div className="mb-3.5 landscape-phone:mb-2">
             <div className="mb-1.5 flex items-center gap-2 text-xs font-medium text-[#4a5c58] landscape-phone:mb-1 landscape-phone:text-[11px]">
               <span>试炼模式</span>
               <span aria-hidden="true">·</span>
               <span className="font-serif-wuxia truncate text-[#17201e]">
-                {gameMode === 'endless' ? '无尽阵法（每三阵战宗师 · 等级与资源全部独立）' : '江湖闯关（十阵三帅）'}
+                {gameMode === 'endless' ? '无尽阵法（每三阵战宗师 · 资源独立）' : '江湖闯关（十阵三帅）'}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
@@ -433,7 +490,7 @@ export function TitleScreen({
                 data-game-mode="story"
                 aria-pressed={gameMode === 'story'}
                 onClick={() => onSelectGameMode('story')}
-                className={`cursor-pointer border px-2.5 py-1.5 text-left transition-colors ${
+                className={`cursor-pointer border px-2.5 py-1.5 text-left transition-colors landscape-phone:px-2 landscape-phone:py-1 ${
                   gameMode === 'story'
                     ? 'border-[#8e281f] bg-[#17201e] text-[#e8bd63]'
                     : 'border-[#17201e]/25 bg-[#f2ebdc]/80 text-[#17201e] hover:border-[#17201e]/60'
@@ -441,11 +498,12 @@ export function TitleScreen({
               >
                 <div className="font-serif-wuxia text-xs font-bold">闯关模式</div>
                 <div
-                  className={`text-[10px] ${
+                  className={`truncate text-[10px] ${
                     gameMode === 'story' ? 'text-[#f2ebdc]/80' : 'text-[#5a6c68]'
                   }`}
                 >
-                  十阵三帅 · 破关解锁高阶难度
+                  <span className="landscape-phone:hidden">十阵三帅 · 破关解锁高阶难度</span>
+                  <span className="hidden landscape-phone:inline">十阵三帅 · 解锁高阶</span>
                 </div>
               </button>
               <button
@@ -453,7 +511,7 @@ export function TitleScreen({
                 data-game-mode="endless"
                 aria-pressed={gameMode === 'endless'}
                 onClick={() => onSelectGameMode('endless')}
-                className={`cursor-pointer border px-2.5 py-1.5 text-left transition-colors ${
+                className={`cursor-pointer border px-2.5 py-1.5 text-left transition-colors landscape-phone:px-2 landscape-phone:py-1 ${
                   gameMode === 'endless'
                     ? 'border-[#8e281f] bg-[#17201e] text-[#e8bd63]'
                     : 'border-[#17201e]/25 bg-[#f2ebdc]/80 text-[#17201e] hover:border-[#17201e]/60'
@@ -461,11 +519,12 @@ export function TitleScreen({
               >
                 <div className="font-serif-wuxia text-xs font-bold">无限模式</div>
                 <div
-                  className={`text-[10px] ${
+                  className={`truncate text-[10px] ${
                     gameMode === 'endless' ? 'text-[#f2ebdc]/80' : 'text-[#5a6c68]'
                   }`}
                 >
-                  无限阵波 · 等级/装备/银两/材料全独立
+                  <span className="landscape-phone:hidden">无限阵波 · 等级/装备/银两/材料全独立</span>
+                  <span className="hidden landscape-phone:inline">无限阵波 · 资源独立</span>
                 </div>
               </button>
             </div>
@@ -497,7 +556,7 @@ export function TitleScreen({
                     data-difficulty-tier={cfg.tier}
                     onClick={() => onSelectDifficulty(cfg.tier)}
                     title={cfg.desc}
-                    className={`flex items-center justify-center gap-1 border px-2 py-1.5 text-center transition-colors landscape-phone:px-1.5 landscape-phone:py-1 ${
+                    className={`flex min-w-0 items-center justify-center gap-1 border px-2 py-1.5 text-center transition-colors landscape-phone:gap-0.5 landscape-phone:px-1 landscape-phone:py-1 ${
                       locked
                         ? 'cursor-not-allowed border-[#17201e]/15 bg-[#d9d0bd]/60 text-[#6e7774]'
                         : isActive
@@ -505,12 +564,12 @@ export function TitleScreen({
                           : 'cursor-pointer border-[#17201e]/25 bg-[#f2ebdc]/80 text-[#17201e] hover:border-[#17201e]/60'
                     }`}
                   >
-                    {locked && <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />}
-                    <span className="font-serif-wuxia text-xs font-bold whitespace-nowrap">
+                    {locked && <Lock className="h-3 w-3 shrink-0 landscape-phone:h-2.5 landscape-phone:w-2.5" aria-hidden="true" />}
+                    <span className="font-serif-wuxia text-xs font-bold whitespace-nowrap landscape-phone:text-[10px]">
                       {cfg.shortLabel}
                     </span>
                     <span
-                      className={`text-[10px] whitespace-nowrap ${
+                      className={`text-[10px] whitespace-nowrap landscape-phone:text-[9px] ${
                         locked ? 'text-[#7c8481]' : isActive ? 'text-[#f2ebdc]/85' : 'text-[#5a6c68]'
                       }`}
                     >

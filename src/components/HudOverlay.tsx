@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SECTS } from '../game/data/sects';
 import {
   ARENA_LEVEL_RANGES,
@@ -16,6 +16,7 @@ import {
   Lock,
   Maximize,
   Menu,
+  Minimize,
   Pause,
   ScrollText,
   SlidersHorizontal,
@@ -27,6 +28,11 @@ import {
   X,
 } from 'lucide-react';
 import { MERIDIAN_UNLOCK_LEVEL } from '../game/data/meridians';
+import {
+  isFullscreenActive,
+  subscribeFullscreenChange,
+  toggleFullscreen,
+} from '../utils/fullscreen';
 
 interface HudOverlayProps {
   hud: HudSnapshot;
@@ -62,6 +68,11 @@ export function HudOverlay({
   onSkillAction,
 }: HudOverlayProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() => isFullscreenActive());
+
+  useEffect(() => {
+    return subscribeFullscreenChange(setIsFullscreen);
+  }, []);
 
   const sect = SECTS[hud.sectId];
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
@@ -311,8 +322,8 @@ export function HudOverlay({
 
             {hud.activeNotice && (
               <div
-                className="font-serif-wuxia border border-[#e8bd63]/50 px-4 py-1 text-sm tracking-wider text-[#f2d892] landscape-phone:max-w-full landscape-phone:truncate landscape-phone:px-2.5 landscape-phone:py-0.5 landscape-phone:text-[10px]"
-                style={{ backgroundColor: 'rgba(20, 29, 27, 0.88)' }}
+                className="font-serif-wuxia border border-[#e8bd63]/45 px-4 py-1 text-sm tracking-wider text-[#f2d892] landscape-phone:max-w-full landscape-phone:truncate landscape-phone:px-2.5 landscape-phone:py-0.5 landscape-phone:text-[10px]"
+                style={{ backgroundColor: 'rgba(20, 29, 27, 0.78)' }}
               >
                 {hud.activeNotice}
               </div>
@@ -370,16 +381,10 @@ export function HudOverlay({
               icon={hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             />
             <HudUtilButton
-              label="全屏模式"
-              onClick={() => {
-                if (typeof document === 'undefined') return;
-                if (!document.fullscreenElement) {
-                  void document.documentElement.requestFullscreen?.().catch(() => {});
-                } else {
-                  void document.exitFullscreen?.().catch(() => {});
-                }
-              }}
-              icon={<Maximize className="h-4 w-4" />}
+              label={isFullscreen ? '退出全屏' : '全屏模式'}
+              active={isFullscreen}
+              onClick={() => void toggleFullscreen()}
+              icon={isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
             />
             <HudUtilButton
               label="暂停 (Esc)"
@@ -392,42 +397,54 @@ export function HudOverlay({
           <div className="pointer-events-auto relative flex shrink-0 items-center gap-1 lg:hidden landscape-phone:flex">
             <HudUtilButton
               label="行囊装备 (B)"
-              short={hud.bagCount > 0 ? `${hud.bagCount}` : '装'}
+              short={hud.bagCount > 0 ? `${hud.bagCount}` : undefined}
               compact
               onClick={onOpenBag}
-              icon={<Backpack className="h-4 w-4" />}
+              icon={<Backpack className="h-4 w-4 landscape-phone:h-3.5 landscape-phone:w-3.5" />}
             />
             <HudUtilButton
               label="更多功能"
               compact
               active={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((v) => !v)}
-              icon={mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              icon={
+                mobileMenuOpen ? (
+                  <X className="h-4 w-4 landscape-phone:h-3.5 landscape-phone:w-3.5" />
+                ) : (
+                  <Menu className="h-4 w-4 landscape-phone:h-3.5 landscape-phone:w-3.5" />
+                )
+              }
             />
             <HudUtilButton
               label={hud.muted ? '取消静音 (V)' : '静音 (V)'}
               compact
               onClick={onToggleMute}
-              icon={hud.muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              icon={
+                hud.muted ? (
+                  <VolumeX className="h-4 w-4 landscape-phone:h-3.5 landscape-phone:w-3.5" />
+                ) : (
+                  <Volume2 className="h-4 w-4 landscape-phone:h-3.5 landscape-phone:w-3.5" />
+                )
+              }
             />
             <HudUtilButton
-              label="全屏模式"
+              label={isFullscreen ? '退出全屏' : '全屏模式'}
               compact
-              onClick={() => {
-                if (typeof document === 'undefined') return;
-                if (!document.fullscreenElement) {
-                  void document.documentElement.requestFullscreen?.().catch(() => {});
-                } else {
-                  void document.exitFullscreen?.().catch(() => {});
-                }
-              }}
-              icon={<Maximize className="h-4 w-4" />}
+              active={isFullscreen}
+              onClick={() => void toggleFullscreen()}
+              icon={
+                isFullscreen ? (
+                  <Minimize className="h-4 w-4 landscape-phone:h-3.5 landscape-phone:w-3.5" />
+                ) : (
+                  <Maximize className="h-4 w-4 landscape-phone:h-3.5 landscape-phone:w-3.5" />
+                )
+              }
             />
             <HudUtilButton
               label="暂停 (Esc)"
               compact
               onClick={onTogglePause}
-              icon={<Pause className="h-4 w-4" />}
+              icon={<Pause className="h-4 w-4 landscape-phone:h-3.5 landscape-phone:w-3.5" />}
             />
 
             {mobileMenuOpen && (
@@ -703,7 +720,7 @@ function HudUtilButton({
         onClick();
       }}
       className={`relative flex cursor-pointer items-center justify-center border transition-colors duration-150 ${
-        compact ? 'h-9 w-9' : 'h-10 w-10'
+        compact ? 'h-9 w-9 landscape-phone:h-8 landscape-phone:w-8' : 'h-10 w-10'
       } ${
         active
           ? 'border-[#53b597] bg-[#1e3d34] text-[#a8f0dc]'
@@ -712,7 +729,13 @@ function HudUtilButton({
     >
       {icon}
       {short && (
-        <span className="absolute bottom-0.5 right-0.5 text-[9px] font-bold text-[#e8bd63]">
+        <span
+          className={`absolute font-bold text-[#e8bd63] ${
+            compact
+              ? '-bottom-1 -right-1 rounded-sm border border-[#cfa041]/55 bg-[#141d1b] px-1 text-[8px] leading-[11px]'
+              : 'bottom-0.5 right-0.5 text-[9px]'
+          }`}
+        >
           {short}
         </span>
       )}

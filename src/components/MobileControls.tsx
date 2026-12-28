@@ -147,7 +147,7 @@ export function MobileControls({
       </div>
 
       {/* Right Thumb Arc Action Cluster */}
-      <div className="pointer-events-auto relative h-44 w-56 touch-none select-none landscape-phone:h-[136px] landscape-phone:w-[250px]">
+      <div className="pointer-events-auto relative h-44 w-56 touch-none select-none landscape-phone:h-[158px] landscape-phone:w-[174px]">
         {/* Contextual Qiyu Trigger */}
         {hud.nearQiyu && !hud.qiyuTriggered && (
           <button
@@ -158,7 +158,7 @@ export function MobileControls({
               e.stopPropagation();
               onTriggerQiyu();
             }}
-            className="font-serif-wuxia absolute -top-11 right-0 flex items-center gap-1 border border-[#e8bd63] bg-[#2a2417]/95 px-3 py-1.5 text-xs font-bold text-[#f2d892] shadow-lg active:scale-95 landscape-phone:-top-7 landscape-phone:px-2.5 landscape-phone:py-0.5"
+            className="font-serif-wuxia pointer-events-auto absolute -top-11 right-0 flex items-center gap-1 border border-[#e8bd63] bg-[#2a2417]/95 px-3 py-1.5 text-xs font-bold text-[#f2d892] shadow-lg active:scale-95 landscape-phone:fixed landscape-phone:bottom-3 landscape-phone:left-1/2 landscape-phone:right-auto landscape-phone:top-auto landscape-phone:-translate-x-1/2 landscape-phone:px-3 landscape-phone:py-1"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>参悟奇遇</span>
@@ -172,9 +172,9 @@ export function MobileControls({
           data-testid="mobile-btn-attack"
           aria-label="连击剑招"
           onPointerDown={handleBtnDown('attack')}
-          className="absolute bottom-1 right-1 flex h-[74px] w-[74px] flex-col items-center justify-center rounded-full border-2 border-[#f2c66d] bg-[#a83126]/88 text-[#f2ebdc] shadow-lg active:scale-95 active:bg-[#c83e30] landscape-phone:bottom-0 landscape-phone:right-0 landscape-phone:h-[58px] landscape-phone:w-[58px]"
+          className="absolute bottom-1 right-1 flex h-[74px] w-[74px] flex-col items-center justify-center rounded-full border-2 border-[#f2c66d] bg-[#a83126]/88 text-[#f2ebdc] shadow-lg active:scale-95 active:bg-[#c83e30] landscape-phone:bottom-0 landscape-phone:right-0 landscape-phone:h-[62px] landscape-phone:w-[62px]"
         >
-          <Swords className="h-6 w-6 landscape-phone:h-4.5 landscape-phone:w-4.5" />
+          <Swords className="h-6 w-6 landscape-phone:h-5 landscape-phone:w-5" />
           <span className="font-serif-wuxia mt-0.5 text-[11px] font-bold landscape-phone:text-[10px]">出招</span>
         </button>
 
@@ -185,7 +185,7 @@ export function MobileControls({
           data-testid="mobile-btn-skill"
           aria-label={hud.skillName}
           onPointerDown={handleBtnDown('skill')}
-          className={`absolute right-2 top-1 flex h-[54px] w-[54px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 landscape-phone:bottom-[66px] landscape-phone:right-[2px] landscape-phone:top-auto landscape-phone:h-[42px] landscape-phone:w-[42px] ${
+          className={`absolute right-2 top-1 flex h-[54px] w-[54px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 landscape-phone:bottom-[74px] landscape-phone:right-[2px] landscape-phone:top-auto landscape-phone:h-11 landscape-phone:w-11 ${
             canCastSkill
               ? 'border-[#e8bd63] bg-[#1e2d29]/90'
               : 'border-[#4a5b57] bg-[#121918]/78 text-[#9ca8a5]'
@@ -199,7 +199,7 @@ export function MobileControls({
               }}
             />
           )}
-          <Sparkles className="relative z-10 h-4 w-4 landscape-phone:h-3 landscape-phone:w-3" style={{ color: sect.accentColor }} />
+          <Sparkles className="relative z-10 h-4 w-4 landscape-phone:h-3.5 landscape-phone:w-3.5" style={{ color: sect.accentColor }} />
           <span className="relative z-10 text-[10px] font-bold landscape-phone:text-[9px]">
             {hud.skillCooldown > 0.05 ? `${hud.skillCooldown.toFixed(1)}` : '技能'}
           </span>
@@ -212,7 +212,7 @@ export function MobileControls({
           data-testid="mobile-btn-skill2"
           aria-label={hud.secondarySkillName}
           onPointerDown={handleBtnDown('skill2')}
-          className={`absolute bottom-[78px] right-[68px] flex h-[48px] w-[48px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 landscape-phone:bottom-[44px] landscape-phone:right-[62px] landscape-phone:h-[40px] landscape-phone:w-[40px] ${
+          className={`absolute bottom-[78px] right-[68px] flex h-[48px] w-[48px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 landscape-phone:bottom-[57px] landscape-phone:right-[55px] landscape-phone:h-11 landscape-phone:w-11 ${
             canCastSecondary
               ? 'border-[#e8bd63]/90 bg-[#1a2b29]/90'
               : 'border-[#4a5b57] bg-[#121918]/78 text-[#9ca8a5]'
@@ -227,7 +227,7 @@ export function MobileControls({
             />
           )}
           <span
-            className="font-serif-wuxia relative z-10 text-[10px] font-bold landscape-phone:text-[9px]"
+            className="font-serif-wuxia relative z-10 text-[10px] font-bold"
             style={{ color: hud.secondarySkillColor }}
           >
             {hud.secondarySkillCooldown > 0.05 ? `${hud.secondarySkillCooldown.toFixed(1)}` : '快招'}
@@ -241,7 +241,7 @@ export function MobileControls({
           data-testid="mobile-btn-skill3"
           aria-label={hud.heavySkillName}
           onPointerDown={handleBtnDown('skill3')}
-          className={`absolute right-[66px] top-0 flex h-[48px] w-[48px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 landscape-phone:right-[72px] landscape-phone:top-0 landscape-phone:h-[40px] landscape-phone:w-[40px] ${
+          className={`absolute right-[66px] top-0 flex h-[48px] w-[48px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 landscape-phone:bottom-[82px] landscape-phone:right-[108px] landscape-phone:top-auto landscape-phone:h-11 landscape-phone:w-11 ${
             canCastHeavy
               ? 'border-[#e8bd63]/90 bg-[#262318]/90'
               : 'border-[#4a5b57] bg-[#121918]/78 text-[#9ca8a5]'
@@ -256,7 +256,7 @@ export function MobileControls({
             />
           )}
           <span
-            className="font-serif-wuxia relative z-10 text-[10px] font-bold landscape-phone:text-[9px]"
+            className="font-serif-wuxia relative z-10 text-[10px] font-bold"
             style={{ color: hud.heavySkillColor }}
           >
             {hud.heavySkillCooldown > 0.05 ? `${hud.heavySkillCooldown.toFixed(1)}` : '重技'}
@@ -271,7 +271,7 @@ export function MobileControls({
             data-testid="mobile-btn-ultimate"
             aria-label={`绝学 ${hud.ultimateName}`}
             onPointerDown={handleBtnDown('ultimate')}
-            className={`absolute -top-10 left-0 flex h-[54px] w-[54px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 landscape-phone:bottom-0 landscape-phone:left-auto landscape-phone:right-[130px] landscape-phone:top-auto landscape-phone:h-[42px] landscape-phone:w-[42px] ${
+            className={`absolute -top-10 left-0 flex h-[54px] w-[54px] flex-col items-center justify-center overflow-hidden rounded-full border-2 text-[#f2ebdc] shadow-md active:scale-95 landscape-phone:bottom-[112px] landscape-phone:left-auto landscape-phone:right-[54px] landscape-phone:top-auto landscape-phone:h-11 landscape-phone:w-11 ${
               canCastUltimate
                 ? 'border-[#f5d061] bg-[#362612]/95'
                 : 'border-[#5c5033] bg-[#1a1610]/85 text-[#a89e85]'
@@ -285,38 +285,38 @@ export function MobileControls({
                 }}
               />
             )}
-            <Sparkles className="relative z-10 h-4 w-4 text-[#f5d061] landscape-phone:h-3 landscape-phone:w-3" />
+            <Sparkles className="relative z-10 h-4 w-4 text-[#f5d061] landscape-phone:h-3.5 landscape-phone:w-3.5" />
             <span className="relative z-10 text-[10px] font-bold landscape-phone:text-[9px]">
               {hud.ultimateCooldown > 0.05 ? `${hud.ultimateCooldown.toFixed(1)}` : '绝学'}
             </span>
           </button>
         )}
 
-        {/* Parry Button (upper-left arc) */}
+        {/* Parry Button (lower-left outer arc) */}
         <button
           type="button"
           tabIndex={-1}
           data-testid="mobile-btn-parry"
           aria-label="招架弹反"
           onPointerDown={handleBtnDown('parry')}
-          className={`absolute left-3 top-6 flex h-[54px] w-[54px] flex-col items-center justify-center rounded-full border-2 shadow-md active:scale-95 landscape-phone:bottom-[44px] landscape-phone:left-auto landscape-phone:right-[124px] landscape-phone:top-auto landscape-phone:h-[40px] landscape-phone:w-[40px] ${
+          className={`absolute left-3 top-6 flex h-[54px] w-[54px] flex-col items-center justify-center rounded-full border-2 shadow-md active:scale-95 landscape-phone:bottom-[26px] landscape-phone:left-auto landscape-phone:right-[126px] landscape-phone:top-auto landscape-phone:h-11 landscape-phone:w-11 ${
             hud.parryActive
               ? 'border-[#ffe28a] bg-[#4b3c1b]/95 text-[#fff4c8]'
               : 'border-[#cfa041]/80 bg-[#182422]/88 text-[#f2ebdc]'
           }`}
         >
-          <Shield className="h-4 w-4 text-[#e8bd63] landscape-phone:h-3 landscape-phone:w-3" />
+          <Shield className="h-4 w-4 text-[#e8bd63] landscape-phone:h-3.5 landscape-phone:w-3.5" />
           <span className="text-[10px] font-bold landscape-phone:text-[9px]">招架</span>
         </button>
 
-        {/* Dash / Qinggong Button (bottom-left arc) */}
+        {/* Dash / Qinggong Button (bottom-left inner arc) */}
         <button
           type="button"
           tabIndex={-1}
           data-testid="mobile-btn-dash"
           aria-label="轻功身法"
           onPointerDown={handleBtnDown('dash')}
-          className={`absolute bottom-1 left-2 flex h-[54px] w-[54px] flex-col items-center justify-center overflow-hidden rounded-full border-2 shadow-md active:scale-95 landscape-phone:bottom-0 landscape-phone:left-auto landscape-phone:right-[74px] landscape-phone:h-[40px] landscape-phone:w-[40px] ${
+          className={`absolute bottom-1 left-2 flex h-[54px] w-[54px] flex-col items-center justify-center overflow-hidden rounded-full border-2 shadow-md active:scale-95 landscape-phone:bottom-[1px] landscape-phone:left-auto landscape-phone:right-[75px] landscape-phone:h-11 landscape-phone:w-11 ${
             dashReady
               ? 'border-[#53b597] bg-[#19302a]/88 text-[#f2ebdc]'
               : 'border-[#4a5b57] bg-[#121918]/78 text-[#9ca8a5]'
@@ -330,7 +330,7 @@ export function MobileControls({
               }}
             />
           )}
-          <Wind className="relative z-10 h-4 w-4 text-[#53b597] landscape-phone:h-3 landscape-phone:w-3" />
+          <Wind className="relative z-10 h-4 w-4 text-[#53b597] landscape-phone:h-3.5 landscape-phone:w-3.5" />
           <span className="relative z-10 text-[10px] font-bold landscape-phone:text-[9px]">
             {hud.dashCooldown > 0.05 ? `${hud.dashCooldown.toFixed(1)}` : `${hud.dashNeiliCost}气`}
           </span>

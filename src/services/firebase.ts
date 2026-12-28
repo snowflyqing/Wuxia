@@ -96,27 +96,10 @@ export async function testConnection(): Promise<void> {
   if (connectionTested) return;
   connectionTested = true;
 
-  const probe = () => getDocFromServer(doc(db, 'test', 'connection'));
-
   try {
-    await probe();
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        return;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      try {
-        await probe();
-      } catch (retryError) {
-        if (
-          retryError instanceof Error &&
-          retryError.message.includes('the client is offline')
-        ) {
-          console.error('Please check your Firebase configuration.');
-        }
-      }
-    }
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch {
+    // Firestore backend is optional for local gameplay and offline modes
   }
 }
 

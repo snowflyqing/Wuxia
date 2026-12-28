@@ -163,22 +163,22 @@ export function EquipmentModal({
     >
       <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[96dvh]">
         {/* Sticky Header */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[#cfa041]/25 bg-[#17201e] px-3.5 py-3 sm:px-5 sm:py-3.5 landscape-phone:px-3 landscape-phone:py-1.5">
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[#cfa041]/25 bg-[#17201e] px-3.5 py-3 sm:px-5 sm:py-3.5 landscape-phone:px-3 landscape-phone:py-1">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3 landscape-phone:gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="flex shrink-0 cursor-pointer items-center gap-1 border border-[#cfa041]/55 bg-[#22302d] px-2.5 py-1.5 text-xs font-bold text-[#f2ebdc] transition-colors hover:border-[#e8bd63] hover:bg-[#2d3f3b] active:scale-95"
+              className="flex shrink-0 cursor-pointer items-center gap-1 border border-[#cfa041]/55 bg-[#22302d] px-2.5 py-1.5 text-xs font-bold text-[#f2ebdc] transition-colors hover:border-[#e8bd63] hover:bg-[#2d3f3b] active:scale-95 landscape-phone:px-2 landscape-phone:py-1"
             >
               <ArrowLeft className="h-3.5 w-3.5 text-[#e8bd63]" />
               <span>返回</span>
             </button>
-            <div className="min-w-0">
-              <h2 className="font-serif-wuxia truncate text-base font-bold tracking-wider text-[#e8bd63] sm:text-lg">
+            <div className="min-w-0 landscape-phone:flex landscape-phone:items-baseline landscape-phone:gap-2.5">
+              <h2 className="font-serif-wuxia truncate text-base font-bold tracking-wider text-[#e8bd63] sm:text-lg landscape-phone:text-sm">
                 神兵宝甲 · 武林秘笈
               </h2>
-              <p className="tabular-nums truncate text-[11px] text-[#b7c2be] sm:text-xs">
-                等级 Lv.{playerLvl} · 战力 {powerEval.total}（{powerEval.tierLabel}） · 碎银 {hud.silver} · 已习秘笈 {ownedManualIds.length}/{ULTIMATE_MANUALS.length}
+              <p className="tabular-nums truncate text-[11px] text-[#b7c2be] sm:text-xs landscape-phone:text-[10px]">
+                Lv.{playerLvl} · 战力 {powerEval.total} · 碎银 {hud.silver} · 秘笈 {ownedManualIds.length}/{ULTIMATE_MANUALS.length}
               </p>
             </div>
           </div>
@@ -187,9 +187,9 @@ export function EquipmentModal({
               <button
                 type="button"
                 onClick={() => setModalTab('forge')}
-                className="flex cursor-pointer items-center gap-1.5 border border-[#cfa041] bg-[#2f2514] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#f2d892] transition-colors hover:bg-[#3f321b] sm:px-3"
+                className="flex cursor-pointer items-center gap-1.5 border border-[#cfa041] bg-[#2f2514] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#f2d892] transition-colors hover:bg-[#3f321b] sm:px-3 landscape-phone:px-2 landscape-phone:py-1 landscape-phone:text-[11px]"
               >
-                <Hammer className="h-3.5 w-3.5" />
+                <Hammer className="h-3.5 w-3.5 landscape-phone:h-3 landscape-phone:w-3" />
                 锻造/强化
               </button>
             )}
@@ -197,9 +197,9 @@ export function EquipmentModal({
               type="button"
               aria-label="关闭行囊装备"
               onClick={onClose}
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-[#cfa041]/35 text-[#f2ebdc] hover:bg-[#243330]"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-[#cfa041]/35 text-[#f2ebdc] hover:bg-[#243330] landscape-phone:h-7 landscape-phone:w-7"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4 landscape-phone:h-3.5 landscape-phone:w-3.5" />
             </button>
           </div>
         </div>
@@ -209,7 +209,7 @@ export function EquipmentModal({
           <button
             type="button"
             onClick={() => setModalTab('gear')}
-            className={`cursor-pointer border px-3 py-1.5 text-xs font-bold transition-colors ${
+            className={`cursor-pointer border px-3 py-1.5 text-xs font-bold transition-colors landscape-phone:px-2.5 landscape-phone:py-1 landscape-phone:text-[11px] ${
               modalTab === 'gear'
                 ? 'border-[#e8bd63] bg-[#2a3b37] text-[#f2d892]'
                 : 'border-transparent text-[#9eb0aa] hover:text-[#f2ebdc]'
@@ -220,25 +220,25 @@ export function EquipmentModal({
           <button
             type="button"
             onClick={() => setModalTab('forge')}
-            className={`flex cursor-pointer items-center gap-1.5 border px-3 py-1.5 text-xs font-bold transition-colors ${
+            className={`flex cursor-pointer items-center gap-1.5 border px-3 py-1.5 text-xs font-bold transition-colors landscape-phone:px-2.5 landscape-phone:py-1 landscape-phone:text-[11px] ${
               modalTab === 'forge'
                 ? 'border-[#e8bd63] bg-[#2f2514] text-[#f2d892]'
                 : 'border-transparent text-[#9eb0aa] hover:text-[#f2ebdc]'
             }`}
           >
-            <Hammer className="h-3.5 w-3.5" />
+            <Hammer className="h-3.5 w-3.5 landscape-phone:h-3 landscape-phone:w-3" />
             <span>锻造工坊 · 强化</span>
           </button>
           <button
             type="button"
             onClick={() => setModalTab('manuals')}
-            className={`flex cursor-pointer items-center gap-1.5 border px-3 py-1.5 text-xs font-bold transition-colors ${
+            className={`flex cursor-pointer items-center gap-1.5 border px-3 py-1.5 text-xs font-bold transition-colors landscape-phone:px-2.5 landscape-phone:py-1 landscape-phone:text-[11px] ${
               modalTab === 'manuals'
                 ? 'border-[#e8bd63] bg-[#2a3b37] text-[#f2d892]'
                 : 'border-transparent text-[#9eb0aa] hover:text-[#f2ebdc]'
             }`}
           >
-            <BookOpen className="h-3.5 w-3.5" />
+            <BookOpen className="h-3.5 w-3.5 landscape-phone:h-3 landscape-phone:w-3" />
             <span>武林秘笈 · 绝学</span>
             {readyToSynthCount > 0 && (
               <span className="border border-[#e8bd63] bg-[#8e281f] px-1.5 text-[10px] font-bold text-[#fff0c2]">
@@ -277,39 +277,39 @@ export function EquipmentModal({
 
         {/* Forge Workshop Tab: Materials + Crafting + Enhancement (+1 to +5) */}
         {modalTab === 'forge' ? (
-          <div className="wuxia-scroll flex-1 space-y-4 overflow-y-auto p-3.5 sm:p-5 landscape-phone:space-y-3 landscape-phone:p-3">
+          <div className="wuxia-scroll flex-1 space-y-4 overflow-y-auto p-3.5 sm:p-5 landscape-phone:space-y-2 landscape-phone:p-2.5">
             {/* Material Pouch Header Bar */}
-            <div className="border border-[#cfa041]/30 bg-[#121918] p-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="border border-[#cfa041]/30 bg-[#121918] p-3 landscape-phone:p-1.5">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs landscape-phone:mb-1 landscape-phone:hidden">
                 <span className="font-serif-wuxia font-bold text-[#e8bd63]">锻造材料库</span>
                 <span className="tabular-nums text-[#b8c6c2]">
                   当前碎银 <strong className="text-[#f2d892]">{hud.silver}</strong> · 打造范围 Lv.{arenaRange.minLevel}-{arenaRange.maxLevel}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 landscape-phone:grid-cols-4 landscape-phone:gap-1.5">
                 {MATERIALS.map((mat) => {
                   const count = materials[mat.id] ?? 0;
                   return (
                     <div
                       key={mat.id}
-                      className="flex items-center gap-2 border px-2.5 py-2"
+                      className="flex items-center gap-2 border px-2.5 py-2 landscape-phone:gap-1.5 landscape-phone:px-2 landscape-phone:py-1"
                       style={{
                         backgroundColor: mat.bg,
                         borderColor: count > 0 ? mat.border : 'rgba(255,255,255,0.1)',
                       }}
                     >
                       <span
-                        className="flex h-7 w-7 shrink-0 items-center justify-center border text-xs font-bold"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center border text-xs font-bold landscape-phone:h-5 landscape-phone:w-5 landscape-phone:text-[10px]"
                         style={{ color: mat.color, borderColor: mat.border, backgroundColor: '#0f1614' }}
                       >
                         {mat.short}
                       </span>
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-bold" style={{ color: mat.color }}>
+                      <div className="min-w-0 landscape-phone:flex landscape-phone:flex-1 landscape-phone:items-baseline landscape-phone:justify-between landscape-phone:gap-1">
+                        <div className="truncate text-xs font-bold landscape-phone:text-[11px]" style={{ color: mat.color }}>
                           {mat.name}
                         </div>
-                        <div className="tabular-nums text-[11px] text-[#cfd9d6]">
-                          {RARITY_META[mat.rarity].label} · ×{count}
+                        <div className="tabular-nums text-[11px] text-[#cfd9d6] landscape-phone:text-[10px]">
+                          <span className="landscape-phone:hidden">{RARITY_META[mat.rarity].label} · </span>×{count}
                         </div>
                       </div>
                     </div>
@@ -319,12 +319,12 @@ export function EquipmentModal({
             </div>
 
             {/* Forge Sub-Tabs */}
-            <div className="flex items-center justify-between gap-2 border-b border-[#cfa041]/20 pb-2">
+            <div className="flex items-center justify-between gap-2 border-b border-[#cfa041]/20 pb-2 landscape-phone:flex-wrap landscape-phone:pb-1.5">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setForgeMode('craft')}
-                  className={`cursor-pointer border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  className={`cursor-pointer border px-3.5 py-1.5 text-xs font-bold transition-colors landscape-phone:px-2.5 landscape-phone:py-1 landscape-phone:text-[11px] ${
                     forgeMode === 'craft'
                       ? 'border-[#e8bd63] bg-[#2f2514] text-[#f2d892]'
                       : 'border-[#cfa041]/25 bg-[#121918] text-[#9eb0aa] hover:text-[#f2ebdc]'
@@ -335,7 +335,7 @@ export function EquipmentModal({
                 <button
                   type="button"
                   onClick={() => setForgeMode('enhance')}
-                  className={`cursor-pointer border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  className={`cursor-pointer border px-3.5 py-1.5 text-xs font-bold transition-colors landscape-phone:px-2.5 landscape-phone:py-1 landscape-phone:text-[11px] ${
                     forgeMode === 'enhance'
                       ? 'border-[#e8bd63] bg-[#2f2514] text-[#f2d892]'
                       : 'border-[#cfa041]/25 bg-[#121918] text-[#9eb0aa] hover:text-[#f2ebdc]'
@@ -345,68 +345,69 @@ export function EquipmentModal({
                 </button>
               </div>
               {feedback && (
-                <div className="truncate border border-[#53b597]/45 bg-[#193029] px-2.5 py-1 text-xs text-[#a8f0dc]">
+                <div className="truncate border border-[#53b597]/45 bg-[#193029] px-2.5 py-1 text-xs text-[#a8f0dc] landscape-phone:py-0.5 landscape-phone:text-[10px]">
                   {feedback}
                 </div>
               )}
             </div>
 
             {forgeMode === 'craft' ? (
-              <div className="space-y-4">
-                {/* Target Slot Selector */}
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-[#9eb0aa]">打造部位：</span>
-                  {(['random', 'weapon', 'armor', 'jade'] as const).map((slotOpt) => (
-                    <button
-                      key={slotOpt}
-                      type="button"
-                      onClick={() => setCraftSlot(slotOpt)}
-                      className={`cursor-pointer border px-3 py-1 transition-colors ${
-                        craftSlot === slotOpt
-                          ? 'border-[#e8bd63] bg-[#2a3b37] font-bold text-[#f2d892]'
-                          : 'border-[#cfa041]/20 bg-[#121918] text-[#9eb0aa] hover:text-[#f2ebdc]'
-                      }`}
-                    >
-                      {formatSlotLabel(slotOpt)}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Target Level Selector */}
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-[#9eb0aa]">打造等级：</span>
-                  {CRAFT_LEVEL_TIERS.map((lvl) => {
-                    const locked = lvl > arenaRange.maxLevel;
-                    const active = craftLevel === lvl;
-                    const matCount = getCraftRecipe('common', lvl).materials[0].count;
-                    return (
+              <div className="space-y-4 landscape-phone:space-y-2">
+                {/* Target Slot & Level Selectors (inline row on landscape phone) */}
+                <div className="space-y-3 landscape-phone:flex landscape-phone:flex-wrap landscape-phone:items-center landscape-phone:gap-x-3 landscape-phone:gap-y-1.5 landscape-phone:space-y-0">
+                  <div className="flex flex-wrap items-center gap-2 text-xs landscape-phone:gap-1 landscape-phone:text-[11px]">
+                    <span className="text-[#9eb0aa] landscape-phone:hidden">打造部位：</span>
+                    {(['random', 'weapon', 'armor', 'jade'] as const).map((slotOpt) => (
                       <button
-                        key={lvl}
+                        key={slotOpt}
                         type="button"
-                        onClick={() => setCraftLevel(lvl)}
-                        className={`inline-flex cursor-pointer items-center gap-1 border px-2.5 py-1 tabular-nums transition-colors ${
-                          active
-                            ? 'border-[#e8bd63] bg-[#2f2514] font-bold text-[#f2d892]'
-                            : locked
-                              ? 'border-[#3a4542] bg-[#121918]/70 text-[#72827e] hover:text-[#aab7b3]'
-                              : 'border-[#cfa041]/20 bg-[#121918] text-[#9eb0aa] hover:text-[#f2ebdc]'
+                        onClick={() => setCraftSlot(slotOpt)}
+                        className={`cursor-pointer border px-3 py-1 transition-colors landscape-phone:px-2 landscape-phone:py-0.5 ${
+                          craftSlot === slotOpt
+                            ? 'border-[#e8bd63] bg-[#2a3b37] font-bold text-[#f2d892]'
+                            : 'border-[#cfa041]/20 bg-[#121918] text-[#9eb0aa] hover:text-[#f2ebdc]'
                         }`}
-                        title={
-                          locked
-                            ? `需进入更深章节解锁 Lv.${lvl} 打造（可先预览所需材料）`
-                            : `打造 Lv.${lvl} 装备（需 ${matCount} 块材料）`
-                        }
                       >
-                        {locked && <Lock className="h-3 w-3 opacity-80" />}
-                        <span>Lv.{lvl}</span>
-                        <span className="text-[10px] opacity-75">·{matCount}材</span>
+                        {formatSlotLabel(slotOpt)}
                       </button>
-                    );
-                  })}
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs landscape-phone:gap-1 landscape-phone:text-[11px]">
+                    <span className="text-[#9eb0aa] landscape-phone:hidden">打造等级：</span>
+                    {CRAFT_LEVEL_TIERS.map((lvl) => {
+                      const locked = lvl > arenaRange.maxLevel;
+                      const active = craftLevel === lvl;
+                      const matCount = getCraftRecipe('common', lvl).materials[0].count;
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => setCraftLevel(lvl)}
+                          className={`inline-flex cursor-pointer items-center gap-1 border px-2.5 py-1 tabular-nums transition-colors landscape-phone:px-1.5 landscape-phone:py-0.5 ${
+                            active
+                              ? 'border-[#e8bd63] bg-[#2f2514] font-bold text-[#f2d892]'
+                              : locked
+                                ? 'border-[#3a4542] bg-[#121918]/70 text-[#72827e] hover:text-[#aab7b3]'
+                                : 'border-[#cfa041]/20 bg-[#121918] text-[#9eb0aa] hover:text-[#f2ebdc]'
+                          }`}
+                          title={
+                            locked
+                              ? `需进入更深章节解锁 Lv.${lvl} 打造（可先预览所需材料）`
+                              : `打造 Lv.${lvl} 装备（需 ${matCount} 块材料）`
+                          }
+                        >
+                          {locked && <Lock className="h-3 w-3 opacity-80 landscape-phone:h-2.5 landscape-phone:w-2.5" />}
+                          <span>Lv.{lvl}</span>
+                          <span className="text-[10px] opacity-75 landscape-phone:hidden">·{matCount}材</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* 4 Rarity Craft Recipes */}
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 landscape-phone:grid-cols-2 landscape-phone:gap-2">
                   {CRAFT_RECIPES.map((baseRecipe) => {
                     const recipe = getCraftRecipe(baseRecipe.tier, craftLevel);
                     const rMeta = RARITY_META[recipe.tier];
@@ -416,7 +417,7 @@ export function EquipmentModal({
                     return (
                       <div
                         key={recipe.tier}
-                        className="flex flex-col justify-between gap-3 border p-3.5"
+                        className="flex flex-col justify-between gap-3 border p-3.5 landscape-phone:gap-2 landscape-phone:p-2.5"
                         style={{ backgroundColor: rMeta.bg, borderColor: rMeta.border }}
                       >
                         <div>
@@ -743,7 +744,7 @@ export function EquipmentModal({
         ) : modalTab === 'manuals' ? (
           <div className="wuxia-scroll flex-1 space-y-4 overflow-y-auto p-3.5 sm:p-5 landscape-phone:space-y-3 landscape-phone:p-3">
             {/* Active Equipped Ultimate Banner */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border border-[#e8bd63]/55 bg-[#241f14] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border border-[#e8bd63]/55 bg-[#241f14] p-3.5 landscape-phone:gap-2 landscape-phone:p-2">
               <div>
                 <div className="flex items-center gap-2 text-xs text-[#d6be86]">
                   <Sparkles className="h-3.5 w-3.5 text-[#f5d061]" />

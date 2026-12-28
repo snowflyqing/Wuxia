@@ -2130,27 +2130,41 @@ function drawQiyuCompass(
   if (sx > 60 && sx < width - 60 && sy > 60 && sy < height - 60) return;
 
   const ang = Math.atan2(s.arena.qiyuSpot.y - s.cameraY, s.arena.qiyuSpot.x - s.cameraX);
-  const pad = 74;
-  const px = Math.max(pad, Math.min(width - pad, width * 0.5 + Math.cos(ang) * (width * 0.42)));
-  const py = Math.max(96, Math.min(height - 108, height * 0.5 + Math.sin(ang) * (height * 0.38)));
+  const compactLandscape = width > height && height <= 540;
+  const padX = compactLandscape ? 60 : 74;
+  const minY = compactLandscape ? 116 : 96;
+  const maxY = compactLandscape ? height - 118 : height - 108;
+  let px = Math.max(padX, Math.min(width - padX, width * 0.5 + Math.cos(ang) * (width * 0.42)));
+  let py = Math.max(minY, Math.min(maxY, height * 0.5 + Math.sin(ang) * (height * 0.36)));
 
+  // Push away from the top-left HP/Meridian/Power cluster and top-center wave/boss strip
+  if (compactLandscape) {
+    if (px < 236 && py < 126) {
+      py = Math.max(py, 128);
+    } else if (px > width * 0.28 && px < width * 0.72 && py < 88) {
+      py = 90;
+    }
+  }
+
+  const r = compactLandscape ? 14 : 18;
   ctx.save();
   ctx.translate(px, py);
   ctx.fillStyle = 'rgba(20, 29, 27, 0.85)';
   ctx.strokeStyle = '#e8bd63';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(0, 0, 18, 0, Math.PI * 2);
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
   ctx.rotate(ang);
   ctx.fillStyle = '#e8bd63';
+  const arrowScale = compactLandscape ? 0.78 : 1;
   ctx.beginPath();
-  ctx.moveTo(9, 0);
-  ctx.lineTo(-5, -5.5);
-  ctx.lineTo(-2, 0);
-  ctx.lineTo(-5, 5.5);
+  ctx.moveTo(9 * arrowScale, 0);
+  ctx.lineTo(-5 * arrowScale, -5.5 * arrowScale);
+  ctx.lineTo(-2 * arrowScale, 0);
+  ctx.lineTo(-5 * arrowScale, 5.5 * arrowScale);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
