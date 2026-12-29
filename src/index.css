@@ -40,8 +40,17 @@ body,
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
+  touch-action: none;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Prevent iOS Safari from auto-zooming when focusing text inputs or textareas */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type='file']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }
 
 .font-calligraphy {
@@ -57,6 +66,10 @@ body,
 }
 
 /* Custom hairline scrollbars for compact lore/mod panels */
+.wuxia-scroll {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
 .wuxia-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;

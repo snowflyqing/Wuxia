@@ -334,3 +334,30 @@ export function clampCameraToBounds(
   return { x, y };
 }
 
+/**
+ * Velocity-only camera lookahead so hovering/turning with the mouse never yanks
+ * the viewport or creates cursor-to-camera oscillation feedback loops.
+ */
+export function computeCameraLead(vx: number, vy: number): { x: number; y: number } {
+  return {
+    x: clamp(vx * 0.14, -72, 72),
+    y: clamp(vy * 0.11, -54, 54),
+  };
+}
+
+/**
+ * Smooth harmonic micro-shake (no chaotic per-frame random jitter) capped gently
+ * so hits still feel impactful on large desktop monitors without screen jumping.
+ */
+export function computeHarmonicCameraShake(
+  trauma: number,
+  worldTime: number
+): { x: number; y: number } {
+  const clamped = clamp(trauma, 0, 1);
+  if (clamped <= 0.01) return { x: 0, y: 0 };
+  const mag = clamped * clamped * 5.2;
+  return {
+    x: Math.sin(worldTime * 42) * mag,
+    y: Math.cos(worldTime * 47 + 0.8) * mag * 0.78,
+  };
+}

@@ -120,7 +120,7 @@ export function TitleScreen({
   };
 
   return (
-    <div className="fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto overflow-x-hidden bg-[#ebe2cf]">
+    <div className="fixed inset-0 z-20 flex flex-col justify-between overflow-y-auto overflow-x-hidden touch-pan-y bg-[#ebe2cf]">
       {/* Illustrated Key-Art Backdrop */}
       <img
         src={TITLE_BG_SRC}

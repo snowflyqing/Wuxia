@@ -123,6 +123,8 @@ import {
   canParryDirection,
   clamp,
   clampCameraToBounds,
+  computeCameraLead,
+  computeHarmonicCameraShake,
   distSq,
   integratePhysics,
   isTargetInBladeArc,
@@ -1930,8 +1932,9 @@ export class JianghuGameLoop {
   }
 
   private addCameraKick(angle: number, strength: number): void {
-    this.camKickX = clamp(this.camKickX + Math.cos(angle) * strength, -26, 26);
-    this.camKickY = clamp(this.camKickY + Math.sin(angle) * strength, -22, 22);
+    const s = strength * 0.42;
+    this.camKickX = clamp(this.camKickX + Math.cos(angle) * s, -8, 8);
+    this.camKickY = clamp(this.camKickY + Math.sin(angle) * s, -6, 6);
   }
 
   private stepActorVisualMotion(a: ActorEntity, dt: number, isPlayer: boolean): void {
@@ -2118,20 +2121,11 @@ export class JianghuGameLoop {
     this.updateVisualEffects(dt);
     this.particles.update(dt);
 
-    // Smooth velocity-weighted camera follow with soft arena clamping
-    const targetLeadX = clamp(
-      this.player.vx * 0.16 + Math.cos(this.player.facing) * 28,
-      -105,
-      105
-    );
-    const targetLeadY = clamp(
-      this.player.vy * 0.12 + Math.sin(this.player.facing) * 20,
-      -78,
-      78
-    );
+    // Smooth velocity-only camera follow (mouse turning never yanks the viewport)
+    const targetLead = computeCameraLead(this.player.vx, this.player.vy);
     const leadDamp = 1 - Math.exp(-5.5 * dt);
-    this.camLeadX += (targetLeadX - this.camLeadX) * leadDamp;
-    this.camLeadY += (targetLeadY - this.camLeadY) * leadDamp;
+    this.camLeadX += (targetLead.x - this.camLeadX) * leadDamp;
+    this.camLeadY += (targetLead.y - this.camLeadY) * leadDamp;
 
     const rawCamX = this.player.x + this.camLeadX;
     const rawCamY = this.player.y + this.camLeadY;
@@ -2330,7 +2324,7 @@ export class JianghuGameLoop {
         p.vz = 345;
         p.squashX = 0.82;
         p.squashY = 1.24;
-        this.camZoomOffset = Math.max(-0.035, this.camZoomOffset - 0.02);
+        this.camZoomOffset = Math.max(-0.012, this.camZoomOffset - 0.008);
         this.addCameraKick(dashAngle, 4.5);
         this.afterimageTimer = 0;
         this.particles.burstDirectionalDust(p.x, p.y + 8, dashAngle + Math.PI, 9, '#d8cbb0', 165);
@@ -2658,8 +2652,8 @@ export class JianghuGameLoop {
           (isSlam ? 128 : 96) * (1 + slamStacks * 0.25) + blastStacks * 18;
         const slamMult =
           (isSlam ? 1.55 : 0.72 * blastStacks) * (1 + slamStacks * 0.4);
-        this.trauma = Math.min(1, this.trauma + (isSlam ? 0.52 : 0.28));
-        this.camZoomOffset = Math.min(0.045, this.camZoomOffset + (isSlam ? 0.028 : 0.012));
+        this.trauma = Math.min(0.85, this.trauma + (isSlam ? 0.34 : 0.18));
+        this.camZoomOffset = Math.min(0.016, this.camZoomOffset + (isSlam ? 0.012 : 0.006));
         this.shockwaves.push({
           x: p.x,
           y: p.y + 6,
@@ -3512,10 +3506,10 @@ export class JianghuGameLoop {
       isCrit
     );
     this.hitstopTimer = Math.max(this.hitstopTimer, hitstop * this.stats.hitstopMult);
-    this.trauma = Math.min(1, this.trauma + shake);
-    this.addCameraKick(hitAngle, isCrit ? 7.5 : 3.8);
+    this.trauma = Math.min(0.8, this.trauma + shake * 0.55);
+    this.addCameraKick(hitAngle, isCrit ? 6.0 : 3.2);
     if (isCrit || p.comboStep === 4) {
-      this.camZoomOffset = Math.min(0.04, this.camZoomOffset + (isCrit ? 0.022 : 0.014));
+      this.camZoomOffset = Math.min(0.015, this.camZoomOffset + (isCrit ? 0.008 : 0.005));
     }
     this.audio.playHit(isCrit || p.comboStep === 4);
     this.bus.emit('combat:hit', { attackerId: p.id, targetId: e.id, damage: dmg, isCrit, combo: this.combo });
@@ -3893,8 +3887,8 @@ export class JianghuGameLoop {
     this.player.phase = 'idle';
     this.score += 120;
     this.hitstopTimer = Math.max(this.hitstopTimer, 0.08 * this.stats.hitstopMult);
-    this.trauma = Math.min(1, this.trauma + 0.55);
-    this.camZoomOffset = Math.min(0.045, this.camZoomOffset + 0.032);
+    this.trauma = Math.min(0.85, this.trauma + 0.32);
+    this.camZoomOffset = Math.min(0.016, this.camZoomOffset + 0.012);
 
     this.shockwaves.push({
       x,
@@ -5032,13 +5026,9 @@ export class JianghuGameLoop {
   }
 
   private render(): void {
-    const shakeMag = this.trauma * this.trauma * 13;
-    const shakeX =
-      (Math.sin(this.worldTime * 57) * 0.65 + (Math.random() - 0.5) * 0.7) * shakeMag +
-      this.camKickX;
-    const shakeY =
-      (Math.cos(this.worldTime * 63) * 0.65 + (Math.random() - 0.5) * 0.7) * shakeMag +
-      this.camKickY;
+    const shake = computeHarmonicCameraShake(this.trauma, this.worldTime);
+    const shakeX = shake.x + this.camKickX;
+    const shakeY = shake.y + this.camKickY;
 
     renderGameFrame(this.ctx, this.width, this.height, {
       arena: this.arena,
@@ -5193,10 +5183,15 @@ export class JianghuGameLoop {
     const w = Math.max(320, Math.round(rect.width));
     const h = Math.max(240, Math.round(rect.height));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const bufW = Math.round(w * dpr);
+    const bufH = Math.round(h * dpr);
+    if (this.width === w && this.height === h && this.canvas.width === bufW && this.canvas.height === bufH) {
+      return;
+    }
     this.width = w;
     this.height = h;
-    this.canvas.width = Math.round(w * dpr);
-    this.canvas.height = Math.round(h * dpr);
+    this.canvas.width = bufW;
+    this.canvas.height = bufH;
     this.canvas.style.width = `${w}px`;
     this.canvas.style.height = `${h}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

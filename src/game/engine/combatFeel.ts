@@ -24,7 +24,7 @@ export function resolvePlayerFacing(input: FacingResolutionInput): number {
   if (pointerFresh) {
     const dx = input.pointerWorldX - input.playerX;
     const dy = input.pointerWorldY - input.playerY;
-    if (dx * dx + dy * dy > 4) {
+    if (dx * dx + dy * dy > 144) {
       return Math.atan2(dy, dx);
     }
   }

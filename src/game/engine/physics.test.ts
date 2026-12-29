@@ -4,6 +4,8 @@ import {
   applyImpulse,
   canParryDirection,
   clampCameraToBounds,
+  computeCameraLead,
+  computeHarmonicCameraShake,
   integratePhysics,
   isTargetInBladeArc,
   resolveActorPairCollision,
@@ -133,4 +135,19 @@ test('clampCameraToBounds clamps edges and centers small arenas', () => {
   const centered = clampCameraToBounds(100, 100, 900, 600, 1280, 720, 1, 20);
   assert.equal(centered.x, 450);
   assert.equal(centered.y, 300);
+});
+
+test('computeCameraLead returns zero when stationary and clamps high dash speeds', () => {
+  assert.deepEqual(computeCameraLead(0, 0), { x: 0, y: 0 });
+  assert.deepEqual(computeCameraLead(1200, -1200), { x: 72, y: -54 });
+  assert.deepEqual(computeCameraLead(-1200, 1200), { x: -72, y: 54 });
+});
+
+test('computeHarmonicCameraShake is deterministic and gently bounded on desktop hits', () => {
+  assert.deepEqual(computeHarmonicCameraShake(0, 1.2), { x: 0, y: 0 });
+  const hitA = computeHarmonicCameraShake(1, 2.5);
+  const hitB = computeHarmonicCameraShake(1, 2.5);
+  assert.deepEqual(hitA, hitB);
+  assert.ok(Math.abs(hitA.x) <= 5.21);
+  assert.ok(Math.abs(hitA.y) <= 4.1);
 });

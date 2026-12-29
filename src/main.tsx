@@ -1,7 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { installBrowserZoomGuards } from './utils/preventBrowserZoom.ts';
 import './index.css';
+
+installBrowserZoomGuards();
 
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
