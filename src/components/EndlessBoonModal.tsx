@@ -15,7 +15,7 @@ export function EndlessBoonModal({
 }: EndlessBoonModalProps) {
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-[#121817]/75 px-4 backdrop-blur-[2px] landscape-phone:px-3 landscape-phone:py-2"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#0e1513]/82 px-4 landscape-phone:px-3 landscape-phone:py-2"
       role="dialog"
       aria-modal="true"
       aria-label="无尽心法三选一"

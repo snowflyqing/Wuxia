@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity, Lock, Maximize, Minimize, Swords } from 'lucide-react';
+import { Activity, Info, Lock, Maximize, Minimize, Swords } from 'lucide-react';
 import {
   isFullscreenActive,
   subscribeFullscreenChange,
@@ -23,6 +23,12 @@ import {
   getDifficultyTierConfig,
 } from '../game/engine/combat';
 import { DifficultyTier, GameMode, SectId } from '../game/types';
+import {
+  ENABLE_CLOUD_DRIVE,
+  ENABLE_LEADERBOARD,
+  ENABLE_MULTIPLAYER,
+  ENABLE_ONLINE_SERVICES,
+} from '../config/runtimeFeatures';
 import { PWAInstallButton } from './PWAInstallButton';
 import { SectPixelPortrait } from './SectPixelPortrait';
 
@@ -53,6 +59,7 @@ interface TitleScreenProps {
   onOpenMultiplayer: () => void;
   onOpenMods: () => void;
   onOpenDrive: () => void;
+  onOpenInfo: () => void;
 }
 
 const TITLE_BG_SRC = '/src/assets/images/title_bg_1798040344440.webp';
@@ -84,6 +91,7 @@ export function TitleScreen({
   onOpenMultiplayer,
   onOpenMods,
   onOpenDrive,
+  onOpenInfo,
 }: TitleScreenProps) {
   const activeSect = SECT_LIST.find((s) => s.id === selectedSect) ?? SECT_LIST[0];
   const activeArena = ARENAS[selectedArenaIndex] ?? ARENAS[0];
@@ -161,6 +169,18 @@ export function TitleScreen({
           right: 'max(10px, env(safe-area-inset-right))',
         }}
       >
+        <button
+          type="button"
+          data-open-info="true"
+          onClick={onOpenInfo}
+          aria-label="隐私说明、用户条款与更新日志"
+          title="隐私说明 · 用户条款 · 更新日志"
+          className="flex cursor-pointer items-center gap-1 border border-[#17201e]/35 bg-[#f2ebdc]/90 px-2 py-1 text-[11px] font-bold text-[#17201e] shadow-sm transition-colors hover:border-[#17201e] hover:bg-[#f2ebdc]"
+        >
+          <Info className="h-3.5 w-3.5 text-[#8e281f]" aria-hidden="true" />
+          <span className="landscape-phone:hidden">隐私与说明</span>
+          <span className="hidden landscape-phone:inline">说明</span>
+        </button>
         <PWAInstallButton compact />
         <div className="hidden items-center gap-2 landscape-phone:flex">
           {fullscreenHint && (
@@ -317,7 +337,9 @@ export function TitleScreen({
           </div>
 
           <p className="font-serif-wuxia mb-4 text-sm tracking-wider text-[#334440] sm:text-base landscape-phone:hidden">
-            真实物理击退 · 四段连击招架 · 经脉奇遇 · 实时联机切磋
+            {ENABLE_ONLINE_SERVICES
+              ? '真实物理击退 · 四段连击招架 · 经脉奇遇 · 实时联机切磋'
+              : '真实物理击退 · 四段连击招架 · 经脉奇遇 · 纯净单机畅玩'}
           </p>
 
           {/* Compact Sect Quick Selection */}
@@ -636,7 +658,15 @@ export function TitleScreen({
                 )}
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-2 landscape-phone:grid landscape-phone:grid-cols-5 landscape-phone:gap-1.5">
+            <div
+              className={`grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:gap-2 landscape-phone:grid landscape-phone:gap-1.5 ${
+                ENABLE_LEADERBOARD && ENABLE_MULTIPLAYER
+                  ? 'landscape-phone:grid-cols-5'
+                  : ENABLE_LEADERBOARD || ENABLE_MULTIPLAYER
+                    ? 'landscape-phone:grid-cols-4'
+                    : 'landscape-phone:grid-cols-3'
+              }`}
+            >
               <button
                 type="button"
                 data-open-quest="true"
@@ -653,21 +683,25 @@ export function TitleScreen({
                   </span>
                 )}
               </button>
-              <button
-                type="button"
-                data-open-leaderboard="true"
-                onClick={onOpenLeaderboard}
-                className="cursor-pointer border border-[#8e281f]/55 bg-[#2a1d1b] px-2 py-2.5 text-center text-xs font-bold text-[#e8bd63] transition-colors duration-150 hover:bg-[#3a2724] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
-              >
-                排行<span className="landscape-phone:hidden">榜</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenMultiplayer}
-                className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
-              >
-                联机<span className="landscape-phone:hidden">切磋</span>
-              </button>
+              {ENABLE_LEADERBOARD && (
+                <button
+                  type="button"
+                  data-open-leaderboard="true"
+                  onClick={onOpenLeaderboard}
+                  className="cursor-pointer border border-[#8e281f]/55 bg-[#2a1d1b] px-2 py-2.5 text-center text-xs font-bold text-[#e8bd63] transition-colors duration-150 hover:bg-[#3a2724] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
+                >
+                  排行<span className="landscape-phone:hidden">榜</span>
+                </button>
+              )}
+              {ENABLE_MULTIPLAYER && (
+                <button
+                  type="button"
+                  onClick={onOpenMultiplayer}
+                  className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
+                >
+                  联机<span className="landscape-phone:hidden">切磋</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenMods}
@@ -680,7 +714,7 @@ export function TitleScreen({
                 onClick={onOpenDrive}
                 className="cursor-pointer border border-[#17201e]/35 bg-[#f2ebdc]/88 px-2 py-2.5 text-center text-xs font-medium text-[#17201e] transition-colors duration-150 hover:border-[#17201e] hover:bg-[#f2ebdc] sm:px-3.5 sm:py-3 sm:text-sm whitespace-nowrap landscape-phone:px-1 landscape-phone:py-1.5 landscape-phone:text-[11px]"
               >
-                <span className="landscape-phone:hidden">网盘</span>备份
+                <span className="landscape-phone:hidden">{ENABLE_CLOUD_DRIVE ? '网盘' : '本地'}</span>备份
               </button>
             </div>
           </div>
@@ -705,13 +739,22 @@ export function TitleScreen({
 
       {/* Control Hint Line adapted for mobile vs desktop */}
       <footer
-        className="relative z-10 px-5 pb-4 text-[11px] tracking-wide text-[#f2ebdc]/90 sm:px-14 sm:pb-5 sm:text-xs lg:px-20 landscape-phone:hidden"
+        className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-5 pb-4 text-[11px] tracking-wide text-[#f2ebdc]/90 sm:px-14 sm:pb-5 sm:text-xs lg:px-20 landscape-phone:hidden"
         style={{ paddingBottom: 'max(14px, env(safe-area-inset-bottom))' }}
       >
-        <span className="sm:hidden">触屏支持：左摇杆移动 · 右弧键出招/技能/绝学/招架/轻功</span>
-        <span className="hidden sm:inline">
-          WASD 移动 · J/左键 连击 · K/右键 技能 · I 绝学(需装备秘笈) · L/Shift 招架 · 空格 轻功 · B 装备/秘笈 · U 网盘 · E 奇遇 · Esc 暂停
-        </span>
+        <div>
+          <span className="sm:hidden">触屏支持：左摇杆移动 · 右弧键出招/技能/绝学/招架/轻功</span>
+          <span className="hidden sm:inline">
+            WASD 移动 · J/左键 连击 · K/右键 技能 · I 绝学(需装备秘笈) · L/Shift 招架 · 空格 轻功 · B 装备/秘笈 · U {ENABLE_CLOUD_DRIVE ? '网盘' : '存档'} · E 奇遇 · Esc 暂停
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenInfo}
+          className="cursor-pointer underline decoration-[#cfa041]/70 underline-offset-4 transition-colors hover:text-[#e8bd63]"
+        >
+          v1.0.0 · 隐私政策与用户条款
+        </button>
       </footer>
     </div>
   );

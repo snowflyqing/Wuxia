@@ -15,11 +15,23 @@ import {
 import { ParticlePool } from './particles';
 import { drawPixelSprite, type PixelSpriteKey, resolveActorSpriteKey } from './pixelSprites';
 import {
+  drawArenaBackdropImage,
+  drawScreenAmbientMotes,
+  preloadArenaBackdrop,
+} from './arenaBackdrops';
+import {
   drawWuxiaCharacterSprite,
   preloadSectSprites,
   preloadSpritesForKeys,
   WUXIA_SPRITE_ASSETS,
 } from './wuxiaSprites';
+import { computeQiyuCompassPosition } from './qiyuCompass';
+import {
+  drawBreakableProps,
+  drawLootDrops,
+  drawObstacle,
+  getRadialGlowSprite,
+} from './rendererProps';
 
 export interface RenderFrameState {
   arena: ArenaTheme;
@@ -66,32 +78,6 @@ function getOrCreateFloorCache(arena: ArenaTheme): HTMLCanvasElement {
   return off;
 }
 
-const radialGlowCache = new Map<string, HTMLCanvasElement>();
-
-function getRadialGlowSprite(
-  cacheKey: string,
-  size: number,
-  stops: ReadonlyArray<readonly [number, string]>
-): HTMLCanvasElement {
-  const existing = radialGlowCache.get(cacheKey);
-  if (existing) return existing;
-  const c = document.createElement('canvas');
-  c.width = size;
-  c.height = size;
-  const gctx = c.getContext('2d');
-  if (gctx) {
-    const half = size * 0.5;
-    const grad = gctx.createRadialGradient(half, half, size * 0.04, half, half, half);
-    for (const [offset, color] of stops) {
-      grad.addColorStop(offset, color);
-    }
-    gctx.fillStyle = grad;
-    gctx.fillRect(0, 0, size, size);
-  }
-  radialGlowCache.set(cacheKey, c);
-  return c;
-}
-
 /**
  * Painterly blue-green ink-wash 2D courtyard renderer.
  * Draws cached stone tile courts, drifting mist, pine trees, glowing lanterns,
@@ -102,6 +88,7 @@ const preloadedArenaIds = new Set<string>();
 
 function preloadArenaSprites(arena: ArenaTheme): void {
   preloadSectSprites();
+  preloadArenaBackdrop(arena.id);
   if (preloadedArenaIds.has(arena.id)) return;
   preloadedArenaIds.add(arena.id);
   const keys: (string | undefined)[] = [];
@@ -140,13 +127,16 @@ export function renderGameFrame(
   if (zoom !== 1) ctx.scale(zoom, zoom);
   ctx.translate(-s.cameraX, -s.cameraY);
 
-  // 1. Cached static unique arena ground & architectural layout + animated centerpiece + soft beneath-actor mist
-  ctx.drawImage(getOrCreateFloorCache(s.arena), 0, 0);
-  drawArenaCenterpiece(ctx, s.arena, s.time);
+  // 1. Hand-painted ink-wash arena backdrop (with fallback to cached geometric stone court) + soft beneath-actor mist
+  const drewBackdrop = drawArenaBackdropImage(ctx, s.arena, s.time);
+  if (!drewBackdrop) {
+    ctx.drawImage(getOrCreateFloorCache(s.arena), 0, 0);
+    drawArenaCenterpiece(ctx, s.arena, s.time);
+  }
   drawAmbientMist(ctx, s.arena, s.time);
 
-  // 2. Decorative courtyard pond (if present) + Peach Blossom ferry pier extending onto water
-  if (s.arena.hasPond && s.arena.pond) {
+  // 2. Decorative courtyard pond (fallback only when hand-painted backdrop isn't loaded yet)
+  if (!drewBackdrop && s.arena.hasPond && s.arena.pond) {
     drawPond(ctx, s.arena.pond.x, s.arena.pond.y, s.arena.pond.rx, s.arena.pond.ry, s.time);
     if (s.arena.id === 'peach_blossom') {
       drawPeachDock(ctx, s.arena.pond.x - s.arena.pond.rx - 108, s.arena.pond.y - 46);
@@ -932,417 +922,11 @@ function drawQiyuStele(
   ctx.restore();
 }
 
-function drawLootDrops(
-  ctx: CanvasRenderingContext2D,
-  drops: LootDrop[],
-  time: number
-): void {
-  for (let i = 0; i < drops.length; i++) {
-    const d = drops[i];
-    const bob = d.z + Math.sin(time * 4.5 + d.bobPhase) * 3.5;
-    const isEquip = d.kind === 'equipment' && d.item;
-    const isFrag = d.kind === 'manual_fragment' && d.fragmentInfo;
-    const isMat = d.kind === 'material' && d.materialInfo;
-    const rarity = isEquip ? RARITY_META[d.item!.rarity] : null;
-    const mainColor =
-      d.kind === 'elixir'
-        ? '#53b597'
-        : d.kind === 'silver'
-          ? '#e8bd63'
-          : isFrag
-            ? '#f5d061'
-            : isMat
-              ? d.materialInfo!.color
-              : rarity!.color;
-
-    ctx.save();
-    ctx.translate(d.x, d.y);
-
-    // Ground shadow stays on the floor while item bounces above
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.beginPath();
-    ctx.ellipse(0, 6, 12, 5.5, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Vertical rarity glow beam for rare/epic/legendary equipment, materials, or manual fragments
-    if (
-      (isEquip && d.item!.rarity !== 'common') ||
-      (isMat && d.materialInfo!.rarity !== 'common') ||
-      isFrag
-    ) {
-      const matRarity = isMat ? d.materialInfo!.rarity : null;
-      const isImmortalDrop = isEquip && d.item!.rarity === 'immortal';
-      const beamH = isImmortalDrop
-        ? 92
-        : isFrag
-          ? 78
-          : (isEquip && d.item!.rarity === 'legendary') || matRarity === 'legendary'
-            ? 68
-            : (isEquip && d.item!.rarity === 'epic') || matRarity === 'epic'
-              ? 48
-              : 32;
-      const grad = ctx.createLinearGradient(0, -bob, 0, -bob - beamH);
-      grad.addColorStop(0, mainColor);
-      grad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.save();
-      ctx.globalAlpha = isImmortalDrop
-        ? 0.78
-        : isFrag ||
-            (isEquip && d.item!.rarity === 'legendary') ||
-            matRarity === 'legendary'
-          ? 0.62
-          : 0.36;
-      ctx.fillStyle = grad;
-      ctx.fillRect(
-        isImmortalDrop ? -11 : isFrag ? -9 : -7,
-        -bob - beamH,
-        isImmortalDrop ? 22 : isFrag ? 18 : 14,
-        beamH
-      );
-      ctx.restore();
-    }
-
-    // Soft halo ring on ground
-    ctx.strokeStyle = mainColor;
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(0, 4, 14 + Math.sin(time * 5 + d.bobPhase) * 2, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-
-    // Item icon shape
-    ctx.translate(0, -bob - 6);
-    if (d.kind === 'silver') {
-      // Sycee ingot shape
-      ctx.fillStyle = '#e8bd63';
-      ctx.strokeStyle = '#3b2b10';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(-10, -2);
-      ctx.lineTo(10, -2);
-      ctx.lineTo(7, 6);
-      ctx.lineTo(-7, 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fff0b8';
-      ctx.beginPath();
-      ctx.ellipse(0, -2, 5, 3, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (d.kind === 'elixir') {
-      // Jade gourd medicine bottle
-      ctx.fillStyle = '#3c8c74';
-      ctx.strokeStyle = '#121817';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.arc(0, 2, 7.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(0, -6, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#b9382c';
-      ctx.fillRect(-3, -11, 6, 3);
-    } else if (isFrag) {
-      // Supreme manual fragment scroll emblem
-      ctx.fillStyle = '#2b2010';
-      ctx.strokeStyle = '#f5d061';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.roundRect(-12, -12, 24, 24, 4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffe699';
-      ctx.font = 'bold 12px "Noto Serif SC", serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`卷${d.fragmentInfo!.fragmentIndex}`, 0, 4);
-    } else if (isMat) {
-      // Forging ore diamond emblem
-      ctx.fillStyle = d.materialInfo!.bg;
-      ctx.strokeStyle = mainColor;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(0, -12);
-      ctx.lineTo(12, 0);
-      ctx.lineTo(0, 12);
-      ctx.lineTo(-12, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = mainColor;
-      ctx.font = 'bold 10px "Noto Serif SC", serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(d.materialInfo!.short, 0, 3.5);
-    } else {
-      // Equipment bundle / scroll emblem
-      ctx.fillStyle = rarity!.bg;
-      ctx.strokeStyle = mainColor;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.roundRect(-10, -10, 20, 20, 4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = mainColor;
-      ctx.font = 'bold 11px "Noto Serif SC", serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(
-        d.item!.slot === 'weapon' ? '兵' : d.item!.slot === 'armor' ? '甲' : '佩',
-        0,
-        4
-      );
-    }
-
-    // Floating crisp name tag above equipment and material drops
-    if (isEquip || isMat) {
-      const label = isMat
-        ? `${d.materialInfo!.name}${d.materialInfo!.count > 1 ? `×${d.materialInfo!.count}` : ''}`
-        : d.item!.name;
-      ctx.font = 'bold 11px "Noto Sans SC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.strokeStyle = 'rgba(12, 18, 17, 0.92)';
-      ctx.lineWidth = 3;
-      ctx.strokeText(label, 0, -16);
-      ctx.fillStyle = mainColor;
-      ctx.fillText(label, 0, -16);
-    }
-
-    ctx.restore();
-  }
-}
-
-function drawObstacle(
-  ctx: CanvasRenderingContext2D,
-  obs: ArenaTheme['obstacles'][number],
-  arena: ArenaTheme,
-  time: number
-): void {
-  ctx.save();
-  ctx.translate(obs.x, obs.y);
-
-  // Ground shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
-  ctx.beginPath();
-  ctx.ellipse(6, 11, obs.radius * 1.15, obs.radius * 0.72, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  if (obs.kind === 'pillar') {
-    const isCrimsonHall = arena.id === 'juxian_hall';
-    const isSummit = arena.id === 'bright_summit';
-    const isBlackWood = arena.id === 'black_wood_cliff';
-    const isShaolin = arena.id === 'shaolin_pavilion';
-    // Stepped octagonal base plinth
-    ctx.fillStyle = isSummit
-      ? '#2c343b'
-      : isBlackWood
-        ? '#301c2c'
-        : isShaolin
-          ? '#33291d'
-          : '#3d4644';
-    ctx.strokeStyle = '#121817';
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(0, 2, obs.radius * 1.04, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Column shaft
-    ctx.fillStyle = isCrimsonHall
-      ? '#6a2722'
-      : isSummit
-        ? '#363f47'
-        : isBlackWood
-          ? '#4a1525'
-          : isShaolin
-            ? '#4d3b24'
-            : '#53605d';
-    ctx.beginPath();
-    ctx.arc(0, -6, obs.radius * 0.86, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Carved capital top face with gilded accent ring
-    ctx.fillStyle = isCrimsonHall
-      ? '#8a352d'
-      : isSummit
-        ? '#4c5761'
-        : isBlackWood
-          ? '#682035'
-          : isShaolin
-            ? '#695132'
-            : '#717f79';
-    ctx.beginPath();
-    ctx.arc(0, -18, obs.radius * 0.82, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.strokeStyle =
-      isCrimsonHall || isSummit || isShaolin
-        ? '#e8bd63'
-        : isBlackWood
-          ? '#e63956'
-          : 'rgba(207, 160, 65, 0.48)';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.arc(0, -18, obs.radius * 0.56, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(242, 235, 220, 0.16)';
-    ctx.beginPath();
-    ctx.arc(-obs.radius * 0.2, -21, obs.radius * 0.22, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (obs.kind === 'brazier') {
-    const flicker = 0.88 + Math.sin(time * 9 + obs.x * 0.1) * 0.12;
-    const r = 108 * flicker;
-    const glow = getRadialGlowSprite('brazier_fire', 220, [
-      [0, 'rgba(255, 198, 92, 0.36)'],
-      [0.55, 'rgba(224, 96, 38, 0.14)'],
-      [1, 'rgba(224, 96, 38, 0)'],
-    ]);
-    ctx.drawImage(glow, -r, -8 - r, r * 2, r * 2);
-
-    // Heavy tripod bronze bowl
-    ctx.fillStyle = '#3b3022';
-    ctx.strokeStyle = '#120f0b';
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.arc(0, 0, obs.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.strokeStyle = '#cfa041';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, -4, obs.radius * 0.84, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Glowing coal bed + dancing layered flames
-    ctx.fillStyle = '#d94d26';
-    ctx.beginPath();
-    ctx.arc(0, -5, obs.radius * 0.62, 0, Math.PI * 2);
-    ctx.fill();
-
-    const sway = Math.sin(time * 12 + obs.y) * 3;
-    ctx.fillStyle = '#f8a538';
-    ctx.beginPath();
-    ctx.moveTo(-obs.radius * 0.42, -5);
-    ctx.quadraticCurveTo(-4 + sway, -obs.radius - 14 * flicker, sway, -obs.radius - 18 * flicker);
-    ctx.quadraticCurveTo(8 + sway, -obs.radius - 8 * flicker, obs.radius * 0.42, -5);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = '#fff0b3';
-    ctx.beginPath();
-    ctx.arc(sway * 0.3, -10, obs.radius * 0.28, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (obs.kind === 'lantern') {
-    const flicker = 0.92 + Math.sin(time * 6 + obs.x) * 0.08;
-    const rOuter = 88 * flicker;
-    ctx.fillStyle = 'rgba(255, 186, 84, 0.13)';
-    ctx.beginPath();
-    ctx.arc(0, -10, rOuter, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255, 206, 114, 0.24)';
-    ctx.beginPath();
-    ctx.arc(0, -10, rOuter * 0.52, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#3d4744';
-    ctx.strokeStyle = '#131a18';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, obs.radius * 0.92, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Warm paper core
-    ctx.fillStyle = '#f8c86c';
-    ctx.beginPath();
-    ctx.roundRect(-obs.radius * 0.52, -18, obs.radius * 1.04, 18, 4);
-    ctx.fill();
-    ctx.strokeStyle = '#5a3814';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    // Pagoda curved hip roof cap
-    ctx.fillStyle = '#26302d';
-    ctx.strokeStyle = '#121817';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-obs.radius * 1.05, -16);
-    ctx.lineTo(0, -30);
-    ctx.lineTo(obs.radius * 1.05, -16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (obs.kind === 'pine') {
-    const isBlossom = arena.id === 'peach_blossom';
-    // Trunk
-    ctx.fillStyle = '#473328';
-    ctx.strokeStyle = '#16110e';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, obs.radius * 0.56, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Layered swaying canopy clusters (blooming pink peach blossoms on Ch 2!)
-    const sway = Math.sin(time * 1.5 + obs.x * 0.02) * 3.2;
-    const canopy = isBlossom
-      ? ([
-          [-16 + sway, -13, 25, '#b85c74'],
-          [17 + sway, -11, 23, '#d67892'],
-          [0 + sway, -25, 29, '#f2a5b6'],
-          [-8 + sway, -30, 14, '#ffd6df'],
-        ] as const)
-      : ([
-          [-14 + sway, -14, 24, '#243c32'],
-          [16 + sway, -12, 22, '#2a463a'],
-          [0 + sway, -24, 27, '#315444'],
-        ] as const);
-    for (const [cx, cy, cr, col] of canopy) {
-      ctx.fillStyle = col;
-      ctx.strokeStyle = isBlossom ? '#3a1f28' : '#14201b';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(cx, cy, cr, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-  } else {
-    // Faceted cel-shaded scholar rock with moss ridge
-    ctx.fillStyle = '#4d5855';
-    ctx.strokeStyle = '#151c1a';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(-obs.radius, 5);
-    ctx.lineTo(-obs.radius * 0.72, -obs.radius * 0.76);
-    ctx.lineTo(0, -obs.radius * 0.92);
-    ctx.lineTo(obs.radius * 0.85, -obs.radius * 0.6);
-    ctx.lineTo(obs.radius, 6);
-    ctx.lineTo(obs.radius * 0.35, obs.radius * 0.72);
-    ctx.lineTo(-obs.radius * 0.62, obs.radius * 0.68);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Sunlit bevel facet
-    ctx.fillStyle = 'rgba(220, 232, 222, 0.16)';
-    ctx.beginPath();
-    ctx.moveTo(-obs.radius * 0.55, -obs.radius * 0.62);
-    ctx.lineTo(0, -obs.radius * 0.84);
-    ctx.lineTo(obs.radius * 0.45, -obs.radius * 0.35);
-    ctx.lineTo(-obs.radius * 0.18, -obs.radius * 0.05);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  ctx.restore();
-}
-
 function drawTelegraph(ctx: CanvasRenderingContext2D, e: ActorEntity, time: number): void {
   const pulse = 0.7 + Math.sin(time * 24) * 0.3;
+  // Estimate normalized windup urgency so players can read exact parry timing
+  const imminent = e.phaseTimer <= 0.22;
+  const ringRatio = Math.max(0.18, Math.min(1, e.phaseTimer / 0.55));
   ctx.save();
   ctx.translate(e.x, e.y);
 
@@ -1356,11 +940,12 @@ function drawTelegraph(ctx: CanvasRenderingContext2D, e: ActorEntity, time: numb
     ctx.fill();
     ctx.stroke();
 
-    ctx.strokeStyle = `rgba(223, 77, 63, ${0.88 * pulse})`;
-    ctx.setLineDash([12, 8]);
-    ctx.lineWidth = 2.8;
+    // Shrinking inner timing ring converges as impact nears
+    ctx.strokeStyle = imminent ? 'rgba(255, 244, 196, 0.95)' : `rgba(223, 77, 63, ${0.88 * pulse})`;
+    ctx.setLineDash(imminent ? [] : [12, 8]);
+    ctx.lineWidth = imminent ? 3.5 : 2.8;
     ctx.beginPath();
-    ctx.arc(0, 0, rad * 0.72, 0, Math.PI * 2);
+    ctx.arc(0, 0, rad * (0.35 + ringRatio * 0.62), 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -1376,32 +961,81 @@ function drawTelegraph(ctx: CanvasRenderingContext2D, e: ActorEntity, time: numb
   } else if (e.telegraphType === 'charge') {
     const a = e.telegraphTargetAngle ?? e.facing;
     const len = e.telegraphLength ?? 240;
+    const halfW = e.radius * 0.85;
+    ctx.save();
     ctx.rotate(a);
-    ctx.fillStyle = `rgba(218, 72, 54, ${0.22 * pulse})`;
-    ctx.strokeStyle = `rgba(255, 195, 98, ${0.85 * pulse})`;
+    ctx.fillStyle = imminent ? `rgba(255, 92, 68, ${0.3 * pulse})` : `rgba(218, 72, 54, ${0.22 * pulse})`;
+    ctx.strokeStyle = imminent ? 'rgba(255, 240, 175, 0.96)' : `rgba(255, 195, 98, ${0.85 * pulse})`;
+    ctx.lineWidth = imminent ? 2.6 : 2;
+    ctx.fillRect(0, -halfW, len, halfW * 2);
+    ctx.strokeRect(0, -halfW, len, halfW * 2);
+    // Directional marching chevrons along the rush corridor
+    const offset = (time * 180) % 48;
+    ctx.strokeStyle = imminent ? 'rgba(255, 244, 196, 0.9)' : 'rgba(255, 210, 125, 0.62)';
     ctx.lineWidth = 2;
-    ctx.fillRect(0, -e.radius * 0.85, len, e.radius * 1.7);
-    ctx.strokeRect(0, -e.radius * 0.85, len, e.radius * 1.7);
+    for (let cx = 24 + offset; cx < len - 14; cx += 48) {
+      ctx.beginPath();
+      ctx.moveTo(cx - 8, -halfW * 0.45);
+      ctx.lineTo(cx + 4, 0);
+      ctx.lineTo(cx - 8, halfW * 0.45);
+      ctx.stroke();
+    }
+    ctx.restore();
   } else if (e.telegraphType === 'ranged') {
     const a = e.telegraphTargetAngle ?? e.facing;
+    ctx.save();
     ctx.rotate(a);
-    ctx.strokeStyle = `rgba(244, 108, 92, ${0.72 * pulse})`;
-    ctx.setLineDash([8, 6]);
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = imminent ? 'rgba(255, 232, 160, 0.95)' : `rgba(244, 108, 92, ${0.72 * pulse})`;
+    ctx.setLineDash(imminent ? [] : [8, 6]);
+    ctx.lineWidth = imminent ? 2.6 : 2;
     ctx.beginPath();
     ctx.moveTo(16, 0);
     ctx.lineTo(360, 0);
     ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
   } else {
     const rad = e.telegraphRadius ?? 88;
-    ctx.fillStyle = `rgba(209, 62, 48, ${0.2 * pulse})`;
-    ctx.strokeStyle = `rgba(255, 130, 96, ${0.88 * pulse})`;
-    ctx.lineWidth = 2.6;
+    ctx.fillStyle = imminent ? `rgba(255, 86, 62, ${0.28 * pulse})` : `rgba(209, 62, 48, ${0.19 * pulse})`;
+    ctx.strokeStyle = imminent ? 'rgba(255, 236, 168, 0.96)' : `rgba(255, 130, 96, ${0.88 * pulse})`;
+    ctx.lineWidth = imminent ? 3.2 : 2.6;
     ctx.beginPath();
     ctx.arc(0, 0, rad, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    // Shrinking concentric ring cues the exact parry/dodge moment
+    ctx.strokeStyle = imminent ? 'rgba(255, 248, 208, 0.92)' : 'rgba(255, 200, 120, 0.52)';
+    ctx.lineWidth = imminent ? 2.4 : 1.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, rad * ringRatio, 0, Math.PI * 2);
+    ctx.stroke();
   }
+
+  // Crisp 4-point parry-timing glint star above enemy just before strike lands
+  if (imminent) {
+    const glintY = -e.radius - (e.telegraphType === 'ultimate' && e.bossUltimateName ? 50 : 22);
+    const arm = 10 + Math.sin(time * 42) * 3;
+    ctx.save();
+    ctx.translate(0, glintY);
+    ctx.fillStyle = e.telegraphType === 'ultimate' ? '#ffe082' : '#fff3cc';
+    ctx.strokeStyle = '#d93d2e';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -arm);
+    ctx.lineTo(arm * 0.28, -arm * 0.28);
+    ctx.lineTo(arm, 0);
+    ctx.lineTo(arm * 0.28, arm * 0.28);
+    ctx.lineTo(0, arm);
+    ctx.lineTo(-arm * 0.28, arm * 0.28);
+    ctx.lineTo(-arm, 0);
+    ctx.lineTo(-arm * 0.28, -arm * 0.28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 
@@ -1497,14 +1131,25 @@ function drawActor(
     ctx.restore();
   }
 
-  // Ground shadow right beneath boots (shrinks and softens smoothly during 2.5D leap!)
+  // Soft radial ambient occlusion + subtle directional ground shadow (grounds pixel sprites cleanly on painted stone)
   const elev = Math.max(0, a.z ?? 0);
   const shadowScale = Math.max(0.46, 1 - elev * 0.0082);
-  const shadowAlpha = Math.max(0.16, 0.42 * (1 - elev * 0.0075));
-  ctx.fillStyle = `rgba(0, 0, 0, ${shadowAlpha.toFixed(3)})`;
-  ctx.beginPath();
-  ctx.ellipse(0, 12, a.radius * 0.96 * shadowScale, a.radius * 0.48 * shadowScale, 0, 0, Math.PI * 2);
-  ctx.fill();
+  const shadowAlpha = Math.max(0.18, 0.62 * (1 - elev * 0.0075));
+  const actorAo = getRadialGlowSprite('actor_ao_soft', 128, [
+    [0, 'rgba(6, 10, 10, 0.82)'],
+    [0.48, 'rgba(8, 12, 12, 0.42)'],
+    [1, 'rgba(8, 12, 12, 0)'],
+  ]);
+  ctx.save();
+  ctx.globalAlpha *= shadowAlpha;
+  ctx.drawImage(
+    actorAo,
+    -a.radius * 1.48 * shadowScale - 3,
+    12 - a.radius * 0.64 * shadowScale,
+    a.radius * 2.96 * shadowScale,
+    a.radius * 1.28 * shadowScale
+  );
+  ctx.restore();
 
   // Squash-and-stretch + elevation + blended stride bob + dynamic lean tilt + KO topple
   const isMoving = Math.hypot(a.vx, a.vy) > 18;
@@ -1732,55 +1377,6 @@ function drawActor(
   }
 
   ctx.restore();
-}
-
-function drawBreakableProps(ctx: CanvasRenderingContext2D, props: BreakableProp[]): void {
-  for (let i = 0; i < props.length; i++) {
-    const p = props[i];
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    // Ground shadow
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
-    ctx.beginPath();
-    ctx.ellipse(2, 10, p.radius * 0.95, p.radius * 0.45, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    const flash = (p.hitFlashTimer ?? 0) > 0;
-    if (p.kind === 'crate') {
-      ctx.fillStyle = flash ? '#fff6e0' : '#7b5535';
-      ctx.strokeStyle = '#17120d';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-14, -14, 28, 24, 3);
-      ctx.fill();
-      ctx.stroke();
-      if (!flash) {
-        ctx.strokeStyle = '#4e331d';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(-12, -2);
-        ctx.lineTo(12, -2);
-        ctx.moveTo(-11, -11);
-        ctx.lineTo(11, 7);
-        ctx.stroke();
-      }
-    } else {
-      // Clay wine jar
-      ctx.fillStyle = flash ? '#fff6e0' : '#8f4a32';
-      ctx.strokeStyle = '#17120d';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(0, -1, 13, 12, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = flash ? '#ffffff' : '#c9934c';
-      ctx.beginPath();
-      ctx.ellipse(0, -10, 7, 3.2, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
 }
 
 function drawGroundWaves(ctx: CanvasRenderingContext2D, waves: GroundWave[]): void {
@@ -2157,42 +1753,30 @@ function drawQiyuCompass(
   height: number,
   s: RenderFrameState
 ): void {
-  const zoom = s.zoom ?? 1;
-  const sx = (s.arena.qiyuSpot.x - s.cameraX) * zoom + width * 0.5;
-  const sy = (s.arena.qiyuSpot.y - s.cameraY) * zoom + height * 0.5;
-  if (sx > 60 && sx < width - 60 && sy > 60 && sy < height - 60) return;
+  const pos = computeQiyuCompassPosition({
+    targetX: s.arena.qiyuSpot.x,
+    targetY: s.arena.qiyuSpot.y,
+    cameraX: s.cameraX,
+    cameraY: s.cameraY,
+    zoom: s.zoom ?? 1,
+    width,
+    height,
+  });
+  if (!pos) return;
 
-  const ang = Math.atan2(s.arena.qiyuSpot.y - s.cameraY, s.arena.qiyuSpot.x - s.cameraX);
-  const compactLandscape = width > height && height <= 540;
-  const padX = compactLandscape ? 60 : 74;
-  const minY = compactLandscape ? 116 : 96;
-  const maxY = compactLandscape ? height - 118 : height - 108;
-  let px = Math.max(padX, Math.min(width - padX, width * 0.5 + Math.cos(ang) * (width * 0.42)));
-  let py = Math.max(minY, Math.min(maxY, height * 0.5 + Math.sin(ang) * (height * 0.36)));
-
-  // Push away from the top-left HP/Meridian/Power cluster and top-center wave/boss strip
-  if (compactLandscape) {
-    if (px < 236 && py < 126) {
-      py = Math.max(py, 128);
-    } else if (px > width * 0.28 && px < width * 0.72 && py < 88) {
-      py = 90;
-    }
-  }
-
-  const r = compactLandscape ? 14 : 18;
   ctx.save();
-  ctx.translate(px, py);
+  ctx.translate(pos.x, pos.y);
   ctx.fillStyle = 'rgba(20, 29, 27, 0.85)';
   ctx.strokeStyle = '#e8bd63';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.arc(0, 0, pos.radius, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  ctx.rotate(ang);
+  ctx.rotate(pos.angle);
   ctx.fillStyle = '#e8bd63';
-  const arrowScale = compactLandscape ? 0.78 : 1;
+  const arrowScale = pos.compactLandscape ? 0.78 : 1;
   ctx.beginPath();
   ctx.moveTo(9 * arrowScale, 0);
   ctx.lineTo(-5 * arrowScale, -5.5 * arrowScale);
@@ -2268,6 +1852,9 @@ function drawScreenAtmosphere(
   height: number,
   s: RenderFrameState
 ): void {
+  // Living foreground petals / ginkgo leaves / embers matched to each painted arena
+  drawScreenAmbientMotes(ctx, width, height, s.arena.id, s.time);
+
   // Cached subtle ink vignette framing the arena
   ctx.drawImage(getVignetteCanvas(width, height, s.rainMood), 0, 0);
 

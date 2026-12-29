@@ -18,6 +18,7 @@ import {
   Maximize,
   Menu,
   Minimize,
+  Music,
   Pause,
   ScrollText,
   SlidersHorizontal,
@@ -29,6 +30,11 @@ import {
   X,
 } from 'lucide-react';
 import { MERIDIAN_UNLOCK_LEVEL } from '../game/data/meridians';
+import {
+  ENABLE_CLOUD_DRIVE,
+  ENABLE_LEADERBOARD,
+  ENABLE_MULTIPLAYER,
+} from '../config/runtimeFeatures';
 import {
   isFullscreenActive,
   subscribeFullscreenChange,
@@ -47,6 +53,7 @@ interface HudOverlayProps {
   onOpenMod: () => void;
   onOpenDrive: () => void;
   onToggleMute: () => void;
+  onToggleBgm: () => void;
   onTogglePause: () => void;
   onTriggerQiyu: () => void;
   onSkillAction: (action: 'attack' | 'skill' | 'skill2' | 'skill3' | 'ultimate' | 'parry' | 'dash') => void;
@@ -64,6 +71,7 @@ export function HudOverlay({
   onOpenMod,
   onOpenDrive,
   onToggleMute,
+  onToggleBgm,
   onTogglePause,
   onTriggerQiyu,
   onSkillAction,
@@ -204,9 +212,13 @@ export function HudOverlay({
                 />
               </div>
 
-              <div className="tabular-nums flex items-center justify-between text-[10px] text-[#f2ebdc]/85 sm:text-[11px] landscape-phone:text-[9px]">
-                <span>气血 {hud.hp}/{hud.maxHp}</span>
-                <span>内力 {hud.neili}/{hud.maxNeili}</span>
+              <div className="tabular-nums flex items-center justify-between gap-1 whitespace-nowrap text-[10px] text-[#f2ebdc]/85 sm:text-[11px] landscape-phone:text-[9px]">
+                <span>
+                  <span className="hidden sm:inline landscape-phone:hidden">气</span>血 {hud.hp}/{hud.maxHp}
+                </span>
+                <span>
+                  内<span className="hidden sm:inline landscape-phone:hidden">力</span> {hud.neili}/{hud.maxNeili}
+                </span>
               </div>
             </div>
           </div>
@@ -295,83 +307,10 @@ export function HudOverlay({
           )}
           </div>
 
-          {/* Top-Center (Desktop/Wide Tablet & Landscape Phone): Quiet Region / Wave + Boss Bar */}
-          <div className="hidden min-w-0 flex-col items-center gap-2 text-center lg:flex landscape-phone:flex landscape-phone:flex-1 landscape-phone:gap-1">
-            <div
-              className="whitespace-nowrap border border-[#cfa041]/35 px-4 py-1 text-[#f2ebdc] landscape-phone:max-w-full landscape-phone:truncate landscape-phone:px-2.5 landscape-phone:py-0.5 landscape-phone:text-[11px]"
-              style={{ backgroundColor: 'rgba(20, 29, 27, 0.82)' }}
-            >
-              <span className="font-serif-wuxia text-sm font-semibold tracking-wider landscape-phone:text-[11px]">
-                {hud.arenaName}
-              </span>
-              <span className="mx-1.5 text-[11px] text-[#e8bd63] landscape-phone:mx-1 landscape-phone:text-[10px]">
-                <span className="landscape-phone:hidden">Lv.{arenaRange.minLevel}-{arenaRange.maxLevel} · </span>
-                [{hud.difficultyLabel} · {hud.difficultyTierLabel}]
-              </span>
-              <span className="mx-1.5 text-[#cfa041]/60 landscape-phone:mx-1">·</span>
-              <span className="tabular-nums text-xs text-[#f2ebdc]/85 landscape-phone:text-[10px]">
-                {hud.gameMode === 'endless'
-                  ? `无尽 · 第 ${hud.wave} 阵 · 余敌 ${hud.enemiesRemaining}${(hud.endlessBoonIds?.length ?? 0) > 0 ? ` · 心法 ${hud.endlessBoonIds?.length}` : ''}`
-                  : `第 ${hud.wave}/${hud.totalWaves} 阵 · 余敌 ${hud.enemiesRemaining}`}
-              </span>
-            </div>
-
-            {hud.bossName && hud.bossMaxHp && (
-              <div
-                className={`w-72 border px-3 py-1.5 sm:w-96 landscape-phone:w-48 landscape-phone:max-w-full landscape-phone:px-2 landscape-phone:py-0.5 ${
-                  hud.bossEnraged ? 'border-[#ff6b57]' : 'border-[#df4d3f]/65'
-                }`}
-                style={{ backgroundColor: 'rgba(24, 15, 17, 0.90)' }}
-              >
-                <div className="mb-1 flex items-center justify-between gap-2 text-xs text-[#f2ebdc] landscape-phone:mb-0.5 landscape-phone:text-[10px]">
-                  <span className="font-serif-wuxia truncate font-bold tracking-wide text-[#ff968a]">
-                    {hud.bossName}
-                    {hud.bossTitle && (
-                      <span className="ml-1.5 text-[10px] font-normal text-[#f2d892]/85 landscape-phone:hidden">
-                        · {hud.bossTitle}
-                      </span>
-                    )}
-                    {hud.bossEnraged && (
-                      <span className="ml-1.5 text-[10px] font-bold text-[#ffdf70]">[狂暴]</span>
-                    )}
-                  </span>
-                  <span className="tabular-nums shrink-0 text-[11px] landscape-phone:text-[10px]">
-                    {hud.bossHp}/{hud.bossMaxHp}
-                  </span>
-                </div>
-                <div className="h-2.5 w-full overflow-hidden border border-black/60 bg-[#140d0e] landscape-phone:h-1.5">
-                  <div
-                    className="h-full bg-[#df4d3f]"
-                    style={{
-                      width: `${Math.max(0, Math.min(100, ((hud.bossHp ?? 0) / hud.bossMaxHp) * 100))}%`,
-                    }}
-                  />
-                </div>
-                {hud.bossMaxPosture && (
-                  <div className="mt-1 h-1 w-full bg-[#1a1314] landscape-phone:mt-0.5">
-                    <div
-                      className="h-full bg-[#e8bd63]"
-                      style={{
-                        width: `${Math.max(0, Math.min(100, ((hud.bossPosture ?? 0) / hud.bossMaxPosture) * 100))}%`,
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-            )}
-
-            {hud.activeNotice && (
-              <div
-                className="font-serif-wuxia border border-[#e8bd63]/45 px-4 py-1 text-sm tracking-wider text-[#f2d892] landscape-phone:max-w-full landscape-phone:truncate landscape-phone:px-2.5 landscape-phone:py-0.5 landscape-phone:text-[10px]"
-                style={{ backgroundColor: 'rgba(20, 29, 27, 0.78)' }}
-              >
-                {hud.activeNotice}
-              </div>
-            )}
-          </div>
-
-          {/* Top-Right Desktop Strip */}
-          <div className="pointer-events-auto hidden items-center gap-1.5 lg:flex landscape-phone:hidden">
+          {/* Top-Right Perimeter Cluster: Utility Icons + Arena/Wave + Boss Bar + Notice + Combo */}
+          <div className="flex min-w-0 flex-col items-end gap-1.5 landscape-phone:gap-1">
+            {/* Top-Right Desktop Strip */}
+            <div className="pointer-events-auto hidden items-center gap-1.5 lg:flex landscape-phone:hidden">
             <HudUtilButton
               label="行囊装备 (B)"
               short={hud.bagCount > 0 ? `${hud.bagCount}` : '装'}
@@ -384,19 +323,23 @@ export function HudOverlay({
               onClick={onOpenQuest}
               icon={<ScrollText className="h-4 w-4" />}
             />
-            <HudUtilButton
-              label="江湖排行榜 (R)"
-              short="榜"
-              onClick={onOpenLeaderboard}
-              icon={<Trophy className="h-4 w-4" />}
-            />
-            <HudUtilButton
-              label="联机切磋 (O)"
-              short={hud.multiplayerConnected ? `${hud.multiplayerCount}` : '联'}
-              active={hud.multiplayerConnected}
-              onClick={onOpenMultiplayer}
-              icon={<Users className="h-4 w-4" />}
-            />
+            {ENABLE_LEADERBOARD && (
+              <HudUtilButton
+                label="江湖排行榜 (R)"
+                short="榜"
+                onClick={onOpenLeaderboard}
+                icon={<Trophy className="h-4 w-4" />}
+              />
+            )}
+            {ENABLE_MULTIPLAYER && (
+              <HudUtilButton
+                label="联机切磋 (O)"
+                short={hud.multiplayerConnected ? `${hud.multiplayerCount}` : '联'}
+                active={hud.multiplayerConnected}
+                onClick={onOpenMultiplayer}
+                icon={<Users className="h-4 w-4" />}
+              />
+            )}
             <HudUtilButton
               label="MOD工坊 (X)"
               short="模"
@@ -404,8 +347,8 @@ export function HudOverlay({
               icon={<SlidersHorizontal className="h-4 w-4" />}
             />
             <HudUtilButton
-              label="网盘备份 (U)"
-              short="云"
+              label={ENABLE_CLOUD_DRIVE ? '网盘备份 (U)' : '本地存档备份 (U)'}
+              short={ENABLE_CLOUD_DRIVE ? '云' : '存'}
               onClick={onOpenDrive}
               icon={<CloudUpload className="h-4 w-4" />}
             />
@@ -414,6 +357,13 @@ export function HudOverlay({
               active={touchMode}
               onClick={onToggleTouchMode}
               icon={<Gamepad2 className="h-4 w-4" />}
+            />
+            <HudUtilButton
+              label={hud.bgmMuted ? '开启背景音乐 (N)' : '关闭背景音乐 (N)'}
+              short={hud.bgmMuted ? '静' : '乐'}
+              active={!hud.bgmMuted && !hud.muted}
+              onClick={onToggleBgm}
+              icon={<Music className={`h-4 w-4 ${hud.bgmMuted ? 'opacity-45' : ''}`} />}
             />
             <HudUtilButton
               label={hud.muted ? '取消静音 (V)' : '静音 (V)'}
@@ -505,16 +455,20 @@ export function HudOverlay({
                   label={unclaimedQuests > 0 ? `剧情任务 (${unclaimedQuests})` : '剧情任务'}
                   onClick={() => handleMobileItem(onOpenQuest)}
                 />
-                <MobileMenuItem
-                  icon={<Trophy className="h-4 w-4 text-[#e8bd63]" />}
-                  label="江湖排行榜"
-                  onClick={() => handleMobileItem(onOpenLeaderboard)}
-                />
-                <MobileMenuItem
-                  icon={<Users className="h-4 w-4 text-[#53b597]" />}
-                  label={hud.multiplayerConnected ? `联机切磋 (${hud.multiplayerCount})` : '联机切磋'}
-                  onClick={() => handleMobileItem(onOpenMultiplayer)}
-                />
+                {ENABLE_LEADERBOARD && (
+                  <MobileMenuItem
+                    icon={<Trophy className="h-4 w-4 text-[#e8bd63]" />}
+                    label="江湖排行榜"
+                    onClick={() => handleMobileItem(onOpenLeaderboard)}
+                  />
+                )}
+                {ENABLE_MULTIPLAYER && (
+                  <MobileMenuItem
+                    icon={<Users className="h-4 w-4 text-[#53b597]" />}
+                    label={hud.multiplayerConnected ? `联机切磋 (${hud.multiplayerCount})` : '联机切磋'}
+                    onClick={() => handleMobileItem(onOpenMultiplayer)}
+                  />
+                )}
                 <MobileMenuItem
                   icon={<SlidersHorizontal className="h-4 w-4 text-[#e8bd63]" />}
                   label="MOD工坊"
@@ -522,8 +476,13 @@ export function HudOverlay({
                 />
                 <MobileMenuItem
                   icon={<CloudUpload className="h-4 w-4 text-[#53b597]" />}
-                  label="网盘备份"
+                  label={ENABLE_CLOUD_DRIVE ? '网盘备份' : '本地存档备份'}
                   onClick={() => handleMobileItem(onOpenDrive)}
+                />
+                <MobileMenuItem
+                  icon={<Music className={`h-4 w-4 ${hud.bgmMuted ? 'text-[#9eb0aa]' : 'text-[#53b597]'}`} />}
+                  label={hud.bgmMuted ? '开启背景音乐' : '关闭背景音乐'}
+                  onClick={() => handleMobileItem(onToggleBgm)}
                 />
                 <MobileMenuItem
                   icon={<Gamepad2 className="h-4 w-4 text-[#e8bd63]" />}
@@ -533,80 +492,105 @@ export function HudOverlay({
               </div>
             )}
           </div>
-        </div>
-
-        {/* Portrait Mobile Wave / Boss / Notice sub-row (landscape phones use top-center above) */}
-        <div className="flex flex-col items-center gap-1 lg:hidden landscape-phone:hidden">
-          <div
-            className="whitespace-nowrap border border-[#cfa041]/30 px-2.5 py-0.5 text-[11px] text-[#f2ebdc]"
-            style={{ backgroundColor: 'rgba(20, 29, 27, 0.78)' }}
-          >
-            <span className="font-serif-wuxia font-semibold">{hud.arenaName}</span>
-            <span className="ml-1 text-[10px] text-[#e8bd63]">
-              [{hud.difficultyLabel} · {hud.difficultyTierLabel}]
-            </span>
-            <span className="mx-1.5 text-[#cfa041]/60">·</span>
-            <span className="tabular-nums text-[#f2ebdc]/85">
-              {hud.gameMode === 'endless'
-                ? `无尽 · 第 ${hud.wave} 阵 · 余敌 ${hud.enemiesRemaining}`
-                : `第 ${hud.wave}/${hud.totalWaves} 阵 · 余敌 ${hud.enemiesRemaining}`}
-            </span>
-          </div>
-
-          {hud.bossName && hud.bossMaxHp && (
+            {/* Arena / Difficulty / Wave Badge (docked cleanly under top-right utility strip) */}
             <div
-              className={`w-full max-w-[280px] border px-2.5 py-1 ${
-                hud.bossEnraged ? 'border-[#ff6b57]' : 'border-[#df4d3f]/65'
-              }`}
-              style={{ backgroundColor: 'rgba(24, 15, 17, 0.90)' }}
+              data-testid="hud-arena-wave"
+              className="flex max-w-[196px] flex-col items-end border border-[#cfa041]/35 px-2 py-1 text-right text-[#f2ebdc] sm:max-w-[300px] sm:px-3 lg:max-w-none lg:flex-row lg:items-center lg:gap-1.5 lg:whitespace-nowrap landscape-phone:max-w-[232px] landscape-phone:flex-row landscape-phone:items-center landscape-phone:gap-1 landscape-phone:px-2 landscape-phone:py-0.5"
+              style={{ backgroundColor: 'rgba(20, 29, 27, 0.84)' }}
             >
-              <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px] text-[#f2ebdc]">
-                <span className="font-serif-wuxia truncate font-bold text-[#ff968a]">
-                  {hud.bossName}
-                  {hud.bossEnraged && (
-                    <span className="ml-1 text-[10px] text-[#ffdf70]">[狂暴]</span>
-                  )}
+              <div className="flex max-w-full items-center gap-1 truncate lg:gap-1.5">
+                <span className="font-serif-wuxia truncate text-[11px] font-semibold tracking-wider sm:text-xs lg:text-sm landscape-phone:text-[10px]">
+                  {hud.arenaName}
                 </span>
-                <span className="tabular-nums shrink-0 text-[10px]">
-                  {hud.bossHp}/{hud.bossMaxHp}
+                <span className="shrink-0 text-[10px] text-[#e8bd63] sm:text-[11px] landscape-phone:text-[9px]">
+                  <span className="hidden lg:inline landscape-phone:hidden">
+                    Lv.{arenaRange.minLevel}-{arenaRange.maxLevel} ·{' '}
+                  </span>
+                  [{hud.difficultyLabel}·{hud.difficultyTierLabel}]
                 </span>
               </div>
-              <div className="h-2 w-full overflow-hidden border border-black/60 bg-[#140d0e]">
+              <span className="hidden text-[#cfa041]/60 lg:inline landscape-phone:inline">·</span>
+              <span className="tabular-nums shrink-0 text-[10px] text-[#f2ebdc]/85 sm:text-[11px] lg:text-xs landscape-phone:text-[9px]">
+                {hud.gameMode === 'endless'
+                  ? `无尽 ${hud.wave}阵 · 余敌${hud.enemiesRemaining}${(hud.endlessBoonIds?.length ?? 0) > 0 ? ` · 心法${hud.endlessBoonIds?.length}` : ''}`
+                  : `第${hud.wave}/${hud.totalWaves}阵 · 余敌${hud.enemiesRemaining}`}
+              </span>
+            </div>
+
+            {/* Boss HP + Posture Bar (docked under top-right cluster, keeping center clear) */}
+            {hud.bossName && hud.bossMaxHp && (
+              <div
+                data-testid="hud-boss-bar"
+                className={`w-[196px] border px-2 py-1 sm:w-64 lg:w-72 lg:px-3 lg:py-1.5 landscape-phone:w-[214px] landscape-phone:px-2 landscape-phone:py-0.5 ${
+                  hud.bossEnraged ? 'border-[#ff6b57]' : 'border-[#df4d3f]/65'
+                }`}
+                style={{ backgroundColor: 'rgba(24, 15, 17, 0.90)' }}
+              >
+                <div className="mb-0.5 flex items-center justify-between gap-2 text-[10px] text-[#f2ebdc] lg:mb-1 lg:text-xs landscape-phone:text-[10px]">
+                  <span className="font-serif-wuxia truncate font-bold tracking-wide text-[#ff968a]">
+                    {hud.bossName}
+                    {hud.bossTitle && (
+                      <span className="ml-1 hidden text-[10px] font-normal text-[#f2d892]/85 lg:inline landscape-phone:hidden">
+                        · {hud.bossTitle}
+                      </span>
+                    )}
+                    {hud.bossEnraged && (
+                      <span className="ml-1 text-[10px] font-bold text-[#ffdf70]">[狂暴]</span>
+                    )}
+                  </span>
+                  <span className="tabular-nums shrink-0 text-[10px] lg:text-[11px]">
+                    {hud.bossHp}/{hud.bossMaxHp}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden border border-black/60 bg-[#140d0e] lg:h-2 landscape-phone:h-1.5">
+                  <div
+                    className="h-full bg-[#df4d3f]"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, ((hud.bossHp ?? 0) / hud.bossMaxHp) * 100))}%`,
+                    }}
+                  />
+                </div>
+                {hud.bossMaxPosture && (
+                  <div className="mt-0.5 h-1 w-full bg-[#1a1314] lg:mt-1">
+                    <div
+                      className="h-full bg-[#e8bd63]"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, ((hud.bossPosture ?? 0) / hud.bossMaxPosture) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Active Notice Banner (right-aligned, never blocks player) */}
+            {hud.activeNotice && (
+              <div
+                data-testid="hud-notice"
+                className="font-serif-wuxia max-w-[196px] border border-[#e8bd63]/45 px-2 py-0.5 text-right text-[11px] tracking-wide text-[#f2d892] sm:max-w-[300px] lg:max-w-none lg:px-3 lg:py-1 lg:text-xs landscape-phone:max-w-[232px] landscape-phone:truncate landscape-phone:text-[10px]"
+                style={{ backgroundColor: 'rgba(20, 29, 27, 0.84)' }}
+              >
+                {hud.activeNotice}
+              </div>
+            )}
+
+            {/* Right-Edge Calligraphy Combo Pop (stacked cleanly below wave/boss/notice) */}
+            {hud.combo >= 2 && (
+              <div className="pointer-events-none pt-0.5 text-right">
                 <div
-                  className="h-full bg-[#df4d3f]"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, ((hud.bossHp ?? 0) / hud.bossMaxHp) * 100))}%`,
-                  }}
-                />
+                  className="font-calligraphy tabular-nums text-4xl leading-none text-[#e8bd63] sm:text-5xl landscape-phone:text-3xl"
+                  style={{ textShadow: '0 3px 0 #121817, 0 0 18px rgba(232,189,99,0.45)' }}
+                >
+                  {hud.combo}
+                </div>
+                <div className="font-serif-wuxia mt-0.5 text-xs font-bold tracking-[0.22em] text-[#f2ebdc] sm:text-sm landscape-phone:text-[10px]">
+                  连击
+                </div>
               </div>
-            </div>
-          )}
-
-          {hud.activeNotice && (
-            <div
-              className="font-serif-wuxia border border-[#e8bd63]/45 px-3 py-0.5 text-xs tracking-wide text-[#f2d892]"
-              style={{ backgroundColor: 'rgba(20, 29, 27, 0.88)' }}
-            >
-              {hud.activeNotice}
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
-
-      {/* Right-Edge Calligraphy Combo Pop (only visible at >= 2 hits) */}
-      {hud.combo >= 2 && (
-        <div className="pointer-events-none fixed right-4 top-28 text-right sm:right-6 sm:top-24 landscape-phone:right-3 landscape-phone:top-12">
-          <div
-            className="font-calligraphy tabular-nums text-4xl leading-none text-[#e8bd63] sm:text-5xl landscape-phone:text-3xl"
-            style={{ textShadow: '0 3px 0 #121817, 0 0 18px rgba(232,189,99,0.45)' }}
-          >
-            {hud.combo}
-          </div>
-          <div className="font-serif-wuxia mt-0.5 text-xs font-bold tracking-[0.22em] text-[#f2ebdc] sm:text-sm landscape-phone:text-[10px]">
-            连击
-          </div>
-        </div>
-      )}
 
       {/* Desktop bottom Qiyu Prompt & 4-Slot Martial Skill Bar (hidden when touchMode renders MobileControls) */}
       {!touchMode && (

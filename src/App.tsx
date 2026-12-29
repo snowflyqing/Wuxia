@@ -9,6 +9,7 @@ import { CloudDriveModal } from './components/CloudDriveModal';
 import { EndlessBoonModal } from './components/EndlessBoonModal';
 import { EquipmentModal } from './components/EquipmentModal';
 import { HudOverlay } from './components/HudOverlay';
+import { InfoModal } from './components/InfoModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { MeridianModal } from './components/MeridianModal';
 import { MobileControls } from './components/MobileControls';
@@ -25,6 +26,11 @@ import { getPlayerLevel } from './game/engine/levelSystem';
 import { countClaimableQuests } from './game/engine/questSystem';
 import { shouldAutoEnableTouchControls } from './game/engine/viewport';
 import { HudSnapshot, QiyuChoice, QiyuEventDef, SectId, WuxiaModConfig } from './game/types';
+import {
+  ENABLE_LEADERBOARD,
+  ENABLE_MULTIPLAYER,
+  ENABLE_ONLINE_SERVICES,
+} from './config/runtimeFeatures';
 import { subscribeAuth, testConnection } from './services/firebase';
 import { submitLeaderboardEntry } from './services/leaderboard';
 
@@ -36,6 +42,7 @@ type ActiveModal =
   | 'bag'
   | 'drive'
   | 'leaderboard'
+  | 'info'
   | null;
 
 function detectTouchPreferred(): boolean {
@@ -63,6 +70,7 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
 
   useEffect(() => {
+    if (!ENABLE_ONLINE_SERVICES) return;
     void testConnection();
     const unsubAuth = subscribeAuth((user) => {
       setFirebaseUser(user);
@@ -102,6 +110,8 @@ export default function App() {
       onQiyuOpen: (ev) => setQiyuEvent(ev),
       onEndlessBoonOpen: (choices) => setEndlessBoonChoices(choices),
       onModalShortcut: (target) => {
+        if (target === 'leaderboard' && !ENABLE_LEADERBOARD) return;
+        if (target === 'multiplayer' && !ENABLE_MULTIPLAYER) return;
         setActiveModal((prev) => {
           const next = target === null ? null : prev === target ? null : target;
           loop.setModalPaused(next !== null);
@@ -128,7 +138,7 @@ export default function App() {
 
   // Quietly sync personal best records to Firestore leaderboard after a completed run
   useEffect(() => {
-    if (!hud) return;
+    if (!ENABLE_LEADERBOARD || !hud) return;
     if (hud.gameState !== 'victory' && hud.gameState !== 'defeat') {
       if (hud.gameState === 'playing') {
         lastSyncedRunKeyRef.current = null;
@@ -157,6 +167,8 @@ export default function App() {
   }, [hud, firebaseUser]);
 
   const openModal = (modal: ActiveModal) => {
+    if (modal === 'leaderboard' && !ENABLE_LEADERBOARD) return;
+    if (modal === 'multiplayer' && !ENABLE_MULTIPLAYER) return;
     setActiveModal(modal);
     loopRef.current?.setModalPaused(modal !== null);
   };
@@ -231,6 +243,7 @@ export default function App() {
           onOpenMultiplayer={() => openModal('multiplayer')}
           onOpenMods={() => openModal('mod')}
           onOpenDrive={() => openModal('drive')}
+          onOpenInfo={() => openModal('info')}
         />
       )}
 
@@ -254,6 +267,7 @@ export default function App() {
           onOpenMod={() => openModal('mod')}
           onOpenDrive={() => openModal('drive')}
           onToggleMute={() => loopRef.current?.toggleMute()}
+          onToggleBgm={() => loopRef.current?.toggleBgm()}
           onTogglePause={() => loopRef.current?.togglePause()}
           onTriggerQiyu={() => loopRef.current?.triggerQiyu()}
           onSkillAction={(action) => loopRef.current?.triggerActionFromHud(action)}
@@ -308,7 +322,7 @@ export default function App() {
       )}
 
       {/* Real-Time WebSocket Multiplayer Sparring Modal */}
-      {hud && activeModal === 'multiplayer' && (
+      {ENABLE_MULTIPLAYER && hud && activeModal === 'multiplayer' && (
         <MultiplayerModal
           hud={hud}
           onConnect={(room, name) => loopRef.current?.connectMultiplayer(room, name)}
@@ -363,13 +377,18 @@ export default function App() {
       )}
 
       {/* Shared Global Leaderboard Modal */}
-      {hud && activeModal === 'leaderboard' && (
+      {ENABLE_LEADERBOARD && hud && activeModal === 'leaderboard' && (
         <LeaderboardModal
           hud={hud}
           firebaseUser={firebaseUser}
           onChangePlayerName={(name) => loopRef.current?.setPlayerName(name)}
           onClose={() => openModal(null)}
         />
+      )}
+
+      {/* Privacy Policy, Terms & Changelog Modal */}
+      {activeModal === 'info' && (
+        <InfoModal onClose={() => openModal(null)} />
       )}
 
       {/* Branching Qiyu Chance Encounter Modal */}

@@ -28,6 +28,7 @@ import {
   sanitizeDriveWebUrl,
   uploadFileToDrive,
 } from '../services/googleDrive';
+import { ENABLE_CLOUD_DRIVE } from '../config/runtimeFeatures';
 import { HudSnapshot } from '../game/types';
 import { MAX_SAVE_FILE_BYTES, serializeSaveExport } from '../game/engine/saveCodec';
 
@@ -81,6 +82,10 @@ export function CloudDriveModal({ hud, onImportSave, onClose }: CloudDriveModalP
   }, []);
 
   useEffect(() => {
+    if (!ENABLE_CLOUD_DRIVE) {
+      setIsCheckingAuth(false);
+      return;
+    }
     const unsubscribe = initAuth(
       (signedInUser, accessToken) => {
         setUser(signedInUser);
@@ -309,7 +314,7 @@ export function CloudDriveModal({ hud, onImportSave, onClose }: CloudDriveModalP
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-3 sm:p-6 landscape-phone:p-2"
       role="dialog"
       aria-modal="true"
-      aria-label="Google 云端硬盘备份"
+      aria-label={ENABLE_CLOUD_DRIVE ? 'Google 云端硬盘备份' : '本地存档备份'}
     >
       <div className="wuxia-scroll flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden border border-[#cfa041]/55 bg-[#151e1c] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[95dvh]">
         {/* Header */}
@@ -317,16 +322,20 @@ export function CloudDriveModal({ hud, onImportSave, onClose }: CloudDriveModalP
           <div className="min-w-0">
             <h2 className="font-serif-wuxia flex items-center gap-2 text-lg font-bold tracking-wider text-[#e8bd63] sm:text-xl landscape-phone:text-base">
               <CloudUpload className="h-5 w-5 shrink-0 landscape-phone:h-4 landscape-phone:w-4" />
-              <span>云端网盘 · Google Drive 备份</span>
+              <span>
+                {ENABLE_CLOUD_DRIVE ? '云端网盘 · Google Drive 备份' : '本地存档导出与恢复'}
+              </span>
             </h2>
             <p className="mt-0.5 text-xs text-[#c7c0b0] landscape-phone:hidden">
-              仅访问本应用创建的「{DRIVE_FOLDER_NAME}」文件夹，安全上传游戏包与江湖存档
+              {ENABLE_CLOUD_DRIVE
+                ? `仅访问本应用创建的「${DRIVE_FOLDER_NAME}」文件夹，安全上传游戏包与江湖存档`
+                : '纯净单机模式：游戏进度自动保存在本机，也可随时导出或导入 .json 存档备份'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="关闭网盘备份"
+            aria-label={ENABLE_CLOUD_DRIVE ? '关闭网盘备份' : '关闭本地存档备份'}
             className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-[#cfa041]/40 text-[#e8bd63] transition-colors hover:border-[#e8bd63] hover:bg-[#23312e] landscape-phone:h-8 landscape-phone:w-8"
           >
             <X className="h-4 w-4" />
@@ -335,7 +344,52 @@ export function CloudDriveModal({ hud, onImportSave, onClose }: CloudDriveModalP
 
         {/* Body */}
         <div className="wuxia-scroll flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 landscape-phone:px-4 landscape-phone:py-2.5">
-          {isCheckingAuth ? (
+          {!ENABLE_CLOUD_DRIVE ? (
+            <div className="mx-auto flex max-w-md flex-col items-center py-6 text-center sm:py-10 landscape-phone:py-3">
+              <div className="mb-4 flex h-14 w-14 items-center justify-center border border-[#cfa041]/45 bg-[#1d2a27] text-[#e8bd63]">
+                <FileJson className="h-7 w-7" />
+              </div>
+              <h3 className="font-serif-wuxia text-lg font-bold tracking-wide text-[#f2ebdc]">
+                本地江湖存档备份
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-[#c7c0b0]">
+                当前角色修为 {hud.xp}、碎银 {hud.silver}、行囊 {hud.bagCount} 件装备。导出的 .json 文件可用于换设备或重装后恢复进度。
+              </p>
+
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-xs">
+                <button
+                  type="button"
+                  onClick={handleDownloadLocalSave}
+                  className="flex cursor-pointer items-center gap-1.5 border border-[#cfa041]/55 bg-[#20302b] px-4 py-2 text-[#e8bd63] transition-colors hover:border-[#e8bd63] hover:bg-[#293d37]"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>导出本地存档 (.json)</span>
+                </button>
+                <label className="flex cursor-pointer items-center gap-1.5 border border-[#53b597]/55 bg-[#193029] px-4 py-2 text-[#a8f0dc] transition-colors hover:border-[#53b597] hover:bg-[#214036]">
+                  <Upload className="h-4 w-4" />
+                  <span>导入本地存档 (.json)</span>
+                  <input
+                    key={`standalone-${localInputKey}`}
+                    type="file"
+                    accept=".json,application/json"
+                    className="sr-only"
+                    onChange={(e) => handleImportLocalFile(e.target.files?.[0])}
+                  />
+                </label>
+              </div>
+
+              {statusMessage && (
+                <div className="mt-4 w-full border border-[#53b597]/45 bg-[#193029] px-3 py-2 text-xs text-[#b5f0de]">
+                  {statusMessage}
+                </div>
+              )}
+              {errorMessage && (
+                <div className="mt-4 w-full border border-[#df4d3f]/60 bg-[#361b18] px-3 py-2 text-xs text-[#ffb4ab]">
+                  {errorMessage}
+                </div>
+              )}
+            </div>
+          ) : isCheckingAuth ? (
             <div className="flex flex-col items-center justify-center gap-3 py-12 text-sm text-[#c7c0b0] landscape-phone:py-6">
               <RefreshCw className="h-5 w-5 animate-spin text-[#e8bd63]" />
               <span>正在检查 Google Drive 连接状态...</span>

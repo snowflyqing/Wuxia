@@ -629,6 +629,7 @@ export interface HudSnapshot {
   qiyuTriggered: boolean;
   activeNotice: string;
   muted: boolean;
+  bgmMuted: boolean;
   multiplayerConnected: boolean;
   multiplayerRoom: string;
   multiplayerCount: number;

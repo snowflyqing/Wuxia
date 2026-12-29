@@ -1,3 +1,4 @@
+import { ENABLE_LEADERBOARD } from '../config/runtimeFeatures';
 import { RARITY_META } from '../game/data/equipment';
 import { getDifficultyTierConfig, resolveNextDifficultyTier } from '../game/engine/combat';
 import { HudSnapshot } from '../game/types';
@@ -174,7 +175,7 @@ export function StatusModal({
           >
             重新挑战
           </button>
-          {!isPause && (
+          {!isPause && ENABLE_LEADERBOARD && (
             <button
               type="button"
               onClick={onOpenLeaderboard}

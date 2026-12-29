@@ -24,8 +24,6 @@ interface RoomMember {
   comboStep: number;
   ws: WebSocket;
   isAlive: boolean;
-  windowStart: number;
-  msgCount: number;
   lastChatMs: number;
   lastHitMs: number;
 }
@@ -388,8 +386,6 @@ async function startServer() {
           comboStep: 0,
           ws,
           isAlive: true,
-          windowStart: now,
-          msgCount: 0,
           lastChatMs: 0,
           lastHitMs: 0,
         };

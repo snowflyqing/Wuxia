@@ -694,6 +694,8 @@ export class JianghuGameLoop {
     persistSave(this.save);
     this.arena = ARENAS[clamp(this.save.arenaIndex, 0, ARENAS.length - 1)];
     this.gameState = 'playing';
+    this.audio.setBossIntensity(false);
+    this.audio.setAmbientScene(this.arena.id, true, false);
     this.stats = compileEffectiveStats(this.getEffectiveSaveForCombat(), this.getAllMods());
     this.player = this.createPlayerEntity();
     this.ghostHp = this.player.maxHp;
@@ -808,12 +810,14 @@ export class JianghuGameLoop {
     if (this.gameState === 'playing') {
       this.gameState = 'paused';
       this.heldKeys.clear();
+      this.audio.setAmbientScene(this.arena.id, true, true);
       this.syncBodyDataset();
       this.emitHud(true);
     } else if (this.gameState === 'paused') {
       this.gameState = 'playing';
       this.modalPaused = false;
       this.heldKeys.clear();
+      this.audio.setAmbientScene(this.arena.id, true, false);
       this.syncBodyDataset();
       this.emitHud(true);
     }
@@ -851,6 +855,8 @@ export class JianghuGameLoop {
     this.touchMoveY = 0;
     // Clear temporary endless gear, silver, and materials when returning to title
     this.resetEndlessState();
+    this.audio.setBossIntensity(false);
+    this.audio.setAmbientScene(this.arena.id, false, false);
     this.syncBodyDataset();
     this.emitHud(true);
   }
@@ -1167,6 +1173,13 @@ export class JianghuGameLoop {
   toggleMute(): void {
     this.audio.unlock();
     this.audio.toggleMute();
+    this.emitHud(true);
+  }
+
+  toggleBgm(): void {
+    this.audio.unlock();
+    const bgmMuted = this.audio.toggleBgm();
+    this.showNotice(bgmMuted ? '已关闭背景音乐' : '已开启古风背景音乐');
     this.emitHud(true);
   }
 
@@ -3597,6 +3610,16 @@ export class JianghuGameLoop {
         life: 32,
         bobPhase: Math.random() * Math.PI * 2,
       });
+      if (kind === 'equipment' && item) {
+        if (item.rarity === 'immortal') this.audio.playLootChime('immortal');
+        else if (item.rarity === 'legendary') this.audio.playLootChime('legendary');
+        else if (item.rarity === 'epic') this.audio.playLootChime('epic');
+      } else if (kind === 'manual_fragment') {
+        this.audio.playLootChime('legendary');
+      } else if (kind === 'material' && materialInfo) {
+        if (materialInfo.rarity === 'legendary') this.audio.playLootChime('legendary');
+        else if (materialInfo.rarity === 'epic') this.audio.playLootChime('epic');
+      }
     };
 
     const popMaterial = (isBossDrop: boolean, isFinalBossDrop: boolean) => {
@@ -5050,6 +5073,7 @@ export class JianghuGameLoop {
   private emitHud(force: boolean): void {
     if (!force && this.gameState === 'title') return;
     const boss = this.enemies.find((e) => !e.dead && e.archetype === 'elder_boss');
+    this.audio.setBossIntensity(Boolean(boss) && this.gameState === 'playing');
     const sect = SECTS[this.save.sectId];
     const powerEval = computeCombatPower(this.getEffectiveSaveForCombat());
 
@@ -5140,6 +5164,7 @@ export class JianghuGameLoop {
       qiyuTriggered: this.qiyuTriggered,
       activeNotice: this.activeNotice,
       muted: this.audio.isMuted(),
+      bgmMuted: this.audio.isBgmMuted(),
       multiplayerConnected: this.mpConnected,
       multiplayerRoom: this.mpRoom,
       multiplayerCount: this.remoteMeta.length,
@@ -5198,6 +5223,11 @@ export class JianghuGameLoop {
 
     if (e.code === 'KeyV') {
       this.toggleMute();
+      return;
+    }
+
+    if (e.code === 'KeyN') {
+      this.toggleBgm();
       return;
     }
 
@@ -5316,11 +5346,16 @@ export class JianghuGameLoop {
     this.bufferedDash = 0;
   };
 
+  private handleVisibilityChange = (): void => {
+    this.handleBlur();
+    this.audio.setTabHidden(document.hidden);
+  };
+
   private bindEvents(): void {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
-    document.addEventListener('visibilitychange', this.handleBlur);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     this.canvas.addEventListener('pointermove', this.handlePointerMove);
     this.canvas.addEventListener('pointerdown', this.handlePointerDown);
     this.canvas.addEventListener('contextmenu', this.handleContextMenu);
@@ -5336,7 +5371,7 @@ export class JianghuGameLoop {
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('blur', this.handleBlur);
-    document.removeEventListener('visibilitychange', this.handleBlur);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     this.canvas.removeEventListener('pointermove', this.handlePointerMove);
     this.canvas.removeEventListener('pointerdown', this.handlePointerDown);
     this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
