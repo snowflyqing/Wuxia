@@ -40,12 +40,34 @@ body,
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   touch-action: none;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Prevent iOS Safari from auto-zooming when focusing text inputs or textareas */
-@media (hover: none) and (pointer: coarse) {
+body {
+  position: fixed;
+  inset: 0;
+}
+
+/* touch-action is NOT inherited in CSS: apply explicitly to all interactive controls and surfaces */
+canvas,
+button,
+a,
+[role='button'],
+[data-testid='mobile-joystick'],
+[data-testid^='mobile-btn-'],
+[data-testid='mobile-joystick'] *,
+[data-testid^='mobile-btn-'] * {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Prevent mobile Safari / WebViews from auto-zooming when focusing text inputs or textareas */
+@media (pointer: coarse), (max-width: 1024px) {
   input:not([type='file']),
   textarea,
   select {
@@ -66,9 +88,16 @@ body,
 }
 
 /* Custom hairline scrollbars for compact lore/mod panels */
-.wuxia-scroll {
+.wuxia-scroll,
+.wuxia-scroll *,
+.touch-pan-y,
+.touch-pan-y * {
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
+}
+.touch-none,
+.touch-none * {
+  touch-action: none;
 }
 .wuxia-scroll::-webkit-scrollbar {
   width: 6px;

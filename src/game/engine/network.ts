@@ -1,3 +1,4 @@
+import { CONFIGURED_WS_URL, resolveWsUrl } from '../../config/runtimeFeatures';
 import { AttackPhase, ChatMessage, RemotePlayerMeta, SectId } from '../types';
 
 export interface NetworkCallbacks {
@@ -54,8 +55,7 @@ export class JianghuNetworkClient {
   private openSocket(): void {
     this.cleanupSocket();
     if (typeof window === 'undefined') return;
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const url = `${proto}//${window.location.host}/ws`;
+    const url = resolveWsUrl(CONFIGURED_WS_URL, window.location.protocol, window.location.host);
 
     try {
       const ws = new WebSocket(url);

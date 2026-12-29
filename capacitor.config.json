@@ -1,0 +1,12 @@
+{
+  "appId": "com.bladeshadow.wuxia",
+  "appName": "剑影江湖录",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#161f1d",
+    "allowMixedContent": true
+  }
+}

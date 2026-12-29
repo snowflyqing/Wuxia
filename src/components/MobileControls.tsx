@@ -153,6 +153,7 @@ export function MobileControls({
           <button
             type="button"
             tabIndex={-1}
+            data-testid="mobile-btn-qiyu"
             onPointerDown={(e) => {
               e.preventDefault();
               e.stopPropagation();

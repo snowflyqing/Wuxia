@@ -1,0 +1,176 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'vite.config.ts'
+      - 'capacitor.config.json'
+      - '.github/workflows/build-android-apk.yml'
+
+jobs:
+  build-debug-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install web dependencies
+        run: npm install
+
+      - name: Build standalone offline web bundle
+        env:
+          VITE_STANDALONE_MODE: 'true'
+          VITE_WS_URL: 'ws://8.136.38.246:3000/ws'
+        run: npx vite build
+
+      - name: Install Capacitor 7 CLI and Android platform
+        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+      - name: Generate Android project
+        run: |
+          rm -rf android
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure landscape orientation, icons, and WebView zoom lock
+        run: |
+          node --input-type=module <<'EOF'
+          import fs from 'node:fs';
+          import path from 'node:path';
+
+          // 1. Lock MainActivity to sensorLandscape and allow cleartext WS traffic to custom IP:port
+          const manifestPath = 'android/app/src/main/AndroidManifest.xml';
+          if (fs.existsSync(manifestPath)) {
+            let manifest = fs.readFileSync(manifestPath, 'utf8');
+            if (!manifest.includes('android:screenOrientation=')) {
+              manifest = manifest.replace(
+                'android:name=".MainActivity"',
+                'android:name=".MainActivity"\n            android:screenOrientation="sensorLandscape"'
+              );
+            }
+            if (!manifest.includes('android:usesCleartextTraffic=')) {
+              manifest = manifest.replace(
+                '<application',
+                '<application\n        android:usesCleartextTraffic="true"'
+              );
+            }
+            fs.writeFileSync(manifestPath, manifest, 'utf8');
+          }
+
+          // 2. Replace launcher icons with game PWA icon if available
+          const resDir = 'android/app/src/main/res';
+          if (fs.existsSync(resDir) && fs.existsSync('public/pwa-512x512.png')) {
+            const mipmapDirs = fs.readdirSync(resDir).filter((d) => d.startsWith('mipmap-'));
+            for (const dir of mipmapDirs) {
+              const targetLauncher = path.join(resDir, dir, 'ic_launcher.png');
+              const targetRound = path.join(resDir, dir, 'ic_launcher_round.png');
+              const targetFg = path.join(resDir, dir, 'ic_launcher_foreground.png');
+              const src =
+                fs.existsSync('public/pwa-maskable-512x512.png') && fs.existsSync(targetFg)
+                  ? 'public/pwa-maskable-512x512.png'
+                  : 'public/pwa-512x512.png';
+              if (fs.existsSync(targetLauncher)) fs.copyFileSync('public/pwa-512x512.png', targetLauncher);
+              if (fs.existsSync(targetRound)) fs.copyFileSync('public/pwa-512x512.png', targetRound);
+              if (fs.existsSync(targetFg)) fs.copyFileSync(src, targetFg);
+            }
+          }
+
+          // 3. Disable WebView zoom controls, lock text zoom at 100%, and enable immersive fullscreen
+          const mainActivityPath = 'android/app/src/main/java/com/bladeshadow/wuxia/MainActivity.java';
+          if (fs.existsSync(mainActivityPath)) {
+            const lines = [
+              'package com.bladeshadow.wuxia;',
+              '',
+              'import android.os.Bundle;',
+              'import android.view.View;',
+              'import android.webkit.WebSettings;',
+              'import android.webkit.WebView;',
+              'import androidx.core.view.WindowCompat;',
+              'import androidx.core.view.WindowInsetsCompat;',
+              'import androidx.core.view.WindowInsetsControllerCompat;',
+              'import com.getcapacitor.BridgeActivity;',
+              '',
+              'public class MainActivity extends BridgeActivity {',
+              '  @Override',
+              '  public void onCreate(Bundle savedInstanceState) {',
+              '    super.onCreate(savedInstanceState);',
+              '    enableImmersiveMode();',
+              '  }',
+              '',
+              '  @Override',
+              '  public void onStart() {',
+              '    super.onStart();',
+              '    lockWebViewZoom();',
+              '    enableImmersiveMode();',
+              '  }',
+              '',
+              '  @Override',
+              '  public void onWindowFocusChanged(boolean hasFocus) {',
+              '    super.onWindowFocusChanged(hasFocus);',
+              '    if (hasFocus) {',
+              '      enableImmersiveMode();',
+              '    }',
+              '  }',
+              '',
+              '  private void lockWebViewZoom() {',
+              '    if (this.bridge == null) return;',
+              '    WebView webView = this.bridge.getWebView();',
+              '    if (webView == null) return;',
+              '    WebSettings settings = webView.getSettings();',
+              '    settings.setSupportZoom(false);',
+              '    settings.setBuiltInZoomControls(false);',
+              '    settings.setDisplayZoomControls(false);',
+              '    settings.setTextZoom(100);',
+              '    webView.setOverScrollMode(View.OVER_SCROLL_NEVER);',
+              '  }',
+              '',
+              '  private void enableImmersiveMode() {',
+              '    WindowCompat.setDecorFitsSystemWindows(getWindow(), false);',
+              '    WindowInsetsControllerCompat controller =',
+              '      WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());',
+              '    if (controller != null) {',
+              '      controller.setSystemBarsBehavior(',
+              '        WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE',
+              '      );',
+              '      controller.hide(WindowInsetsCompat.Type.systemBars());',
+              '    }',
+              '  }',
+              '}',
+              '',
+            ];
+            fs.writeFileSync(mainActivityPath, lines.join('\n'), 'utf8');
+          }
+          EOF
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: blade-shadow-android-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

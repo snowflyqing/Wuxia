@@ -12,7 +12,11 @@ createRoot(document.getElementById('root')!).render(
   </ErrorBoundary>
 );
 
-if ('serviceWorker' in navigator) {
+const isCapacitorNative = Boolean(
+  (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+);
+
+if ('serviceWorker' in navigator && !isCapacitorNative) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch(() => {
       // Service worker registration is optional in restricted preview environments
