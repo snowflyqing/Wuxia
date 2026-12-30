@@ -131,10 +131,16 @@ import {
   normalizeVec,
   resolveActorPairCollision,
   resolveArenaBounds,
+  resolveMovementInput,
   resolveObstacleCollision,
   stepLocomotionVelocity,
   stepVerticalArc,
 } from './physics';
+import {
+  createTurnPivotState,
+  resolveFacingRightWithHysteresis,
+  stepTurnPivotState,
+} from './turnPivot';
 import {
   canCancelForDefense,
   computeAntiOverlapTextY,
@@ -1976,6 +1982,7 @@ export class JianghuGameLoop {
       facingRight,
       speedRatio: speed / refSpeed,
       vxRatio: clamp(a.vx / (refSpeed * 1.35), -1, 1),
+      vyRatio: clamp(a.vy / (refSpeed * 1.35), -1, 1),
       walkPhase: a.walkPhase,
       moveBlend: a.moveBlend ?? 0,
       z,
@@ -1987,20 +1994,56 @@ export class JianghuGameLoop {
       isBoss: a.archetype === 'elder_boss',
     });
 
-    const poseRate = 1 - Math.exp(-(a.phase === 'active' ? 32 : 18) * dt);
+    const poseRate = 1 - Math.exp(-(a.phase === 'active' ? 32 : 20) * dt);
     a.visualTilt = (a.visualTilt ?? 0) + (pose.tilt - (a.visualTilt ?? 0)) * poseRate;
     a.visualSkewX = (a.visualSkewX ?? 0) + (pose.skewX - (a.visualSkewX ?? 0)) * poseRate;
     a.visualOffsetX = (a.visualOffsetX ?? 0) + (pose.offsetX - (a.visualOffsetX ?? 0)) * poseRate;
     a.visualOffsetY = (a.visualOffsetY ?? 0) + (pose.offsetY - (a.visualOffsetY ?? 0)) * poseRate;
+    a.visualScaleX = (a.visualScaleX ?? 1) + (pose.scaleX - (a.visualScaleX ?? 1)) * poseRate;
+    a.visualScaleY = (a.visualScaleY ?? 1) + (pose.scaleY - (a.visualScaleY ?? 1)) * poseRate;
+    // 3-part staggered martial turn (head -> torso -> robe hem) with vertical facing hysteresis
+    const initRight = a.turnTargetRight ?? Math.cos(a.facing) >= 0;
+    const desiredRight = resolveFacingRightWithHysteresis(a.facing, initRight);
+    const prevTurn =
+      a.turnTargetRight !== undefined
+        ? {
+            targetRight: a.turnTargetRight,
+            headRight: a.turnHeadRight ?? a.turnTargetRight,
+            torsoRight: a.turnTorsoRight ?? a.turnTargetRight,
+            hemRight: a.turnHemRight ?? a.turnTargetRight,
+            elapsed: a.turnElapsed ?? 1,
+            turnDir: a.turnDir ?? (a.turnTargetRight ? 1 : -1),
+          }
+        : createTurnPivotState(desiredRight);
+    const turnOut = stepTurnPivotState(prevTurn, desiredRight, dt);
+    a.turnTargetRight = turnOut.state.targetRight;
+    a.turnHeadRight = turnOut.state.headRight;
+    a.turnTorsoRight = turnOut.state.torsoRight;
+    a.turnHemRight = turnOut.state.hemRight;
+    a.turnElapsed = turnOut.state.elapsed;
+    a.turnDir = turnOut.state.turnDir;
+    a.turnPulse = turnOut.turnPulse;
+    a.turnSkewX = turnOut.turnSkewX;
+    a.turnScaleX = turnOut.turnScaleX;
+    a.turnScaleY = turnOut.turnScaleY;
+    a.visualFacingScale = turnOut.state.torsoRight ? 1 : -1;
+
+    if (
+      turnOut.justFlippedTorso &&
+      isPlayer &&
+      z <= 2 &&
+      speed > 55 &&
+      this.worldTime - this.lastBrakingDustAt > 0.1
+    ) {
+      this.lastBrakingDustAt = this.worldTime;
+      const dustAngle = turnOut.state.turnDir > 0 ? Math.PI : 0;
+      this.particles.burstDirectionalDust(a.x, a.y + 11, dustAngle, 3, '#d4c6aa', 76);
+    }
+
     a.visualPoseArc = pose.poseArc;
     a.isDiving = isPlayer && this.aerialSlamPending;
-
-    // Smooth ground bob blended between breathing and stride bounce
-    const idleBob = Math.sin(this.worldTime * 2.5 + a.x * 0.015) * 1.15;
-    const walkBob = -Math.abs(Math.sin(a.walkPhase)) * 4.2;
-    const targetBob = idleBob * (1 - a.moveBlend) + walkBob * a.moveBlend;
-    const bobRate = 1 - Math.exp(-15 * dt);
-    a.visualBob = (a.visualBob ?? 0) + (targetBob - (a.visualBob ?? 0)) * bobRate;
+    // Unified vertical lift lives in visualOffsetY so tilt, squash, and bob stay perfectly in phase
+    a.visualBob = 0;
   }
 
   private spawnSmearAfterimage(a: ActorEntity, tintColor?: string, life = 0.2): void {
@@ -2272,13 +2315,7 @@ export class JianghuGameLoop {
     if (this.heldKeys.has('KeyS') || this.heldKeys.has('ArrowDown')) my += 1;
     if (this.heldKeys.has('KeyA') || this.heldKeys.has('ArrowLeft')) mx -= 1;
     if (this.heldKeys.has('KeyD') || this.heldKeys.has('ArrowRight')) mx += 1;
-    const hasTouchMove = Math.abs(this.touchMoveX) > 0.01 || Math.abs(this.touchMoveY) > 0.01;
-    const moveDir =
-      mx !== 0 || my !== 0
-        ? normalizeVec(mx, my)
-        : hasTouchMove
-          ? normalizeVec(this.touchMoveX, this.touchMoveY)
-          : { x: 0, y: 0 };
+    const moveDir = resolveMovementInput(mx, my, this.touchMoveX, this.touchMoveY);
 
     // Resolve facing cleanly: track fresh mouse cursor, fall back to movement dir when keyboard-only
     const zoom = this.getCameraZoom();
@@ -2587,9 +2624,9 @@ export class JianghuGameLoop {
         targetVy,
         moveSpeed: effectiveMoveSpeed,
         dt,
-        accelRate: 20,
-        decelRate: 16,
-        turnBoostRate: 30,
+        accelRate: 22,
+        decelRate: 17,
+        turnBoostRate: 32,
       });
       p.vx = step.vx;
       p.vy = step.vy;
@@ -2686,17 +2723,20 @@ export class JianghuGameLoop {
       resolveObstacleCollision(p, obs);
     }
 
-    // Sync walk cycle & subtle rhythmic footstep dust to actual distance moved
+    // Sync walk cycle & footstep dust puffs to actual foot-plant zero-crossings
     const speed = Math.hypot(p.vx, p.vy);
     if (speed > 18 && (p.z ?? 0) <= 1) {
       const distStep = speed * dt;
-      p.walkPhase += distStep * 0.055;
-      p.stepDustAccum = (p.stepDustAccum ?? 0) + distStep;
-      if (p.stepDustAccum >= 64) {
-        p.stepDustAccum = 0;
+      p.walkPhase += distStep * 0.062;
+      const strideSign = Math.sin(p.walkPhase) >= 0 ? 1 : -1;
+      const prevSign = p.lastStrideSign ?? strideSign;
+      p.lastStrideSign = strideSign;
+      if (strideSign !== prevSign && speed > 72) {
         const backAng = Math.atan2(-p.vy, -p.vx);
-        this.particles.burstDirectionalDust(p.x, p.y + 11, backAng, 2, '#cbc0a6', 58);
+        this.particles.burstDirectionalDust(p.x, p.y + 11, backAng, 2, '#cfc2a6', 64);
       }
+    } else {
+      p.lastStrideSign = undefined;
     }
   }
 

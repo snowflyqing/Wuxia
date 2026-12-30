@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeActorCombatPose } from './combatPose';
+import { computeActorCombatPose, computeCastShadowParams } from './combatPose';
 
 function makeBaseInput(overrides: Partial<Parameters<typeof computeActorCombatPose>[0]> = {}) {
   return {
@@ -66,4 +66,27 @@ test('hit flash applies recoil kickback and dive slam adopts overhead pose', () 
   );
   assert.equal(dive.poseArc, 'overhead');
   assert.ok(dive.scaleY > 1.1 && dive.scaleX < 0.9, 'dive slam should stretch vertically');
+});
+
+test('running stride expresses foot-plant squash, lateral sway, and vertical run lean', () => {
+  const plant = computeActorCombatPose(
+    makeBaseInput({ moveBlend: 1, walkPhase: 0, vxRatio: 0, vyRatio: 0.9 })
+  );
+  const peak = computeActorCombatPose(
+    makeBaseInput({ moveBlend: 1, walkPhase: Math.PI * 0.5, vxRatio: 0, vyRatio: 0.9 })
+  );
+  assert.ok(plant.scaleX > peak.scaleX, 'foot plant should squash wider than mid-stride lift');
+  assert.ok(peak.offsetY < plant.offsetY, 'mid-stride should lift higher off ground than plant');
+  assert.ok(Math.abs(peak.offsetX) > 1.5, 'running stride should add subtle lateral hip sway');
+  assert.ok(Math.abs(plant.tilt) > 0.01, 'pure vertical running should keep forward lean energy');
+});
+
+test('computeCastShadowParams projects grounded shadows and fades softly when airborne', () => {
+  const ground = computeCastShadowParams(0, 0, false);
+  const air = computeCastShadowParams(55, 0.2, false);
+  const boss = computeCastShadowParams(0, 0, true);
+  assert.ok(ground.scaleY < 0, 'cast shadow should invert vertically onto floor plane');
+  assert.ok(air.alpha < ground.alpha, 'airborne shadow should fade softly');
+  assert.ok(air.offsetX > ground.offsetX, 'airborne shadow should drift outward diagonally');
+  assert.ok(boss.scaleX > ground.scaleX, 'boss shadow should scale slightly larger');
 });

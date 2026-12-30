@@ -28,6 +28,48 @@ export function normalizeVec(x: number, y: number): Vec2 {
 }
 
 /**
+ * Resolves movement input while preserving analog magnitude on touch joysticks
+ * (gentle thumb pushes walk smoothly instead of snapping to 100% sprint) and
+ * normalizing diagonal keyboard vectors so diagonal running isn't faster.
+ */
+export function resolveMovementInput(
+  kbX: number,
+  kbY: number,
+  touchX: number,
+  touchY: number
+): Vec2 {
+  if (kbX !== 0 || kbY !== 0) {
+    return normalizeVec(kbX, kbY);
+  }
+  const touchLen = Math.hypot(touchX, touchY);
+  if (touchLen <= 0.01) {
+    return { x: 0, y: 0 };
+  }
+  if (touchLen > 1) {
+    return { x: touchX / touchLen, y: touchY / touchLen };
+  }
+  return { x: touchX, y: touchY };
+}
+
+/**
+ * Smoothly pivots facing horizontal scale between -1 (left) and +1 (right)
+ * so illustrated 2D sprites turn with a snappy 2.5D follow-through instead of
+ * popping instantaneously in a single frame.
+ */
+export function stepVisualFacingScale(
+  current: number,
+  facingRight: boolean,
+  dt: number,
+  turnSpeed = 24
+): number {
+  const target = facingRight ? 1 : -1;
+  const blend = 1 - Math.exp(-turnSpeed * dt);
+  const next = current + (target - current) * blend;
+  if (Math.abs(target - next) < 0.015) return target;
+  return clamp(next, -1, 1);
+}
+
+/**
  * Integrates actor velocity with exponential drag so knockback feels heavy,
  * snappy, and frame-rate independent.
  */

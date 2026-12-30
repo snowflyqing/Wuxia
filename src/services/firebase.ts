@@ -27,7 +27,7 @@ function createFirestore(): Firestore {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
+        experimentalAutoDetectLongPolling: true,
       },
       databaseId
     );
@@ -94,6 +94,7 @@ let connectionTested = false;
 
 export async function testConnection(): Promise<void> {
   if (connectionTested) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   connectionTested = true;
 
   try {

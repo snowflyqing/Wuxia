@@ -10,9 +10,11 @@ import {
   isTargetInBladeArc,
   resolveActorPairCollision,
   resolveArenaBounds,
+  resolveMovementInput,
   resolveObstacleCollision,
   stepLocomotionVelocity,
   stepVerticalArc,
+  stepVisualFacingScale,
 } from './physics';
 
 test('applyImpulse scales knockback by inverse mass', () => {
@@ -150,4 +152,28 @@ test('computeHarmonicCameraShake is deterministic and gently bounded on desktop 
   assert.deepEqual(hitA, hitB);
   assert.ok(Math.abs(hitA.x) <= 5.21);
   assert.ok(Math.abs(hitA.y) <= 4.1);
+});
+
+test('resolveMovementInput preserves analog touch joystick magnitude and normalizes keyboard diagonals', () => {
+  const diag = resolveMovementInput(1, 1, 0, 0);
+  assert.ok(Math.abs(Math.hypot(diag.x, diag.y) - 1) < 1e-6);
+
+  const gentle = resolveMovementInput(0, 0, 0.35, 0);
+  assert.ok(Math.abs(gentle.x - 0.35) < 1e-6);
+  assert.equal(gentle.y, 0);
+
+  const over = resolveMovementInput(0, 0, 1.2, 0.9);
+  assert.ok(Math.abs(Math.hypot(over.x, over.y) - 1) < 1e-6);
+
+  assert.deepEqual(resolveMovementInput(0, 0, 0, 0), { x: 0, y: 0 });
+});
+
+test('stepVisualFacingScale smoothly pivots left/right instead of snapping instantaneously', () => {
+  const mid = stepVisualFacingScale(1, false, 0.03, 24);
+  assert.ok(mid < 1 && mid > -1, 'expected intermediate pivot scale mid-turn');
+  let cur = 1;
+  for (let i = 0; i < 20; i++) {
+    cur = stepVisualFacingScale(cur, false, 0.016, 24);
+  }
+  assert.equal(cur, -1);
 });

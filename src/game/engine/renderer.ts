@@ -20,11 +20,15 @@ import {
   preloadArenaBackdrop,
 } from './arenaBackdrops';
 import {
+  drawArticulatedWuxiaSprite,
+  drawWuxiaCastShadow,
   drawWuxiaCharacterSprite,
   preloadSectSprites,
   preloadSpritesForKeys,
   WUXIA_SPRITE_ASSETS,
 } from './wuxiaSprites';
+import { computeActorRigPose, type WeaponVisualKind } from './actorRig';
+import { computeCastShadowParams } from './combatPose';
 import { computeQiyuCompassPosition } from './qiyuCompass';
 import {
   drawBreakableProps,
@@ -235,7 +239,7 @@ export function renderGameFrame(
     const rp = s.remotePlayers[i];
     drawables.push({
       y: rp.y,
-      draw: () => drawActor(ctx, rp, s.time, false),
+      draw: () => drawActor(ctx, rp, s.time, false, s.arena),
     });
   }
 
@@ -243,13 +247,13 @@ export function renderGameFrame(
     const e = s.enemies[i];
     drawables.push({
       y: e.y,
-      draw: () => drawActor(ctx, e, s.time, false),
+      draw: () => drawActor(ctx, e, s.time, false, s.arena),
     });
   }
 
   drawables.push({
     y: s.player.y,
-    draw: () => drawActor(ctx, s.player, s.time, true),
+    draw: () => drawActor(ctx, s.player, s.time, true, s.arena),
   });
 
   drawables.sort((a, b) => a.y - b.y);
@@ -1043,7 +1047,8 @@ function drawActor(
   ctx: CanvasRenderingContext2D,
   a: ActorEntity,
   time: number,
-  isSelf: boolean
+  isSelf: boolean,
+  arena: ArenaTheme
 ): void {
   ctx.save();
 
@@ -1071,21 +1076,23 @@ function drawActor(
 
   ctx.translate(a.x, a.y);
 
-  // Subtle aura ring for self (plus pulsing golden riposte-ready ring after perfect parry!)
+  // Perspective-projected 2.5D ground aura rings (hug stone floor instead of flat sticker circles)
   if (isSelf) {
     const riposteReady = a.parrySuccessTimer > 0;
     ctx.save();
+    ctx.translate(0, 10);
+    ctx.scale(1, 0.54);
     ctx.strokeStyle =
       a.phase === 'parry' || riposteReady
-        ? 'rgba(255, 224, 132, 0.95)'
-        : 'rgba(83, 181, 151, 0.55)';
-    ctx.lineWidth = a.phase === 'parry' ? 4 : riposteReady ? 3.2 : 2;
+        ? 'rgba(255, 224, 132, 0.9)'
+        : 'rgba(83, 181, 151, 0.48)';
+    ctx.lineWidth = a.phase === 'parry' ? 4.2 : riposteReady ? 3.4 : 2.1;
     const pulsePad = riposteReady ? Math.sin(time * 16) * 2.5 : 0;
     ctx.beginPath();
     ctx.arc(
       0,
-      4,
-      a.radius + (a.phase === 'parry' ? 12 : riposteReady ? 10.5 + pulsePad : 7),
+      0,
+      a.radius + (a.phase === 'parry' ? 13 : riposteReady ? 11.5 + pulsePad : 8),
       0,
       Math.PI * 2
     );
@@ -1093,80 +1100,161 @@ function drawActor(
     ctx.restore();
   } else if (a.archetype === 'elder_boss' && a.bossEnraged && !a.dead) {
     ctx.save();
+    ctx.translate(0, 10);
+    ctx.scale(1, 0.54);
     ctx.strokeStyle = a.colorAccent;
-    ctx.globalAlpha = 0.55 + Math.sin(time * 8) * 0.25;
-    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.52 + Math.sin(time * 8) * 0.22;
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
-    ctx.arc(0, 4, a.radius + 11 + Math.sin(time * 6) * 2.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, a.radius + 12 + Math.sin(time * 6) * 2.5, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   } else if ((a.counterFlashTimer ?? 0) > 0 && !a.dead) {
     ctx.save();
+    ctx.translate(0, 10);
+    ctx.scale(1, 0.54);
     ctx.strokeStyle = '#ffd978';
-    ctx.globalAlpha = 0.72 + Math.sin(time * 24) * 0.25;
+    ctx.globalAlpha = 0.72 + Math.sin(time * 24) * 0.22;
     ctx.lineWidth = 4;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    ctx.arc(0, 4, a.radius + 14, 0, Math.PI * 2);
+    ctx.arc(0, 0, a.radius + 15, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
   } else if ((a.burnTimer ?? 0) > 0 && !a.dead) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(244, 118, 42, 0.75)';
-    ctx.lineWidth = 2.5;
+    ctx.translate(0, 10);
+    ctx.scale(1, 0.54);
+    ctx.strokeStyle = 'rgba(244, 118, 42, 0.72)';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.arc(0, 4, a.radius + 6 + Math.sin(time * 18) * 1.8, 0, Math.PI * 2);
+    ctx.arc(0, 0, a.radius + 7 + Math.sin(time * 18) * 1.8, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   } else if ((a.slowTimer ?? 0) > 0 && !a.dead) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(103, 212, 179, 0.8)';
-    ctx.lineWidth = 2.5;
+    ctx.translate(0, 10);
+    ctx.scale(1, 0.54);
+    ctx.strokeStyle = 'rgba(103, 212, 179, 0.75)';
+    ctx.lineWidth = 2.6;
     ctx.setLineDash([5, 5]);
     ctx.beginPath();
-    ctx.arc(0, 4, a.radius + 7, 0, Math.PI * 2);
+    ctx.arc(0, 0, a.radius + 8, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
   }
 
-  // Soft radial ambient occlusion + subtle directional ground shadow (grounds pixel sprites cleanly on painted stone)
+  // Three-layer grounding shadow: projected silhouette + soft AO pool + tight sole contact crease
+  const spriteKey = resolveActorSpriteKey(a);
+  const facingRight = Math.cos(a.facing) >= 0;
   const elev = Math.max(0, a.z ?? 0);
   const shadowScale = Math.max(0.46, 1 - elev * 0.0082);
-  const shadowAlpha = Math.max(0.18, 0.62 * (1 - elev * 0.0075));
+  const shadowAlpha = Math.max(0.18, 0.64 * (1 - elev * 0.0075));
   const actorAo = getRadialGlowSprite('actor_ao_soft', 128, [
-    [0, 'rgba(6, 10, 10, 0.82)'],
-    [0.48, 'rgba(8, 12, 12, 0.42)'],
+    [0, 'rgba(6, 10, 10, 0.86)'],
+    [0.48, 'rgba(8, 12, 12, 0.44)'],
     [1, 'rgba(8, 12, 12, 0)'],
   ]);
+
+  if (!a.dead) {
+    const castParams = computeCastShadowParams(
+      elev,
+      a.visualTilt ?? 0,
+      a.archetype === 'elder_boss'
+    );
+    const shadowRight = a.turnTorsoRight ?? facingRight;
+    drawWuxiaCastShadow(ctx, spriteKey, {
+      x: castParams.offsetX + (a.visualOffsetX ?? 0) * 0.4,
+      y: castParams.offsetY,
+      facingRight: shadowRight,
+      scaleX: castParams.scaleX * (a.turnScaleX ?? 1),
+      scaleY: castParams.scaleY,
+      skewX: castParams.skewX + (a.turnSkewX ?? 0) * 0.5,
+      alpha: castParams.alpha,
+      shadowColor: arena.borderInk || '#0d1312',
+    });
+  }
+
   ctx.save();
   ctx.globalAlpha *= shadowAlpha;
   ctx.drawImage(
     actorAo,
-    -a.radius * 1.48 * shadowScale - 3,
-    12 - a.radius * 0.64 * shadowScale,
+    -a.radius * 1.48 * shadowScale - 2,
+    12 - a.radius * 0.6 * shadowScale,
     a.radius * 2.96 * shadowScale,
-    a.radius * 1.28 * shadowScale
+    a.radius * 1.2 * shadowScale
   );
   ctx.restore();
 
+  // Tight dark boot-contact occlusion crease right beneath the stance
+  if (elev < 14 && !a.dead) {
+    const contactAlpha = 0.56 * (1 - elev / 14);
+    ctx.save();
+    ctx.globalAlpha *= contactAlpha;
+    ctx.fillStyle = '#070b0a';
+    ctx.beginPath();
+    ctx.ellipse((a.visualOffsetX ?? 0) * 0.5, 11.5, a.radius * 0.68, a.radius * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   // Squash-and-stretch + elevation + blended stride bob + dynamic lean tilt + KO topple
-  const isMoving = Math.hypot(a.vx, a.vy) > 18;
+  const speedNow = Math.hypot(a.vx, a.vy);
+  const isMoving = speedNow > 18;
   const walkFrame: 0 | 1 = isMoving && Math.sin(a.walkPhase) >= 0 ? 1 : 0;
   const bob =
-    a.visualBob !== undefined
-      ? a.visualBob
-      : isMoving
-        ? Math.abs(Math.sin(a.walkPhase)) * -3.5
-        : Math.sin(time * 2.5 + a.x) * 1.1;
+    a.visualOffsetY !== undefined
+      ? 0
+      : a.visualBob !== undefined
+        ? a.visualBob
+        : isMoving
+          ? Math.abs(Math.sin(a.walkPhase)) * -3.5
+          : Math.sin(time * 2.5 + a.x) * 1.1;
   const poseOffsetX = a.visualOffsetX ?? 0;
   const poseOffsetY = a.visualOffsetY ?? 0;
+
+  // Subtle flowing ink/robe movement wisps behind briskly moving characters
+  if (!a.dead && speedNow > 90 && elev <= 12) {
+    const moveAng = Math.atan2(a.vy, a.vx);
+    const tailLen = Math.min(28, 10 + (speedNow - 90) * 0.09);
+    const backX = -Math.cos(moveAng);
+    const backY = -Math.sin(moveAng);
+    const perpX = -backY;
+    const perpY = backX;
+    const flutter = Math.sin(time * 16 + a.walkPhase * 1.4) * 3.5;
+    ctx.save();
+    ctx.strokeStyle = a.isPlayer ? 'rgba(232, 224, 200, 0.28)' : 'rgba(205, 194, 174, 0.16)';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = a.isPlayer ? 2.1 : 1.4;
+    ctx.beginPath();
+    ctx.moveTo(perpX * 8, -14 + perpY * 4);
+    ctx.quadraticCurveTo(
+      backX * tailLen * 0.55 + perpX * (9 + flutter * 0.6),
+      -10 + backY * tailLen * 0.45,
+      backX * tailLen + perpX * (6 + flutter),
+      -4 + backY * tailLen * 0.65
+    );
+    ctx.moveTo(-perpX * 7, -6 - perpY * 3);
+    ctx.quadraticCurveTo(
+      backX * tailLen * 0.45 - perpX * (8 - flutter * 0.5),
+      -2 + backY * tailLen * 0.35,
+      backX * tailLen * 0.85 - perpX * (5 - flutter),
+      4 + backY * tailLen * 0.55
+    );
+    ctx.stroke();
+    ctx.restore();
+  }
+
   ctx.translate(poseOffsetX, bob + poseOffsetY - elev);
   if (a.dead) {
     ctx.rotate((1 - deathAlpha) * 1.4);
   }
-  ctx.scale(a.squashX, a.squashY);
+  ctx.scale(
+    a.squashX * (a.visualScaleX ?? 1),
+    a.squashY * (a.visualScaleY ?? 1)
+  );
 
   // Parry shield aura arc
   if (a.phase === 'parry') {
@@ -1180,9 +1268,7 @@ function drawActor(
     ctx.restore();
   }
 
-  // Primary AI-illustrated wuxia character sprite (with pixel-sprite fallback during decode)
-  const spriteKey = resolveActorSpriteKey(a);
-  const facingRight = Math.cos(a.facing) >= 0;
+  // Primary illustrated wuxia character sprite (with pixel-sprite fallback during decode)
   const dirSign = facingRight ? 1 : -1;
   let tilt = a.visualTilt;
   if (tilt === undefined) {
@@ -1225,13 +1311,55 @@ function drawActor(
     ctx.restore();
   }
 
-  const drewArt = drawWuxiaCharacterSprite(ctx, spriteKey, {
-    x: 0,
-    y: 12,
+  const phaseTotal = Math.max(0.05, a.visualPhaseTotal ?? 0.14);
+  const phaseProgress =
+    a.phase === 'idle' ? 0 : Math.max(0, Math.min(1, 1 - a.phaseTimer / phaseTotal));
+  const refSpeed = isSelf ? 260 : 210;
+  const weaponKind: WeaponVisualKind =
+    spriteKey === 'sect_gaibang'
+      ? 'staff'
+      : spriteKey.includes('charger') || a.archetype === 'elder_boss'
+        ? 'sabre'
+        : 'sword';
+  const rig = computeActorRigPose({
+    phase: a.phase,
+    phaseProgress,
+    comboStep: a.comboStep,
     facingRight,
+    speedRatio: speedNow / refSpeed,
+    vxRatio: Math.max(-1, Math.min(1, a.vx / (refSpeed * 1.25))),
+    vyRatio: Math.max(-1, Math.min(1, a.vy / (refSpeed * 1.25))),
+    walkPhase: a.walkPhase,
+    moveBlend: a.moveBlend ?? (isMoving ? 1 : 0),
+    isDashing: (a.dashTimer ?? 0) > 0,
+    isAirborne: elev > 2.5,
+    isDiving: Boolean(a.isDiving),
+    worldTime: time,
+    seedOffset: a.x * 0.017 + (a.isPlayer ? 0 : 1.7),
+    hitFlashActive: a.hitFlashTimer > 0,
+    isPlayer: Boolean(a.isPlayer),
+    isBoss: a.archetype === 'elder_boss',
+  });
+
+  const headRight = a.turnHeadRight ?? facingRight;
+  const torsoRight = a.turnTorsoRight ?? facingRight;
+  const hemRight = a.turnHemRight ?? facingRight;
+  const drewArt = drawArticulatedWuxiaSprite(ctx, spriteKey, rig, {
+    facingRight: torsoRight,
+    headFacingRight: headRight,
+    torsoFacingRight: torsoRight,
+    hemFacingRight: hemRight,
+    turnPulse: a.turnPulse ?? 0,
+    turnSkewX: a.turnSkewX ?? 0,
+    turnScaleX: a.turnScaleX ?? 1,
+    turnScaleY: a.turnScaleY ?? 1,
+    turnDir: a.turnDir,
     flashWhite: a.hitFlashTimer > 0,
-    tilt,
-    skewX: a.visualSkewX ?? 0,
+    ambientTint: arena.mistColor || arena.tileA,
+    ambientAlpha: isSelf ? 0.14 : 0.2,
+    weaponKind,
+    bladeColor: a.bladeColor,
+    accentColor: a.colorAccent,
   });
 
   // Tapered calligraphic motion smear during active strike frames

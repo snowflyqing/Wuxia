@@ -9,6 +9,7 @@ export interface CombatPoseInput {
   facingRight: boolean;
   speedRatio: number; // 0..1+ normalized horizontal speed
   vxRatio: number; // -1..1 signed vx / moveSpeed
+  vyRatio?: number; // -1..1 signed vy / moveSpeed
   walkPhase: number;
   moveBlend: number; // 0 idle .. 1 full run
   z: number; // 2.5D vertical height
@@ -54,25 +55,42 @@ export function computeActorCombatPose(input: CombatPoseInput): CombatPoseResult
   const p = clamp(input.phaseProgress, 0, 1);
   const weight = input.isBoss ? 1.15 : 1.0;
 
-  let tilt = input.vxRatio * 0.13 + Math.sin(input.walkPhase) * 0.048 * input.moveBlend;
-  let skewX = -input.vxRatio * 0.12 - Math.sin(input.walkPhase) * 0.03 * input.moveBlend;
+  const vyRatio = clamp(input.vyRatio ?? 0, -1, 1);
+  const strideSin = Math.sin(input.walkPhase);
+  const strideCos = Math.cos(input.walkPhase);
+  // Organic stride lift: crisp ground plant, buoyant mid-stride hang
+  const gaitLift = Math.pow(Math.abs(strideSin), 0.78);
+
+  let tilt =
+    input.vxRatio * 0.145 +
+    vyRatio * 0.032 * dir +
+    strideSin * 0.068 * input.moveBlend;
+  let skewX =
+    -input.vxRatio * 0.135 -
+    vyRatio * 0.028 * dir -
+    strideCos * 0.042 * input.moveBlend;
   let offsetX = 0;
   let offsetY = 0;
   let scaleX = 1;
   let scaleY = 1;
   let poseArc: CombatPoseArc = 'none';
 
-  // Idle martial breathing vs crisp running stance
+  // Idle martial breathing vs crisp, grounded light-footwork running stance
   const idleBreath = Math.sin(input.worldTime * 3.1 + input.seedOffset);
-  scaleY += idleBreath * 0.018 * (1 - input.moveBlend);
-  scaleX -= idleBreath * 0.012 * (1 - input.moveBlend);
+  scaleY += idleBreath * 0.022 * (1 - input.moveBlend);
+  scaleX -= idleBreath * 0.014 * (1 - input.moveBlend);
+  offsetY += idleBreath * 1.15 * (1 - input.moveBlend);
 
-  if (input.moveBlend > 0.05 && input.phase === 'idle') {
-    const stride = Math.sin(input.walkPhase);
-    offsetY -= Math.abs(stride) * 2.2 * input.moveBlend;
-    // Slight athletic squash when foot plants
-    scaleX += Math.abs(stride) * 0.045 * input.moveBlend;
-    scaleY -= Math.abs(stride) * 0.038 * input.moveBlend;
+  if (input.moveBlend > 0.04 && input.phase === 'idle') {
+    const m = input.moveBlend;
+    // Slight forward lean energy even on pure north/south running
+    const forwardPress = Math.max(0, Math.abs(vyRatio)) * 0.045;
+    offsetX += strideSin * 2.4 * m;
+    offsetY -= gaitLift * 5.6 * m - Math.max(0, vyRatio) * 1.4 * m;
+    // Athletic foot-plant compression (lowest lift = widest/shortest) vs airborne stretch
+    const plantFactor = 1 - gaitLift;
+    scaleX += (plantFactor * 0.07 - gaitLift * 0.035 + forwardPress * 0.4) * m;
+    scaleY += (gaitLift * 0.055 - plantFactor * 0.055 - forwardPress * 0.35) * m;
   }
 
   // Airborne Qinggong & dive-slam posture
@@ -173,5 +191,36 @@ export function computeActorCombatPose(input: CombatPoseInput): CombatPoseResult
     scaleX: clamp(scaleX, 0.72, 1.32),
     scaleY: clamp(scaleY, 0.76, 1.32),
     poseArc,
+  };
+}
+
+export interface CastShadowParams {
+  offsetX: number;
+  offsetY: number;
+  scaleX: number;
+  scaleY: number;
+  skewX: number;
+  alpha: number;
+}
+
+/**
+ * Computes a grounded 2.5D projected silhouette shadow cast diagonally across
+ * the courtyard floor from an upper-left light source, fading softly with jump height.
+ */
+export function computeCastShadowParams(
+  elev: number,
+  tilt = 0,
+  isBoss = false
+): CastShadowParams {
+  const safeElev = Math.max(0, elev);
+  const heightNorm = clamp(safeElev / 110, 0, 1);
+  const baseScale = isBoss ? 1.06 : 1.0;
+  return {
+    offsetX: 3 + safeElev * 0.24,
+    offsetY: 12 + safeElev * 0.04,
+    scaleX: (1.02 - heightNorm * 0.22) * baseScale,
+    scaleY: -(0.34 - heightNorm * 0.09) * baseScale,
+    skewX: clamp(-0.56 - tilt * 0.28, -0.82, -0.25),
+    alpha: Math.max(0.09, 0.3 * (1 - heightNorm * 0.68)),
   };
 }
