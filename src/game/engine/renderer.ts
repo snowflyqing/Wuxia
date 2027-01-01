@@ -224,41 +224,43 @@ export function renderGameFrame(
     ctx.restore();
   }
 
-  // 7. Y-sorted entities (actors + obstacles) for crisp 2.5D depth
-  const drawables: { y: number; draw: () => void }[] = [];
+interface DrawableSlot {
+  y: number;
+  kind: 0 | 1 | 2;
+  obs?: ArenaTheme['obstacles'][number];
+  actor?: ActorEntity;
+}
+
+const pooledDrawables: DrawableSlot[] = [];
+
+  // 7. Y-sorted entities (actors + obstacles) for crisp 2.5D depth (zero closure allocations)
+  pooledDrawables.length = 0;
 
   for (let i = 0; i < s.obstacles.length; i++) {
     const obs = s.obstacles[i];
-    drawables.push({
-      y: obs.y,
-      draw: () => drawObstacle(ctx, obs, s.arena, s.time),
-    });
+    pooledDrawables.push({ y: obs.y, kind: 0, obs });
   }
 
   for (let i = 0; i < s.remotePlayers.length; i++) {
     const rp = s.remotePlayers[i];
-    drawables.push({
-      y: rp.y,
-      draw: () => drawActor(ctx, rp, s.time, false, s.arena),
-    });
+    pooledDrawables.push({ y: rp.y, kind: 1, actor: rp });
   }
 
   for (let i = 0; i < s.enemies.length; i++) {
     const e = s.enemies[i];
-    drawables.push({
-      y: e.y,
-      draw: () => drawActor(ctx, e, s.time, false, s.arena),
-    });
+    pooledDrawables.push({ y: e.y, kind: 1, actor: e });
   }
 
-  drawables.push({
-    y: s.player.y,
-    draw: () => drawActor(ctx, s.player, s.time, true, s.arena),
-  });
+  pooledDrawables.push({ y: s.player.y, kind: 2, actor: s.player });
 
-  drawables.sort((a, b) => a.y - b.y);
-  for (let i = 0; i < drawables.length; i++) {
-    drawables[i].draw();
+  pooledDrawables.sort((a, b) => a.y - b.y);
+  for (let i = 0; i < pooledDrawables.length; i++) {
+    const d = pooledDrawables[i];
+    if (d.kind === 0) {
+      drawObstacle(ctx, d.obs!, s.arena, s.time);
+    } else {
+      drawActor(ctx, d.actor!, s.time, d.kind === 2, s.arena);
+    }
   }
 
   // 8. Projectiles (darts & sword qi waves)
@@ -1974,6 +1976,35 @@ function getVignetteCanvas(width: number, height: number, rainMood: boolean): HT
   return c;
 }
 
+let cachedLowHpCanvas: HTMLCanvasElement | null = null;
+let cachedLowHpKey = '';
+
+function getLowHpWarnCanvas(width: number, height: number): HTMLCanvasElement {
+  const key = `${width}x${height}`;
+  if (cachedLowHpCanvas && cachedLowHpKey === key) return cachedLowHpCanvas;
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  const gctx = c.getContext('2d');
+  if (gctx) {
+    const warn = gctx.createRadialGradient(
+      width * 0.5,
+      height * 0.5,
+      Math.min(width, height) * 0.28,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.65
+    );
+    warn.addColorStop(0, 'rgba(185, 56, 44, 0)');
+    warn.addColorStop(1, 'rgba(185, 56, 44, 1)');
+    gctx.fillStyle = warn;
+    gctx.fillRect(0, 0, width, height);
+  }
+  cachedLowHpCanvas = c;
+  cachedLowHpKey = key;
+  return c;
+}
+
 function drawScreenAtmosphere(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -1986,21 +2017,13 @@ function drawScreenAtmosphere(
   // Cached subtle ink vignette framing the arena
   ctx.drawImage(getVignetteCanvas(width, height, s.rainMood), 0, 0);
 
-  // Critical low HP cinnabar edge warning
+  // Critical low HP cinnabar edge warning (cached gradient blit)
   if (s.player.hp > 0 && s.player.hp / s.player.maxHp < 0.3) {
     const pulse = 0.28 + Math.sin(s.time * 7) * 0.14;
-    const warn = ctx.createRadialGradient(
-      width * 0.5,
-      height * 0.5,
-      Math.min(width, height) * 0.28,
-      width * 0.5,
-      height * 0.5,
-      Math.max(width, height) * 0.65
-    );
-    warn.addColorStop(0, 'rgba(185, 56, 44, 0)');
-    warn.addColorStop(1, `rgba(185, 56, 44, ${pulse})`);
-    ctx.fillStyle = warn;
-    ctx.fillRect(0, 0, width, height);
+    const prevAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = prevAlpha * pulse;
+    ctx.drawImage(getLowHpWarnCanvas(width, height), 0, 0);
+    ctx.globalAlpha = prevAlpha;
   }
 
   // Optional Jianghu Night Rain MOD streaks

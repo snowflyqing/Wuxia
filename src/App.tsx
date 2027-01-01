@@ -204,7 +204,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#161f1d]">
+    <div className="relative h-full w-full overflow-hidden bg-[#0e1d30]">
       <RuntimeNotices />
       {/* Isolated full-viewport game canvas mount */}
       <canvas

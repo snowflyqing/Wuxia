@@ -1,4 +1,4 @@
-const CACHE_NAME = 'blade-shadow-v11';
+const CACHE_NAME = 'blade-shadow-v13';
 const STATIC_ASSETS = [
   '/',
   '/manifest.json',

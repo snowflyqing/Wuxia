@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { drawPixelSprite, resolveSectSpriteKey } from '../game/engine/pixelSprites';
 import {
   drawWuxiaCharacterSprite,
@@ -12,7 +12,7 @@ interface SectPixelPortraitProps {
   size?: number;
 }
 
-export function SectPixelPortrait({ sectId, size = 38 }: SectPixelPortraitProps) {
+export const SectPixelPortrait = memo(function SectPixelPortrait({ sectId, size = 38 }: SectPixelPortraitProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [tick, setTick] = useState(0);
 
@@ -56,4 +56,4 @@ export function SectPixelPortrait({ sectId, size = 38 }: SectPixelPortraitProps)
       className="shrink-0"
     />
   );
-}
+});

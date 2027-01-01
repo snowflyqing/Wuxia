@@ -32,18 +32,18 @@ export function QuestModal({ hud, onClaim, onClose }: QuestModalProps) {
   return (
     <div
       className="fixed inset-0 z-30 flex items-center justify-center p-4 landscape-phone:p-2"
-      style={{ backgroundColor: 'rgba(12, 18, 17, 0.80)' }}
+      style={{ backgroundColor: 'rgba(10, 21, 36, 0.82)' }}
       role="dialog"
       aria-modal="true"
       aria-label="主线任务与江湖悬赏"
     >
-      <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[95dvh]">
-        <div className="flex shrink-0 items-center justify-between border-b border-[#cfa041]/25 px-5 py-3.5 landscape-phone:px-4 landscape-phone:py-2">
+      <div className="flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden border-2 border-[#c9a227]/65 bg-[#102238] text-[#f2e8d5] shadow-2xl landscape-phone:max-h-[95dvh]">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#c9a227]/30 px-5 py-3.5 landscape-phone:px-4 landscape-phone:py-2">
           <div>
-            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e8bd63] landscape-phone:text-base">
+            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e2be4c] landscape-phone:text-base">
               江湖传记 · 主线与悬赏
             </h2>
-            <p className="tabular-nums text-xs text-[#b7c2be] landscape-phone:text-[11px]">
+            <p className="tabular-nums text-xs text-[#b8c7d9] landscape-phone:text-[11px]">
               {sect.name}声望 {hud.sectRep} · 银两 {hud.silver} · 修为 {hud.xp}
             </p>
           </div>
@@ -51,7 +51,7 @@ export function QuestModal({ hud, onClaim, onClose }: QuestModalProps) {
             type="button"
             aria-label="关闭任务面板"
             onClick={onClose}
-            className="flex h-8 w-8 cursor-pointer items-center justify-center border border-[#cfa041]/35 text-[#f2ebdc] hover:bg-[#243330]"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center border border-[#c9a227]/45 text-[#f2e8d5] hover:bg-[#1b3a5c]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -59,7 +59,7 @@ export function QuestModal({ hud, onClaim, onClose }: QuestModalProps) {
 
         {/* Tab Bar */}
         <div
-          className="flex shrink-0 items-center gap-1 border-b border-[#cfa041]/20 bg-[#131b1a] px-5 pt-2 landscape-phone:px-4 landscape-phone:pt-1.5"
+          className="flex shrink-0 items-center gap-1 border-b border-[#c9a227]/25 bg-[#0b1827] px-5 pt-2 landscape-phone:px-4 landscape-phone:pt-1.5"
           role="tablist"
           aria-label="任务分类"
         >
@@ -70,8 +70,8 @@ export function QuestModal({ hud, onClaim, onClose }: QuestModalProps) {
             onClick={() => setTab('story')}
             className={`relative flex cursor-pointer items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-bold transition-colors landscape-phone:py-1.5 ${
               tab === 'story'
-                ? 'border-[#e8bd63] text-[#e8bd63]'
-                : 'border-transparent text-[#9fb0ab] hover:text-[#f2ebdc]'
+                ? 'border-[#e2be4c] text-[#e2be4c]'
+                : 'border-transparent text-[#9ab0c7] hover:text-[#f2e8d5]'
             }`}
           >
             <ScrollText className="h-3.5 w-3.5" aria-hidden="true" />

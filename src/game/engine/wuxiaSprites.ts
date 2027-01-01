@@ -1,5 +1,4 @@
 import { ActorRigPose, WeaponVisualKind } from './actorRig';
-import { LEG_SLICE_START_FRAC, detectLegSplitFromAlpha } from './legArticulation';
 import { PixelSpriteKey } from './pixelSprites';
 
 export interface SpriteAssetSpec {
@@ -14,59 +13,59 @@ export interface SpriteAssetSpec {
 export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   sect_huashan: {
     key: 'sect_huashan',
-    src: '/src/assets/images/hero_huashan_wuxia_1798073984746.webp',
+    src: '/src/assets/images/hero_huashan_painterly_1798691495976.webp',
     crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
-    worldHeight: 84,
+    worldHeight: 86,
     anchorY: 0.88,
-    defaultFacesRight: true,
+    defaultFacesRight: false,
   },
   sect_wudang: {
     key: 'sect_wudang',
-    src: '/src/assets/images/hero_wudang_wuxia_1798073984628.webp',
-    crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
-    worldHeight: 84,
-    anchorY: 0.88,
-    defaultFacesRight: true,
-  },
-  sect_gaibang: {
-    key: 'sect_gaibang',
-    src: '/src/assets/images/hero_gaibang_wuxia_1798073984434.webp',
-    crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
-    worldHeight: 84,
-    anchorY: 0.88,
-    defaultFacesRight: true,
-  },
-  sect_emei: {
-    key: 'sect_emei',
-    src: '/src/assets/images/hero_emei_wuxia_1798073986988.webp',
+    src: '/src/assets/images/hero_wudang_painterly_1798691495556.webp',
     crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
     worldHeight: 86,
     anchorY: 0.88,
     defaultFacesRight: true,
   },
-  enemy_bandit: {
-    key: 'enemy_bandit',
-    src: '/src/assets/images/enemies_wuxia_lineup_1798073987340.webp',
-    crop: { x: 0.0, y: 0.05, w: 0.34, h: 0.9 },
-    worldHeight: 78,
+  sect_gaibang: {
+    key: 'sect_gaibang',
+    src: '/src/assets/images/hero_gaibang_painterly_1798691496099.webp',
+    crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
+    worldHeight: 86,
+    anchorY: 0.88,
+    defaultFacesRight: false,
+  },
+  sect_emei: {
+    key: 'sect_emei',
+    src: '/src/assets/images/hero_emei_painterly_1798691497683.webp',
+    crop: { x: 0.02, y: 0.02, w: 0.96, h: 0.96 },
+    worldHeight: 88,
     anchorY: 0.88,
     defaultFacesRight: true,
   },
+  enemy_bandit: {
+    key: 'enemy_bandit',
+    src: '/src/assets/images/enemies_ukiyoe_lineup_1798691497103.webp',
+    crop: { x: 0.02, y: 0.02, w: 0.31, h: 0.96 },
+    worldHeight: 80,
+    anchorY: 0.88,
+    defaultFacesRight: false,
+  },
   enemy_assassin: {
     key: 'enemy_assassin',
-    src: '/src/assets/images/enemies_wuxia_lineup_1798073987340.webp',
-    crop: { x: 0.34, y: 0.05, w: 0.33, h: 0.9 },
-    worldHeight: 78,
+    src: '/src/assets/images/enemies_ukiyoe_lineup_1798691497103.webp',
+    crop: { x: 0.34, y: 0.02, w: 0.30, h: 0.96 },
+    worldHeight: 80,
     anchorY: 0.88,
     defaultFacesRight: true,
   },
   enemy_charger: {
     key: 'enemy_charger',
-    src: '/src/assets/images/enemies_wuxia_lineup_1798073987340.webp',
-    crop: { x: 0.67, y: 0.05, w: 0.33, h: 0.9 },
+    src: '/src/assets/images/enemies_ukiyoe_lineup_1798691497103.webp',
+    crop: { x: 0.65, y: 0.02, w: 0.34, h: 0.96 },
     worldHeight: 92,
     anchorY: 0.88,
-    defaultFacesRight: true,
+    defaultFacesRight: false,
   },
   // Chapter 2: 绯樱渡口
   enemy_peach_bandit: {
@@ -339,98 +338,11 @@ export const WUXIA_SPRITE_ASSETS: Record<PixelSpriteKey, SpriteAssetSpec> = {
   },
 };
 
-export interface ArticulatedSpriteSlice {
-  canvas: HTMLCanvasElement;
-  yFracStart: number;
-  yFracEnd: number;
-}
-
 export interface PreparedWuxiaSprite {
   canvas: HTMLCanvasElement;
   flashCanvas: HTMLCanvasElement;
   width: number;
   height: number;
-  slices: {
-    head: ArticulatedSpriteSlice;
-    torso: ArticulatedSpriteSlice;
-    hem: ArticulatedSpriteSlice;
-    upperHem: ArticulatedSpriteSlice;
-    leftLeg: (ArticulatedSpriteSlice & { pivotXFrac: number }) | null;
-    rightLeg: (ArticulatedSpriteSlice & { pivotXFrac: number }) | null;
-  };
-}
-
-function makeFeatheredSlice(
-  src: HTMLCanvasElement,
-  yFracStart: number,
-  yFracEnd: number,
-  featherTop: boolean,
-  featherBottom: boolean
-): ArticulatedSpriteSlice {
-  const w = src.width;
-  const h = src.height;
-  const sy = Math.max(0, Math.floor(h * yFracStart));
-  const ey = Math.min(h, Math.ceil(h * yFracEnd));
-  const sh = Math.max(1, ey - sy);
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = sh;
-  const ctx = c.getContext('2d');
-  if (ctx) {
-    ctx.drawImage(src, 0, sy, w, sh, 0, 0, w, sh);
-    if (featherTop || featherBottom) {
-      ctx.globalCompositeOperation = 'destination-in';
-      const grad = ctx.createLinearGradient(0, 0, 0, sh);
-      const topStop = featherTop ? Math.min(0.24, 12 / sh) : 0;
-      const botStop = featherBottom ? Math.min(0.24, 12 / sh) : 0;
-      grad.addColorStop(0, featherTop ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,1)');
-      if (topStop > 0) grad.addColorStop(topStop, 'rgba(0,0,0,1)');
-      if (botStop > 0) grad.addColorStop(1 - botStop, 'rgba(0,0,0,1)');
-      grad.addColorStop(1, featherBottom ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,1)');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, w, sh);
-    }
-  }
-  return { canvas: c, yFracStart: sy / h, yFracEnd: ey / h };
-}
-
-function makeFeatheredLegSlice(
-  src: HTMLCanvasElement,
-  yFracStart: number,
-  splitX: number,
-  side: 'left' | 'right',
-  pivotXFrac: number
-): ArticulatedSpriteSlice & { pivotXFrac: number } {
-  const base = makeFeatheredSlice(src, yFracStart, 1.0, true, false);
-  const c = base.canvas;
-  const w = c.width;
-  const h = c.height;
-  const ctx = c.getContext('2d');
-  if (ctx) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'destination-in';
-    const mask = ctx.createLinearGradient(0, 0, w, 0);
-    const fadePx = 3;
-    if (side === 'left') {
-      const solidEnd = Math.max(0, Math.min(1, (splitX - fadePx) / w));
-      const cutEnd = Math.max(solidEnd, Math.min(1, (splitX + 1) / w));
-      mask.addColorStop(0, 'rgba(0,0,0,1)');
-      mask.addColorStop(solidEnd, 'rgba(0,0,0,1)');
-      mask.addColorStop(cutEnd, 'rgba(0,0,0,0)');
-      mask.addColorStop(1, 'rgba(0,0,0,0)');
-    } else {
-      const cutStart = Math.max(0, Math.min(1, (splitX - 1) / w));
-      const solidStart = Math.max(cutStart, Math.min(1, (splitX + fadePx) / w));
-      mask.addColorStop(0, 'rgba(0,0,0,0)');
-      mask.addColorStop(cutStart, 'rgba(0,0,0,0)');
-      mask.addColorStop(solidStart, 'rgba(0,0,0,1)');
-      mask.addColorStop(1, 'rgba(0,0,0,1)');
-    }
-    ctx.fillStyle = mask;
-    ctx.fillRect(0, 0, w, h);
-    ctx.restore();
-  }
-  return { ...base, pivotXFrac };
 }
 
 const imagePromiseCache = new Map<string, Promise<HTMLImageElement | null>>();
@@ -451,8 +363,9 @@ function loadSourceImage(src: string): Promise<HTMLImageElement | null> {
       resolve(null);
       return;
     }
-    const img = new Image();
+      const img = new Image();
     img.referrerPolicy = 'no-referrer';
+    img.decoding = 'async';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
     img.src = src;
@@ -482,8 +395,8 @@ function extractTransparentSprite(
   const sw = Math.max(1, Math.floor(img.naturalWidth * spec.crop.w));
   const sh = Math.max(1, Math.floor(img.naturalHeight * spec.crop.h));
 
-  // Downscale oversized source crop slightly for crisp fast per-pixel processing (~320px max side)
-  const maxDim = 340;
+  // Crisp >2.5x supersampling at 260px max side (~53% fewer pixels to flood-fill & blit)
+  const maxDim = 260;
   const scale = Math.min(1, maxDim / Math.max(sw, sh));
   const w = Math.max(16, Math.round(sw * scale));
   const h = Math.max(16, Math.round(sh * scale));
@@ -529,20 +442,49 @@ function extractTransparentSprite(
     const idx = queue[head++];
     const x = idx % w;
     const y = (idx - x) / w;
-    const neighbors = [
-      x > 0 ? idx - 1 : -1,
-      x + 1 < w ? idx + 1 : -1,
-      y > 0 ? idx - w : -1,
-      y + 1 < h ? idx + w : -1,
-    ];
-    for (let n = 0; n < 4; n++) {
-      const ni = neighbors[n];
-      if (ni < 0 || visited[ni]) continue;
-      visited[ni] = 1;
-      const o = ni * 4;
-      if (isOuterChromaGreen(data[o], data[o + 1], data[o + 2])) {
-        removed[ni] = 1;
-        queue[tail++] = ni;
+
+    if (x > 0) {
+      const ni = idx - 1;
+      if (!visited[ni]) {
+        visited[ni] = 1;
+        const o = ni * 4;
+        if (isOuterChromaGreen(data[o], data[o + 1], data[o + 2])) {
+          removed[ni] = 1;
+          queue[tail++] = ni;
+        }
+      }
+    }
+    if (x + 1 < w) {
+      const ni = idx + 1;
+      if (!visited[ni]) {
+        visited[ni] = 1;
+        const o = ni * 4;
+        if (isOuterChromaGreen(data[o], data[o + 1], data[o + 2])) {
+          removed[ni] = 1;
+          queue[tail++] = ni;
+        }
+      }
+    }
+    if (y > 0) {
+      const ni = idx - w;
+      if (!visited[ni]) {
+        visited[ni] = 1;
+        const o = ni * 4;
+        if (isOuterChromaGreen(data[o], data[o + 1], data[o + 2])) {
+          removed[ni] = 1;
+          queue[tail++] = ni;
+        }
+      }
+    }
+    if (y + 1 < h) {
+      const ni = idx + w;
+      if (!visited[ni]) {
+        visited[ni] = 1;
+        const o = ni * 4;
+        if (isOuterChromaGreen(data[o], data[o + 1], data[o + 2])) {
+          removed[ni] = 1;
+          queue[tail++] = ni;
+        }
       }
     }
   }
@@ -620,19 +562,19 @@ function extractTransparentSprite(
   if (!octx) return null;
   octx.drawImage(work, minX, minY, trimW, trimH, 0, 0, trimW, trimH);
 
-  // Subtle baked 2.5D volume lighting: warm top skylight + grounded lower hem ambient occlusion
+  // Subtle baked 2.5D volume lighting: warm washi top skylight + indigo ink ground occlusion
   octx.save();
   octx.globalCompositeOperation = 'source-atop';
   const topLight = octx.createLinearGradient(0, 0, 0, trimH * 0.34);
-  topLight.addColorStop(0, 'rgba(255, 246, 222, 0.16)');
-  topLight.addColorStop(1, 'rgba(255, 246, 222, 0)');
+  topLight.addColorStop(0, 'rgba(242, 232, 213, 0.14)');
+  topLight.addColorStop(1, 'rgba(242, 232, 213, 0)');
   octx.fillStyle = topLight;
   octx.fillRect(0, 0, trimW, trimH * 0.34);
 
   const footShade = octx.createLinearGradient(0, trimH * 0.68, 0, trimH);
-  footShade.addColorStop(0, 'rgba(14, 20, 18, 0)');
-  footShade.addColorStop(0.68, 'rgba(14, 20, 18, 0.20)');
-  footShade.addColorStop(1, 'rgba(10, 14, 13, 0.42)');
+  footShade.addColorStop(0, 'rgba(18, 36, 58, 0)');
+  footShade.addColorStop(0.68, 'rgba(18, 36, 58, 0.22)');
+  footShade.addColorStop(1, 'rgba(12, 22, 36, 0.42)');
   octx.fillStyle = footShade;
   octx.fillRect(0, trimH * 0.68, trimW, trimH * 0.32);
   octx.restore();
@@ -649,45 +591,59 @@ function extractTransparentSprite(
     fctx.fillRect(0, 0, trimW, trimH);
   }
 
-  // Detect whether the character has two clearly separated painted boots (safe to swing independently)
-  const outImg = octx.getImageData(0, 0, trimW, trimH).data;
-  const legSplit = detectLegSplitFromAlpha(
-    trimW,
-    trimH,
-    (px, py) => outImg[(py * trimW + px) * 4 + 3],
-    LEG_SLICE_START_FRAC
-  );
-
   return {
     canvas: out,
     flashCanvas: flash,
     width: trimW,
     height: trimH,
-    slices: {
-      head: makeFeatheredSlice(out, 0, 0.39, false, true),
-      torso: makeFeatheredSlice(out, 0.27, 0.67, true, true),
-      hem: makeFeatheredSlice(out, 0.56, 1.0, true, false),
-      upperHem: makeFeatheredSlice(out, 0.56, 0.82, true, true),
-      leftLeg: legSplit
-        ? makeFeatheredLegSlice(
-            out,
-            legSplit.yStartFrac,
-            legSplit.splitX,
-            'left',
-            legSplit.leftPivotXFrac
-          )
-        : null,
-      rightLeg: legSplit
-        ? makeFeatheredLegSlice(
-            out,
-            legSplit.yStartFrac,
-            legSplit.splitX,
-            'right',
-            legSplit.rightPivotXFrac
-          )
-        : null,
-    },
   };
+}
+
+interface PendingExtractionJob {
+  key: PixelSpriteKey;
+  img: HTMLImageElement;
+  spec: SpriteAssetSpec;
+}
+
+const extractionQueue: PendingExtractionJob[] = [];
+let extractionScheduled = false;
+
+function flushNextExtraction(): void {
+  extractionScheduled = false;
+  const job = extractionQueue.shift();
+  if (job) {
+    const prepared = extractTransparentSprite(job.img, job.spec);
+    if (prepared) {
+      processedSpriteCache.set(job.key, prepared);
+      for (const listener of spriteLoadListeners) {
+        listener();
+      }
+    }
+  }
+  if (extractionQueue.length > 0 && !extractionScheduled) {
+    extractionScheduled = true;
+    const schedule =
+      typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+        ? window.requestAnimationFrame
+        : (cb: () => void) => setTimeout(cb, 0);
+    schedule(() => flushNextExtraction());
+  }
+}
+
+function enqueueSpriteExtraction(
+  key: PixelSpriteKey,
+  img: HTMLImageElement,
+  spec: SpriteAssetSpec
+): void {
+  extractionQueue.push({ key, img, spec });
+  if (!extractionScheduled) {
+    extractionScheduled = true;
+    const schedule =
+      typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function'
+        ? window.requestAnimationFrame
+        : (cb: () => void) => setTimeout(cb, 0);
+    schedule(() => flushNextExtraction());
+  }
 }
 
 export function getPreparedWuxiaSprite(key: PixelSpriteKey): PreparedWuxiaSprite | null {
@@ -701,13 +657,7 @@ export function getPreparedWuxiaSprite(key: PixelSpriteKey): PreparedWuxiaSprite
   const spec = WUXIA_SPRITE_ASSETS[key];
   void loadSourceImage(spec.src).then((img) => {
     if (!img) return;
-    const prepared = extractTransparentSprite(img, spec);
-    if (prepared) {
-      processedSpriteCache.set(key, prepared);
-      for (const listener of spriteLoadListeners) {
-        listener();
-      }
-    }
+    enqueueSpriteExtraction(key, img, spec);
   });
   return null;
 }
@@ -825,14 +775,13 @@ export function drawWuxiaCharacterSprite(
       : prepared.canvas;
   ctx.drawImage(srcCanvas, -targetW * 0.5, -targetH * spec.anchorY, targetW, targetH);
 
-  // Subtle scene-atmosphere tint pass so cutouts absorb arena lighting instead of looking pasted on
+  // Subtle scene-atmosphere tint pass so cutouts absorb arena lighting without slow multiply readback
   if (!options.flashWhite && !options.tintColor && options.ambientTint && (options.ambientAlpha ?? 0) > 0.01) {
     const ambientCanvas = getTintedSilhouetteCanvas(key, prepared, options.ambientTint);
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.globalAlpha *= options.ambientAlpha ?? 0.14;
+    const prevAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = prevAlpha * Math.min(0.11, (options.ambientAlpha ?? 0.14) * 0.42);
     ctx.drawImage(ambientCanvas, -targetW * 0.5, -targetH * spec.anchorY, targetW, targetH);
-    ctx.restore();
+    ctx.globalAlpha = prevAlpha;
   }
 
   ctx.restore();
@@ -899,19 +848,19 @@ function drawArticulatedWeapon(
   ctx.rotate(angle);
   ctx.scale(scale, scale);
 
-  // Render as a sleek translucent sword-qi phantom (剑影) instead of an opaque second weapon
+  // Render as a sleek translucent sword-qi phantom (剑影) with zero-blur multi-pass glow
   const baseAlpha = Math.max(0.28, Math.min(0.88, 0.25 + glow * 0.68));
   ctx.globalAlpha *= baseAlpha;
-  ctx.shadowColor = bladeColor;
-  ctx.shadowBlur = 12 * Math.max(0.35, glow);
 
   if (kind === 'staff') {
-    // Sweeping jade bamboo qi arc staff
-    const staffGrad = ctx.createLinearGradient(-10, 0, 48, 0);
-    staffGrad.addColorStop(0, 'rgba(83, 181, 151, 0.08)');
-    staffGrad.addColorStop(0.3, bladeColor);
-    staffGrad.addColorStop(1, '#f4fff6');
-    ctx.fillStyle = staffGrad;
+    ctx.fillStyle = bladeColor;
+    ctx.globalAlpha = baseAlpha * 0.28;
+    ctx.beginPath();
+    ctx.roundRect(-10, -4.5, 58, 9, 4.5);
+    ctx.fill();
+
+    ctx.globalAlpha = baseAlpha;
+    ctx.fillStyle = '#e7faee';
     ctx.beginPath();
     ctx.roundRect(-8, -2.2, 54, 4.4, 2.2);
     ctx.fill();
@@ -924,13 +873,18 @@ function drawArticulatedWeapon(
     ctx.lineTo(44, 2.5);
     ctx.stroke();
   } else if (kind === 'sabre') {
-    // Luminous curved broadsword qi phantom
-    const daoGrad = ctx.createLinearGradient(0, 0, 48, 0);
-    daoGrad.addColorStop(0, 'rgba(255,255,255,0)');
-    daoGrad.addColorStop(0.32, bladeColor);
-    daoGrad.addColorStop(0.88, '#fffdf5');
-    daoGrad.addColorStop(1, 'rgba(255,255,255,0.2)');
-    ctx.fillStyle = daoGrad;
+    ctx.fillStyle = bladeColor;
+    ctx.globalAlpha = baseAlpha * 0.28;
+    ctx.beginPath();
+    ctx.moveTo(-2, -3.5);
+    ctx.quadraticCurveTo(26, -8.5, 50, -1.8);
+    ctx.lineTo(43, 5.5);
+    ctx.quadraticCurveTo(20, 6.2, -2, 3.6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.globalAlpha = baseAlpha;
+    ctx.fillStyle = '#fff5e4';
     ctx.beginPath();
     ctx.moveTo(0, -1.6);
     ctx.quadraticCurveTo(26, -5.8, 48, -1.2);
@@ -938,38 +892,46 @@ function drawArticulatedWeapon(
     ctx.quadraticCurveTo(20, 4.2, 0, 1.8);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = '#fffef8';
-    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = bladeColor;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(6, -1.8);
     ctx.quadraticCurveTo(28, -4.8, 46, -1.1);
     ctx.stroke();
   } else {
-    // Tapered double-edged jian sword-qi shadow (剑影)
-    const jianGrad = ctx.createLinearGradient(-4, 0, 50, 0);
-    jianGrad.addColorStop(0, 'rgba(255,255,255,0)');
-    jianGrad.addColorStop(0.24, bladeColor);
-    jianGrad.addColorStop(0.85, '#ffffff');
-    jianGrad.addColorStop(1, 'rgba(255,255,255,0.15)');
-    ctx.fillStyle = jianGrad;
+    // Soft outer sword-qi aura (replaces expensive Gaussian shadowBlur)
+    ctx.fillStyle = bladeColor;
+    ctx.globalAlpha = baseAlpha * 0.26;
     ctx.beginPath();
-    ctx.moveTo(-2, -1.2);
-    ctx.lineTo(38, -2.0);
-    ctx.lineTo(50, 0);
-    ctx.lineTo(38, 2.0);
-    ctx.lineTo(-2, 1.2);
+    ctx.moveTo(-4, -3.2);
+    ctx.lineTo(39, -4.2);
+    ctx.lineTo(54, 0);
+    ctx.lineTo(39, 4.2);
+    ctx.lineTo(-4, 3.2);
     ctx.closePath();
     ctx.fill();
-    // Subtle inner ridge + tassel qi hint
+
+    ctx.globalAlpha = baseAlpha;
+    ctx.fillStyle = bladeColor;
+    ctx.beginPath();
+    ctx.moveTo(-2, -1.3);
+    ctx.lineTo(38, -2.1);
+    ctx.lineTo(50, 0);
+    ctx.lineTo(38, 2.1);
+    ctx.lineTo(-2, 1.3);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sharp white steel inner ridge + tassel qi hint
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.15;
+    ctx.lineWidth = 1.25;
     ctx.beginPath();
     ctx.moveTo(4, 0);
-    ctx.lineTo(47, 0);
+    ctx.lineTo(48, 0);
     ctx.stroke();
     ctx.strokeStyle = accentColor;
     ctx.lineWidth = 1.0;
-    ctx.globalAlpha *= 0.65;
+    ctx.globalAlpha = baseAlpha * 0.65;
     ctx.beginPath();
     ctx.moveTo(-2, 0);
     ctx.lineTo(-12, 3.5);
@@ -1014,60 +976,31 @@ export function drawArticulatedWuxiaSprite(
   const targetH = spec.worldHeight;
   const targetW = (prepared.width / prepared.height) * targetH;
   const baseY = 12;
-  const spriteTop = baseY - targetH * spec.anchorY;
 
   const baseDir = spec.defaultFacesRight ? 1 : -1;
-  const signFor = (right: boolean): number => ((right ? 1 : -1) * baseDir >= 0 ? 1 : -1);
-
-  const headRight = options.headFacingRight ?? options.facingRight;
   const torsoRight = options.torsoFacingRight ?? options.facingRight;
-  const hemRight = options.hemFacingRight ?? options.facingRight;
+  const sign = (torsoRight ? 1 : -1) * baseDir >= 0 ? 1 : -1;
   const turnPulse = options.turnPulse ?? 0;
   const turnSkewX = options.turnSkewX ?? 0;
   const turnScaleX = options.turnScaleX ?? 1;
   const turnScaleY = options.turnScaleY ?? 1;
   const turnDir = options.turnDir ?? (torsoRight ? 1 : -1);
 
-  const drawSlice = (
-    slice: ArticulatedSpriteSlice,
-    ox: number,
-    oy: number,
-    tilt: number,
-    skewX: number,
-    sx: number,
-    sy: number,
-    pivotYFrac: number,
-    sliceRight: boolean,
-    pivotXFrac = 0.5
-  ) => {
-    const syWorld = spriteTop + targetH * slice.yFracStart;
-    const shWorld = targetH * (slice.yFracEnd - slice.yFracStart);
-    const pivotY = spriteTop + targetH * pivotYFrac;
-    const localPivotX = (pivotXFrac - 0.5) * targetW;
-    const sign = signFor(sliceRight);
-
-    ctx.save();
-    ctx.translate(ox + sign * localPivotX, pivotY + oy);
-    if (tilt) ctx.rotate(tilt);
-    if (skewX) ctx.transform(1, 0, skewX, 1, 0, 0);
-    ctx.scale(sign * sx, sy);
-    ctx.drawImage(
-      slice.canvas,
-      -targetW * 0.5 - localPivotX,
-      syWorld - pivotY,
-      targetW,
-      shWorld
-    );
-    ctx.restore();
-  };
+  // Unified ground-anchored body transform: keeps head, robe, limbs, and held weapon
+  // perfectly intact with zero overlapping slice seams or double-image sword ghosting.
+  const bodyOffsetX = rig.torsoOffsetX * 0.52;
+  const bodyOffsetY = rig.torsoOffsetY * 0.85;
+  const bodyTilt = rig.torsoTilt * 0.72 - turnDir * 0.04 * turnPulse;
+  const bodySkewX = rig.torsoSkewX * 0.52 + rig.hemSkewX * 0.28 + turnSkewX * 0.85;
+  const bodyScaleX = sign * rig.torsoScaleX * turnScaleX;
+  const bodyScaleY = rig.torsoScaleY * turnScaleY;
 
   if (options.flashWhite) {
-    // Crisp solid white hit-flash silhouette following torso pose
     ctx.save();
-    ctx.translate(rig.torsoOffsetX, baseY + rig.torsoOffsetY);
-    if (rig.torsoTilt) ctx.rotate(rig.torsoTilt);
-    if (rig.torsoSkewX || turnSkewX) ctx.transform(1, 0, rig.torsoSkewX + turnSkewX, 1, 0, 0);
-    ctx.scale(signFor(torsoRight) * rig.torsoScaleX * turnScaleX, rig.torsoScaleY * turnScaleY);
+    ctx.translate(bodyOffsetX, baseY + bodyOffsetY);
+    if (bodyTilt) ctx.rotate(bodyTilt);
+    if (bodySkewX) ctx.transform(1, 0, bodySkewX, 1, 0, 0);
+    ctx.scale(bodyScaleX, bodyScaleY);
     ctx.drawImage(
       prepared.flashCanvas,
       -targetW * 0.5,
@@ -1079,7 +1012,7 @@ export function drawArticulatedWuxiaSprite(
     return true;
   }
 
-  // Subtle ink-wash pivot smear behind the shoulder/robe during quick turns (masks mirror seam organically)
+  // Subtle ink-wash pivot smear behind the shoulder/robe during quick turns
   if (turnPulse > 0.08) {
     ctx.save();
     ctx.globalAlpha *= Math.min(0.32, turnPulse * 0.34);
@@ -1099,107 +1032,35 @@ export function drawArticulatedWuxiaSprite(
     ctx.restore();
   }
 
-  // 1-3. Character's own painted legs/hem (ZERO extra procedural shoes!)
-  const hemOx = rig.hemOffsetX - turnDir * 2.2 * turnPulse;
-  if (prepared.slices.leftLeg && prepared.slices.rightLeg) {
-    // Anchor leg swing directly under the hip/upper hem so feet NEVER detach from ankles
-    const hipOx = hemOx * 0.72;
-    const hipOy = rig.hemOffsetY * 0.55;
-    const drawLeg = (
-      legSlice: ArticulatedSpriteSlice & { pivotXFrac: number },
-      dx: number,
-      dy: number,
-      tilt: number
-    ) => {
-      drawSlice(
-        legSlice,
-        hipOx + dx,
-        hipOy + dy,
-        tilt,
-        (rig.hemSkewX + turnSkewX) * 0.35,
-        turnScaleX,
-        turnScaleY,
-        LEG_SLICE_START_FRAC + 0.03,
-        hemRight,
-        legSlice.pivotXFrac
-      );
-    };
-
-    if (rig.frontFootX >= rig.backFootX) {
-      drawLeg(prepared.slices.rightLeg, rig.backFootX, rig.backFootY, rig.backFootTilt);
-      drawLeg(prepared.slices.leftLeg, rig.frontFootX, rig.frontFootY, rig.frontFootTilt);
-    } else {
-      drawLeg(prepared.slices.leftLeg, rig.frontFootX, rig.frontFootY, rig.frontFootTilt);
-      drawLeg(prepared.slices.rightLeg, rig.backFootX, rig.backFootY, rig.backFootTilt);
-    }
-
-    // Upper robe / waist hem drapes cleanly over the top of both swinging painted legs
-    drawSlice(
-      prepared.slices.upperHem,
-      hemOx,
-      rig.hemOffsetY,
-      rig.torsoTilt * 0.35,
-      rig.hemSkewX + turnSkewX * 1.15,
-      turnScaleX,
-      rig.hemScaleY * turnScaleY,
-      0.58,
-      hemRight
-    );
-  } else {
-    // Cohesive floor-length flowing skirt/robe: never sliced vertically, sways smoothly as one piece
-    drawSlice(
-      prepared.slices.hem,
-      hemOx,
-      rig.hemOffsetY,
-      rig.torsoTilt * 0.35,
-      rig.hemSkewX + turnSkewX * 1.15,
-      turnScaleX,
-      rig.hemScaleY * turnScaleY,
-      0.58,
-      hemRight
-    );
-  }
-
-  // 4. Twisting / leaning torso slice (pivots briskly with natural compression, never flat 0.18x)
-  drawSlice(
-    prepared.slices.torso,
-    rig.torsoOffsetX,
-    rig.torsoOffsetY,
-    rig.torsoTilt - turnDir * 0.06 * turnPulse,
-    rig.torsoSkewX + turnSkewX,
-    rig.torsoScaleX * turnScaleX,
-    rig.torsoScaleY * turnScaleY,
-    0.56,
-    torsoRight
+  // Single cohesive character sprite + pixel-locked ambient tint pass
+  ctx.save();
+  ctx.translate(bodyOffsetX, baseY + bodyOffsetY);
+  if (bodyTilt) ctx.rotate(bodyTilt);
+  if (bodySkewX) ctx.transform(1, 0, bodySkewX, 1, 0, 0);
+  ctx.scale(bodyScaleX, bodyScaleY);
+  ctx.drawImage(
+    prepared.canvas,
+    -targetW * 0.5,
+    -targetH * spec.anchorY,
+    targetW,
+    targetH
   );
-
-  // 5. Stabilized head / hat / hair slice (leads the turn immediately!)
-  drawSlice(
-    prepared.slices.head,
-    rig.headOffsetX + turnDir * 1.8 * turnPulse,
-    rig.headOffsetY,
-    rig.headTilt + turnDir * 0.04 * turnPulse,
-    rig.torsoSkewX * 0.3 + turnSkewX * 0.25,
-    1 - 0.05 * turnPulse,
-    1 + 0.03 * turnPulse,
-    0.34,
-    headRight
-  );
-
-  // 6. Subtle arena-matched multiply ambient shading over torso/full pose (breaks sticker brightness)
   if (options.ambientTint && (options.ambientAlpha ?? 0) > 0.01) {
     const ambientCanvas = getTintedSilhouetteCanvas(key, prepared, options.ambientTint);
-    ctx.save();
-    ctx.translate(rig.torsoOffsetX * 0.7, baseY + rig.torsoOffsetY * 0.7);
-    if (rig.torsoTilt) ctx.rotate(rig.torsoTilt * 0.85);
-    ctx.scale(signFor(torsoRight) * turnScaleX, turnScaleY);
-    ctx.globalCompositeOperation = 'multiply';
-    ctx.globalAlpha *= options.ambientAlpha ?? 0.14;
-    ctx.drawImage(ambientCanvas, -targetW * 0.5, -targetH * spec.anchorY, targetW, targetH);
-    ctx.restore();
+    const prevAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = prevAlpha * Math.min(0.11, (options.ambientAlpha ?? 0.14) * 0.42);
+    ctx.drawImage(
+      ambientCanvas,
+      -targetW * 0.5,
+      -targetH * spec.anchorY,
+      targetW,
+      targetH
+    );
+    ctx.globalAlpha = prevAlpha;
   }
+  ctx.restore();
 
-  // 7. Live articulated weapon swinging cleanly with walk/run/windup/active/parry/dash
+  // Live articulated weapon qi-blade phantom during active combat/dash moves only
   if (rig.showWeaponOverlay) {
     drawArticulatedWeapon(
       ctx,

@@ -311,22 +311,22 @@ export function CloudDriveModal({ hud, onImportSave, onClose }: CloudDriveModalP
 
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-3 sm:p-6 landscape-phone:p-2"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#08121f]/80 p-3 sm:p-6 landscape-phone:p-2"
       role="dialog"
       aria-modal="true"
       aria-label={ENABLE_CLOUD_DRIVE ? 'Google 云端硬盘备份' : '本地存档备份'}
     >
-      <div className="wuxia-scroll flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden border border-[#cfa041]/55 bg-[#151e1c] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[95dvh]">
+      <div className="wuxia-scroll flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden border-2 border-[#c9a227]/65 bg-[#102238] text-[#f2e8d5] shadow-2xl landscape-phone:max-h-[95dvh]">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[#cfa041]/30 px-4 py-3.5 sm:px-6 sm:py-4 landscape-phone:px-4 landscape-phone:py-2">
+        <div className="flex items-start justify-between gap-3 border-b border-[#c9a227]/30 px-4 py-3.5 sm:px-6 sm:py-4 landscape-phone:px-4 landscape-phone:py-2">
           <div className="min-w-0">
-            <h2 className="font-serif-wuxia flex items-center gap-2 text-lg font-bold tracking-wider text-[#e8bd63] sm:text-xl landscape-phone:text-base">
+            <h2 className="font-serif-wuxia flex items-center gap-2 text-lg font-bold tracking-wider text-[#e2be4c] sm:text-xl landscape-phone:text-base">
               <CloudUpload className="h-5 w-5 shrink-0 landscape-phone:h-4 landscape-phone:w-4" />
               <span>
                 {ENABLE_CLOUD_DRIVE ? '云端网盘 · Google Drive 备份' : '本地存档导出与恢复'}
               </span>
             </h2>
-            <p className="mt-0.5 text-xs text-[#c7c0b0] landscape-phone:hidden">
+            <p className="mt-0.5 text-xs text-[#b8c7d9] landscape-phone:hidden">
               {ENABLE_CLOUD_DRIVE
                 ? `仅访问本应用创建的「${DRIVE_FOLDER_NAME}」文件夹，安全上传游戏包与江湖存档`
                 : '纯净单机模式：游戏进度自动保存在本机，也可随时导出或导入 .json 存档备份'}
@@ -336,7 +336,7 @@ export function CloudDriveModal({ hud, onImportSave, onClose }: CloudDriveModalP
             type="button"
             onClick={onClose}
             aria-label={ENABLE_CLOUD_DRIVE ? '关闭网盘备份' : '关闭本地存档备份'}
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-[#cfa041]/40 text-[#e8bd63] transition-colors hover:border-[#e8bd63] hover:bg-[#23312e] landscape-phone:h-8 landscape-phone:w-8"
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center border border-[#c9a227]/45 text-[#e2be4c] transition-colors hover:border-[#e2be4c] hover:bg-[#1b3a5c] landscape-phone:h-8 landscape-phone:w-8"
           >
             <X className="h-4 w-4" />
           </button>

@@ -41,18 +41,18 @@ export function MultiplayerModal({
   return (
     <div
       className="fixed inset-0 z-30 flex items-center justify-center p-4 landscape-phone:p-2"
-      style={{ backgroundColor: 'rgba(12, 18, 17, 0.80)' }}
+      style={{ backgroundColor: 'rgba(10, 21, 36, 0.82)' }}
       role="dialog"
       aria-modal="true"
       aria-label="联机切磋"
     >
-      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-2xl overflow-y-auto border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[95dvh]">
-        <div className="flex items-center justify-between border-b border-[#cfa041]/25 px-5 py-3.5 landscape-phone:px-4 landscape-phone:py-2">
+      <div className="wuxia-scroll max-h-[90dvh] w-full max-w-2xl overflow-y-auto border-2 border-[#c9a227]/65 bg-[#102238] text-[#f2e8d5] shadow-2xl landscape-phone:max-h-[95dvh]">
+        <div className="flex items-center justify-between border-b border-[#c9a227]/30 px-5 py-3.5 landscape-phone:px-4 landscape-phone:py-2">
           <div>
-            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e8bd63] landscape-phone:text-base">
+            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e2be4c] landscape-phone:text-base">
               苍岳问剑 · 实时联机切磋
             </h2>
-            <p className="text-xs text-[#b7c2be] landscape-phone:text-[11px]">
+            <p className="text-xs text-[#b8c7d9] landscape-phone:text-[11px]">
               {hud.multiplayerConnected
                 ? `已连接房间「${hud.multiplayerRoom}」 · 在线 ${hud.multiplayerCount} 位侠客`
                 : '输入同一房号即可与好友实时同步走位、出招与切磋'}
@@ -62,7 +62,7 @@ export function MultiplayerModal({
             type="button"
             aria-label="关闭联机切磋"
             onClick={onClose}
-            className="flex h-8 w-8 cursor-pointer items-center justify-center border border-[#cfa041]/35 text-[#f2ebdc] hover:bg-[#243330]"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center border border-[#c9a227]/45 text-[#f2e8d5] hover:bg-[#1b3a5c]"
           >
             <X className="h-4 w-4" />
           </button>

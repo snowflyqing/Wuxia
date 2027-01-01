@@ -139,21 +139,21 @@ export function LeaderboardModal({
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4 landscape-phone:p-2"
-      style={{ backgroundColor: 'rgba(12, 18, 17, 0.82)' }}
+      style={{ backgroundColor: 'rgba(10, 21, 36, 0.84)' }}
       role="dialog"
       aria-modal="true"
       aria-label="江湖风云榜"
     >
-      <div className="wuxia-scroll flex max-h-[90dvh] w-full max-w-2xl flex-col border-2 border-[#cfa041]/65 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[95dvh]">
+      <div className="wuxia-scroll flex max-h-[90dvh] w-full max-w-2xl flex-col border-2 border-[#c9a227]/70 bg-[#102238] text-[#f2e8d5] shadow-2xl landscape-phone:max-h-[95dvh]">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#cfa041]/25 px-5 py-4 landscape-phone:px-4 landscape-phone:py-2">
+        <div className="flex items-center justify-between border-b border-[#c9a227]/30 px-5 py-4 landscape-phone:px-4 landscape-phone:py-2">
           <div className="flex items-center gap-3">
-            <Trophy className="h-6 w-6 shrink-0 text-[#e8bd63] landscape-phone:h-5 landscape-phone:w-5" />
+            <Trophy className="h-6 w-6 shrink-0 text-[#e2be4c] landscape-phone:h-5 landscape-phone:w-5" />
             <div>
-              <h2 className="font-calligraphy text-2xl tracking-widest text-[#e8bd63] sm:text-3xl landscape-phone:text-xl">
+              <h2 className="font-calligraphy text-2xl tracking-widest text-[#e2be4c] sm:text-3xl landscape-phone:text-xl">
                 江湖风云榜
               </h2>
-              <p className="text-xs text-[#9ba8a3] landscape-phone:text-[11px]">
+              <p className="text-xs text-[#9cb0c4] landscape-phone:text-[11px]">
                 全服侠客无尽阵次、巅峰战绩、等级与综合战力榜（仅记录江湖名号与战绩）
               </p>
             </div>
@@ -164,7 +164,7 @@ export function LeaderboardModal({
               onClick={() => void loadEntries(sortBy)}
               aria-label="刷新榜单"
               title="刷新榜单"
-              className="cursor-pointer border border-[#cfa041]/35 p-1.5 text-[#c8cfc9] hover:border-[#e8bd63] hover:text-[#f2ebdc]"
+              className="cursor-pointer border border-[#c9a227]/45 p-1.5 text-[#cbd6e2] hover:border-[#e2be4c] hover:text-[#f2e8d5]"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -172,7 +172,7 @@ export function LeaderboardModal({
               type="button"
               onClick={onClose}
               aria-label="关闭排行榜"
-              className="cursor-pointer border border-[#cfa041]/35 p-1.5 text-[#c8cfc9] hover:border-[#e8bd63] hover:text-[#f2ebdc]"
+              className="cursor-pointer border border-[#c9a227]/45 p-1.5 text-[#cbd6e2] hover:border-[#e2be4c] hover:text-[#f2e8d5]"
             >
               <X className="h-5 w-5" />
             </button>
@@ -180,15 +180,15 @@ export function LeaderboardModal({
         </div>
 
         {/* Sort Tabs */}
-        <div className="grid grid-cols-2 border-b border-[#cfa041]/25 bg-[#121918] sm:grid-cols-4 landscape-phone:grid-cols-4">
+        <div className="grid grid-cols-2 border-b border-[#c9a227]/30 bg-[#0b1827] sm:grid-cols-4 landscape-phone:grid-cols-4">
           <button
             type="button"
             data-leaderboard-tab="bestEndlessWave"
             onClick={() => setSortBy('bestEndlessWave')}
             className={`cursor-pointer py-2.5 text-xs font-bold tracking-wider transition-colors sm:text-sm landscape-phone:py-1.5 landscape-phone:text-xs ${
               sortBy === 'bestEndlessWave'
-                ? 'border-b-2 border-[#e8bd63] bg-[#1e2926] text-[#e8bd63]'
-                : 'text-[#9ba8a3] hover:text-[#f2ebdc]'
+                ? 'border-b-2 border-[#e2be4c] bg-[#1b3a5c] text-[#e2be4c]'
+                : 'text-[#9cb0c4] hover:text-[#f2e8d5]'
             }`}
           >
             无尽波次榜
@@ -199,8 +199,8 @@ export function LeaderboardModal({
             onClick={() => setSortBy('bestScore')}
             className={`cursor-pointer py-2.5 text-xs font-bold tracking-wider transition-colors sm:text-sm landscape-phone:py-1.5 landscape-phone:text-xs ${
               sortBy === 'bestScore'
-                ? 'border-b-2 border-[#e8bd63] bg-[#1e2926] text-[#e8bd63]'
-                : 'text-[#9ba8a3] hover:text-[#f2ebdc]'
+                ? 'border-b-2 border-[#e2be4c] bg-[#1b3a5c] text-[#e2be4c]'
+                : 'text-[#9cb0c4] hover:text-[#f2e8d5]'
             }`}
           >
             江湖战绩榜
@@ -211,8 +211,8 @@ export function LeaderboardModal({
             onClick={() => setSortBy('level')}
             className={`cursor-pointer py-2.5 text-xs font-bold tracking-wider transition-colors sm:text-sm landscape-phone:py-1.5 landscape-phone:text-xs ${
               sortBy === 'level'
-                ? 'border-b-2 border-[#e8bd63] bg-[#1e2926] text-[#e8bd63]'
-                : 'text-[#9ba8a3] hover:text-[#f2ebdc]'
+                ? 'border-b-2 border-[#e2be4c] bg-[#1b3a5c] text-[#e2be4c]'
+                : 'text-[#9cb0c4] hover:text-[#f2e8d5]'
             }`}
           >
             侠客等级榜
@@ -223,8 +223,8 @@ export function LeaderboardModal({
             onClick={() => setSortBy('combatPower')}
             className={`cursor-pointer py-2.5 text-xs font-bold tracking-wider transition-colors sm:text-sm landscape-phone:py-1.5 landscape-phone:text-xs ${
               sortBy === 'combatPower'
-                ? 'border-b-2 border-[#e8bd63] bg-[#1e2926] text-[#e8bd63]'
-                : 'text-[#9ba8a3] hover:text-[#f2ebdc]'
+                ? 'border-b-2 border-[#e2be4c] bg-[#1b3a5c] text-[#e2be4c]'
+                : 'text-[#9cb0c4] hover:text-[#f2e8d5]'
             }`}
           >
             综合战力榜
@@ -232,12 +232,12 @@ export function LeaderboardModal({
         </div>
 
         {/* Personal Card & Sync Controls */}
-        <div className="border-b border-[#cfa041]/20 bg-[#121a18] px-5 py-3.5">
+        <div className="border-b border-[#c9a227]/25 bg-[#0d1d30] px-5 py-3.5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-1 flex-wrap items-center gap-2">
               <label
                 htmlFor="leaderboard-player-name"
-                className="text-xs font-medium text-[#c8cfc9]"
+                className="text-xs font-medium text-[#cbd6e2]"
               >
                 侠客名号
               </label>
@@ -249,13 +249,13 @@ export function LeaderboardModal({
                 onChange={(e) => setNameInput(e.target.value)}
                 onBlur={handleSaveName}
                 placeholder="输入江湖名号"
-                className="w-36 border border-[#cfa041]/40 bg-[#17201e] px-2.5 py-1 text-xs text-[#f2ebdc] focus:border-[#e8bd63] focus:outline-none sm:w-44"
+                className="w-36 border border-[#c9a227]/45 bg-[#102238] px-2.5 py-1 text-xs text-[#f2e8d5] focus:border-[#e2be4c] focus:outline-none sm:w-44"
               />
               <button
                 type="button"
                 onClick={handleSaveName}
                 title="保存名号"
-                className="cursor-pointer border border-[#cfa041]/35 bg-[#1e2926] px-2 py-1 text-xs text-[#e8bd63] hover:border-[#e8bd63]"
+                className="cursor-pointer border border-[#c9a227]/45 bg-[#1b3a5c] px-2 py-1 text-xs text-[#e2be4c] hover:border-[#e2be4c]"
               >
                 <Check className="h-3.5 w-3.5" />
               </button>

@@ -116,6 +116,7 @@ import {
 } from './combat';
 import { EngineEventBus, compileEffectiveStats } from './modEngine';
 import { computeCombatPower } from './combatPower';
+import { computeHudEmitSignature, resolveAdaptiveCanvasDpr } from './hudThrottle';
 import { JianghuNetworkClient } from './network';
 import { ParticlePool } from './particles';
 import {
@@ -421,6 +422,7 @@ export class JianghuGameLoop {
   private lastBrakingDustAt = 0;
   private worldTime = 0;
   private lastHudEmit = 0;
+  private lastHudSignature = '';
   private petalSpawnTimer = 0;
   private defeatDelay = 0;
   private pendingEndState: 'victory' | 'defeat' | null = null;
@@ -2086,26 +2088,29 @@ export class JianghuGameLoop {
       if (this.noticeTimer <= 0) this.activeNotice = '';
     }
 
-    // Ambient floating plum blossom petals on all states
-    this.petalSpawnTimer -= dt;
-    if (this.petalSpawnTimer <= 0) {
-      this.petalSpawnTimer = this.stats.rainMood ? 0.14 : 0.24;
-      this.particles.spawn(
-        'petal',
-        this.cameraX - this.width * 0.5 + Math.random() * (this.width + 160),
-        this.cameraY - this.height * 0.5 - 30,
-        -35 - Math.random() * 40,
-        42 + Math.random() * 38,
-        3.5 + Math.random() * 3.5,
-        6.5,
-        this.arena.petalColor,
-        0.78
-      );
+    // Ambient floating plum blossom petals only while actively visible (skip on title overlay)
+    if (this.gameState !== 'title') {
+      this.petalSpawnTimer -= dt;
+      if (this.petalSpawnTimer <= 0) {
+        this.petalSpawnTimer = this.stats.rainMood ? 0.14 : 0.24;
+        this.particles.spawn(
+          'petal',
+          this.cameraX - this.width * 0.5 + Math.random() * (this.width + 160),
+          this.cameraY - this.height * 0.5 - 30,
+          -35 - Math.random() * 40,
+          42 + Math.random() * 38,
+          3.5 + Math.random() * 3.5,
+          6.5,
+          this.arena.petalColor,
+          0.78
+        );
+      }
     }
 
     if (this.gameState !== 'playing' || this.modalPaused) {
-      // Gentle living world particles on title/pause
-      this.particles.update(dt * 0.6);
+      if (this.gameState !== 'title' && !this.modalPaused) {
+        this.particles.update(dt * 0.6);
+      }
       return;
     }
 
@@ -2272,8 +2277,8 @@ export class JianghuGameLoop {
       });
     }
 
-    // Throttled HUD emit (~12 Hz)
-    if (now - this.lastHudEmit > 82) {
+    // Throttled HUD emit (~10 Hz max, skipped when displayed HUD state is unchanged)
+    if (now - this.lastHudEmit > 96) {
       this.emitHud(false);
       this.lastHudEmit = now;
     }
@@ -5102,10 +5107,66 @@ export class JianghuGameLoop {
 
   private emitHud(force: boolean): void {
     if (!force && this.gameState === 'title') return;
-    const boss = this.enemies.find((e) => !e.dead && e.archetype === 'elder_boss');
+    let aliveCount = 0;
+    let boss: ActorEntity | undefined;
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (!e.dead) {
+        aliveCount++;
+        if (e.archetype === 'elder_boss') boss = e;
+      }
+    }
     this.audio.setBossIntensity(Boolean(boss) && this.gameState === 'playing');
+
+    const activeTotalXp = this.getActiveTotalXp();
+    const activeSilver = this.getActiveSilver();
+    const nearQiyu = this.isNearQiyu();
+    const bagCount = this.getActiveInventory().length;
+    const muted = this.audio.isMuted();
+    const bgmMuted = this.audio.isBgmMuted();
+
+    const sig = computeHudEmitSignature({
+      gameState: this.gameState,
+      gameMode: this.save.gameMode,
+      sectId: this.save.sectId,
+      arenaId: this.arena.id,
+      wave: this.wave,
+      enemiesRemaining: aliveCount,
+      hp: this.player.hp,
+      ghostHp: this.ghostHp,
+      neili: this.player.neili,
+      maxHp: this.player.maxHp,
+      maxNeili: this.player.maxNeili,
+      totalXp: activeTotalXp,
+      silver: activeSilver,
+      combo: this.combo,
+      score: this.score,
+      skillCooldown: Math.max(0, this.player.skillCooldown),
+      secondarySkillCooldown: Math.max(0, this.player.secondarySkillCooldown ?? 0),
+      heavySkillCooldown: Math.max(0, this.player.heavySkillCooldown ?? 0),
+      ultimateCooldown: Math.max(0, this.player.ultimateCooldown ?? 0),
+      dashCooldown: Math.max(0, this.player.dashCooldown),
+      parryActive: this.player.phase === 'parry',
+      bossHp: boss ? Math.max(0, boss.hp) : undefined,
+      bossPosture: boss ? Math.max(0, boss.posture) : undefined,
+      bossEnraged: boss?.bossEnraged,
+      nearQiyu,
+      qiyuTriggered: this.qiyuTriggered,
+      activeNotice: this.activeNotice,
+      bagCount,
+      multiplayerCount: this.remoteMeta.length,
+      muted,
+      bgmMuted,
+    });
+    if (!force && sig === this.lastHudSignature) {
+      return;
+    }
+    this.lastHudSignature = sig;
+
     const sect = SECTS[this.save.sectId];
     const powerEval = computeCombatPower(this.getEffectiveSaveForCombat());
+    const extra = getSectExtraSkills(this.save.sectId);
+    const um = getManualById(this.save.equippedManualId);
 
     this.cb.onHudUpdate({
       gameState: this.gameState,
@@ -5116,17 +5177,17 @@ export class JianghuGameLoop {
       arenaSubtitle: this.arena.subtitle,
       wave: this.wave,
       totalWaves: this.save.gameMode === 'endless' ? 9999 : this.arena.spawnWaves.length,
-      enemiesRemaining: this.enemies.filter((e) => !e.dead).length,
+      enemiesRemaining: aliveCount,
       hp: Math.round(this.player.hp),
       maxHp: Math.round(this.player.maxHp),
       ghostHp: Math.round(this.ghostHp),
       neili: Math.round(this.player.neili),
       maxNeili: Math.round(this.player.maxNeili),
       xp: Math.round(this.getActiveXp()),
-      totalXp: Math.round(this.getActiveTotalXp()),
-      silver: Math.round(this.getActiveSilver()),
+      totalXp: Math.round(activeTotalXp),
+      silver: Math.round(activeSilver),
       sectRep: Math.round(this.save.sectRep),
-      realmLabel: getRealmLabel(this.getActiveTotalXp(), this.getActiveUnlockedMeridians().length),
+      realmLabel: getRealmLabel(activeTotalXp, this.getActiveUnlockedMeridians().length),
       combatPower: powerEval.total,
       combatPowerTier: powerEval.tierLabel,
       combo: this.combo,
@@ -5140,32 +5201,22 @@ export class JianghuGameLoop {
       killCount: this.killCount,
       skillCooldown: Math.max(0, this.player.skillCooldown),
       skillMaxCooldown: sect.skillCooldown,
-      ...(() => {
-        const extra = getSectExtraSkills(this.save.sectId);
-        return {
-          secondarySkillName: extra.secondary.name,
-          secondarySkillCooldown: Math.max(0, this.player.secondarySkillCooldown ?? 0),
-          secondarySkillMaxCooldown: extra.secondary.cooldown,
-          secondarySkillNeiliCost: extra.secondary.neiliCost,
-          secondarySkillColor: extra.secondary.accentColor,
-          heavySkillName: extra.heavy.name,
-          heavySkillCooldown: Math.max(0, this.player.heavySkillCooldown ?? 0),
-          heavySkillMaxCooldown: extra.heavy.cooldown,
-          heavySkillNeiliCost: extra.heavy.neiliCost,
-          heavySkillColor: extra.heavy.accentColor,
-        };
-      })(),
-      ...(() => {
-        const um = getManualById(this.save.equippedManualId);
-        return {
-          ultimateName: um ? um.name : null,
-          ultimateDesc: um ? um.desc : null,
-          ultimateColor: um ? um.color : null,
-          ultimateNeiliCost: um ? um.neiliCost : 0,
-          ultimateCooldown: um ? Math.max(0, this.player.ultimateCooldown ?? 0) : 0,
-          ultimateMaxCooldown: um ? um.cooldown : 1,
-        };
-      })(),
+      secondarySkillName: extra.secondary.name,
+      secondarySkillCooldown: Math.max(0, this.player.secondarySkillCooldown ?? 0),
+      secondarySkillMaxCooldown: extra.secondary.cooldown,
+      secondarySkillNeiliCost: extra.secondary.neiliCost,
+      secondarySkillColor: extra.secondary.accentColor,
+      heavySkillName: extra.heavy.name,
+      heavySkillCooldown: Math.max(0, this.player.heavySkillCooldown ?? 0),
+      heavySkillMaxCooldown: extra.heavy.cooldown,
+      heavySkillNeiliCost: extra.heavy.neiliCost,
+      heavySkillColor: extra.heavy.accentColor,
+      ultimateName: um ? um.name : null,
+      ultimateDesc: um ? um.desc : null,
+      ultimateColor: um ? um.color : null,
+      ultimateNeiliCost: um ? um.neiliCost : 0,
+      ultimateCooldown: um ? Math.max(0, this.player.ultimateCooldown ?? 0) : 0,
+      ultimateMaxCooldown: um ? um.cooldown : 1,
       dashCooldown: Math.max(0, this.player.dashCooldown),
       dashMaxCooldown: this.stats.dashCooldown,
       dashNeiliCost: DASH_NEILI_COST,
@@ -5190,11 +5241,11 @@ export class JianghuGameLoop {
       bossMaxHp: boss ? Math.round(boss.maxHp) : undefined,
       bossPosture: boss ? Math.round(Math.max(0, boss.posture)) : undefined,
       bossMaxPosture: boss ? Math.round(boss.maxPosture) : undefined,
-      nearQiyu: this.isNearQiyu(),
+      nearQiyu,
       qiyuTriggered: this.qiyuTriggered,
       activeNotice: this.activeNotice,
-      muted: this.audio.isMuted(),
-      bgmMuted: this.audio.isBgmMuted(),
+      muted,
+      bgmMuted,
       multiplayerConnected: this.mpConnected,
       multiplayerRoom: this.mpRoom,
       multiplayerCount: this.remoteMeta.length,
@@ -5204,14 +5255,14 @@ export class JianghuGameLoop {
       saveProgress: {
         ...this.save,
         xp: Math.round(this.getActiveXp()),
-        totalXp: Math.round(this.getActiveTotalXp()),
+        totalXp: Math.round(activeTotalXp),
         unlockedMeridians: [...this.getActiveUnlockedMeridians()],
-        silver: Math.round(this.getActiveSilver()),
+        silver: Math.round(activeSilver),
         materials: { ...this.getActiveMaterials() },
         equipped: this.getActiveEquipped(),
         inventory: this.getActiveInventory(),
       },
-      bagCount: this.getActiveInventory().length,
+      bagCount,
       endlessBoonIds: [...this.endlessBoonIds],
     });
   }
@@ -5222,7 +5273,7 @@ export class JianghuGameLoop {
     const rect = parent.getBoundingClientRect();
     const w = Math.max(320, Math.round(rect.width));
     const h = Math.max(240, Math.round(rect.height));
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = resolveAdaptiveCanvasDpr(window.devicePixelRatio || 1, w, h);
     const bufW = Math.round(w * dpr);
     const bufH = Math.round(h * dpr);
     if (this.width === w && this.height === h && this.canvas.width === bufW && this.canvas.height === bufH) {

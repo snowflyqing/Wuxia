@@ -39,18 +39,18 @@ export function ModModal({
   return (
     <div
       className="fixed inset-0 z-30 flex items-center justify-center p-4 landscape-phone:p-2"
-      style={{ backgroundColor: 'rgba(12, 18, 17, 0.80)' }}
+      style={{ backgroundColor: 'rgba(10, 21, 36, 0.82)' }}
       role="dialog"
       aria-modal="true"
       aria-label="MOD工坊"
     >
-      <div className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[95dvh]">
-        <div className="flex shrink-0 items-center justify-between border-b border-[#cfa041]/25 px-5 py-3.5 landscape-phone:px-4 landscape-phone:py-2">
+      <div className="flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden border-2 border-[#c9a227]/65 bg-[#102238] text-[#f2e8d5] shadow-2xl landscape-phone:max-h-[95dvh]">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#c9a227]/30 px-5 py-3.5 landscape-phone:px-4 landscape-phone:py-2">
           <div>
-            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e8bd63] landscape-phone:text-base">
+            <h2 className="font-serif-wuxia text-lg font-bold tracking-wider text-[#e2be4c] landscape-phone:text-base">
               模块化引擎 · MOD工坊
             </h2>
-            <p className="text-xs text-[#b7c2be] landscape-phone:text-[11px]">
+            <p className="text-xs text-[#b8c7d9] landscape-phone:text-[11px]">
               开关内置规则模组，或粘贴 JSON 自定义物理摩擦、击退、顿帧、伤害与天气氛围
             </p>
           </div>
@@ -58,7 +58,7 @@ export function ModModal({
             type="button"
             aria-label="关闭MOD工坊"
             onClick={onClose}
-            className="flex h-8 w-8 cursor-pointer items-center justify-center border border-[#cfa041]/35 text-[#f2ebdc] hover:bg-[#243330]"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center border border-[#c9a227]/45 text-[#f2e8d5] hover:bg-[#1b3a5c]"
           >
             <X className="h-4 w-4" />
           </button>

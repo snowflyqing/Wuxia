@@ -7,17 +7,17 @@
   --font-serif-sc: "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
   --font-sans-sc: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 
-  --color-xuan: #f2ebdc;
-  --color-xuan-deep: #e4d8c0;
-  --color-ink: #17201e;
-  --color-ink-soft: #243330;
-  --color-jade: #3c8c74;
-  --color-jade-bright: #53b597;
-  --color-cinnabar: #b9382c;
-  --color-cinnabar-bright: #df4d3f;
-  --color-gold: #cfa041;
-  --color-gold-bright: #e8bd63;
-  --color-slate-stone: #354743;
+  --color-xuan: #f2e8d5;
+  --color-xuan-deep: #e7dac0;
+  --color-ink: #0f2136;
+  --color-ink-soft: #1b3a5c;
+  --color-jade: #2d6f8e;
+  --color-jade-bright: #499ec2;
+  --color-cinnabar: #d64541;
+  --color-cinnabar-bright: #e6615d;
+  --color-gold: #c9a227;
+  --color-gold-bright: #e2be4c;
+  --color-slate-stone: #24405c;
 }
 
 :root {
@@ -34,7 +34,7 @@ body,
   padding: 0;
   overflow: hidden;
   overscroll-behavior: none;
-  background-color: #161f1d;
+  background-color: #0e1d30;
   font-family: var(--font-sans-sc);
   user-select: none;
   -webkit-user-select: none;
@@ -104,14 +104,14 @@ a,
   height: 6px;
 }
 .wuxia-scroll::-webkit-scrollbar-track {
-  background: rgba(23, 32, 30, 0.35);
+  background: rgba(15, 33, 54, 0.42);
 }
 .wuxia-scroll::-webkit-scrollbar-thumb {
-  background: rgba(207, 160, 65, 0.45);
+  background: rgba(201, 162, 39, 0.48);
   border-radius: 3px;
 }
 .wuxia-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(207, 160, 65, 0.72);
+  background: rgba(226, 190, 76, 0.78);
 }
 
 /* Reduced motion support */

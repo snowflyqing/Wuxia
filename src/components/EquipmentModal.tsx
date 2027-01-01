@@ -159,7 +159,7 @@ export function EquipmentModal({
   return (
     <div
       className="fixed inset-0 z-30 flex items-center justify-center p-2.5 sm:p-4 landscape-phone:p-1.5"
-      style={{ backgroundColor: 'rgba(12, 18, 17, 0.80)' }}
+      style={{ backgroundColor: 'rgba(10, 21, 36, 0.82)' }}
       role="dialog"
       aria-modal="true"
       aria-label="神兵与行囊"
@@ -167,23 +167,23 @@ export function EquipmentModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden border border-[#cfa041]/55 bg-[#17201e] text-[#f2ebdc] shadow-2xl landscape-phone:max-h-[96dvh]">
+      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden border-2 border-[#c9a227]/65 bg-[#102238] text-[#f2e8d5] shadow-2xl landscape-phone:max-h-[96dvh]">
         {/* Sticky Header */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[#cfa041]/25 bg-[#17201e] px-3.5 py-3 sm:px-5 sm:py-3.5 landscape-phone:px-3 landscape-phone:py-1">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[#c9a227]/30 bg-[#102238] px-3.5 py-3 sm:px-5 sm:py-3.5 landscape-phone:px-3 landscape-phone:py-1">
           <div className="flex min-w-0 items-center gap-2.5 sm:gap-3 landscape-phone:gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="flex shrink-0 cursor-pointer items-center gap-1 border border-[#cfa041]/55 bg-[#22302d] px-2.5 py-1.5 text-xs font-bold text-[#f2ebdc] transition-colors hover:border-[#e8bd63] hover:bg-[#2d3f3b] active:scale-95 landscape-phone:px-2 landscape-phone:py-1"
+              className="flex shrink-0 cursor-pointer items-center gap-1 border border-[#c9a227]/60 bg-[#1b3a5c] px-2.5 py-1.5 text-xs font-bold text-[#f2e8d5] transition-colors hover:border-[#e2be4c] hover:bg-[#234a73] active:scale-95 landscape-phone:px-2 landscape-phone:py-1"
             >
-              <ArrowLeft className="h-3.5 w-3.5 text-[#e8bd63]" />
+              <ArrowLeft className="h-3.5 w-3.5 text-[#e2be4c]" />
               <span>返回</span>
             </button>
             <div className="min-w-0 landscape-phone:flex landscape-phone:items-baseline landscape-phone:gap-2.5">
-              <h2 className="font-serif-wuxia truncate text-base font-bold tracking-wider text-[#e8bd63] sm:text-lg landscape-phone:text-sm">
+              <h2 className="font-serif-wuxia truncate text-base font-bold tracking-wider text-[#e2be4c] sm:text-lg landscape-phone:text-sm">
                 神兵宝甲 · 武林秘笈
               </h2>
-              <p className="tabular-nums truncate text-[11px] text-[#b7c2be] sm:text-xs landscape-phone:text-[10px]">
+              <p className="tabular-nums truncate text-[11px] text-[#b8c7d9] sm:text-xs landscape-phone:text-[10px]">
                 Lv.{playerLvl} · 战力 {powerEval.total} · 碎银 {hud.silver} · 秘笈 {ownedManualIds.length}/{ULTIMATE_MANUALS.length}
               </p>
             </div>
@@ -193,7 +193,7 @@ export function EquipmentModal({
               <button
                 type="button"
                 onClick={() => setModalTab('forge')}
-                className="flex cursor-pointer items-center gap-1.5 border border-[#cfa041] bg-[#2f2514] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#f2d892] transition-colors hover:bg-[#3f321b] sm:px-3 landscape-phone:px-2 landscape-phone:py-1 landscape-phone:text-[11px]"
+                className="flex cursor-pointer items-center gap-1.5 border border-[#c9a227] bg-[#243248] px-2.5 py-1.5 text-xs font-bold whitespace-nowrap text-[#e2be4c] transition-colors hover:bg-[#2f425e] sm:px-3 landscape-phone:px-2 landscape-phone:py-1 landscape-phone:text-[11px]"
               >
                 <Hammer className="h-3.5 w-3.5 landscape-phone:h-3 landscape-phone:w-3" />
                 锻造/强化
@@ -203,7 +203,7 @@ export function EquipmentModal({
               type="button"
               aria-label="关闭行囊装备"
               onClick={onClose}
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-[#cfa041]/35 text-[#f2ebdc] hover:bg-[#243330] landscape-phone:h-7 landscape-phone:w-7"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center border border-[#c9a227]/45 text-[#f2e8d5] hover:bg-[#1b3a5c] landscape-phone:h-7 landscape-phone:w-7"
             >
               <X className="h-4 w-4 landscape-phone:h-3.5 landscape-phone:w-3.5" />
             </button>
@@ -211,7 +211,7 @@ export function EquipmentModal({
         </div>
 
         {/* Mode Tabs: 神兵装备 / 锻造工坊 / 武林秘笈 */}
-        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[#cfa041]/25 bg-[#121918] px-3.5 py-2 sm:px-5 landscape-phone:px-3 landscape-phone:py-1">
+        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[#c9a227]/30 bg-[#0b1827] px-3.5 py-2 sm:px-5 landscape-phone:px-3 landscape-phone:py-1">
           <button
             type="button"
             onClick={() => setModalTab('gear')}
